@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest'
 // Guard of the product name (docs/adr/0018-product-name-ygo-alpha.md): the
 // app is "YGO Alpha" (slug `ygo-alpha`). "Yu-Gi-Oh!" may only describe the
 // game, so "yugioh" never shows up in shipped code, messages or config —
-// except in the name of the external source `yugioh-card-history`.
+// except in the name of the external source `yugioh-card-history` and in
+// Cardmarket's game path `/YuGiOh/` (shared/cardmarket.ts, #185).
 
 const ROOT = process.cwd()
 const DIRECTORIES = [
@@ -16,7 +17,13 @@ const DIRECTORIES = [
 ]
 const FILES = ['nuxt.config.ts', 'pwa.config.ts', 'package.json']
 
-const OLD_NAME = /yugioh(?!-card-history)/i
+const OLD_NAME = /yugioh/i
+// External names that spell the game this way; removed before the check.
+const EXTERNAL_NAMES = [/yugioh-card-history/gi, /\/YuGiOh(?![-\w])/g]
+
+function withoutExternalNames(line: string): string {
+  return EXTERNAL_NAMES.reduce((rest, name) => rest.replace(name, ''), line)
+}
 
 function listFiles(dir: string, extensions: string[]): string[] {
   const entries = readdirSync(resolve(ROOT, dir), { recursive: true, withFileTypes: true })
@@ -39,7 +46,7 @@ describe('product name', () => {
     const hits = scanned.flatMap((file) => {
       const source = readFileSync(resolve(ROOT, file), 'utf8')
       return source.split('\n').flatMap((line, index) =>
-        OLD_NAME.test(line) ? [`${file}:${index + 1}: ${line.trim()}`] : [])
+        OLD_NAME.test(withoutExternalNames(line)) ? [`${file}:${index + 1}: ${line.trim()}`] : [])
     })
 
     expect(hits).toEqual([])

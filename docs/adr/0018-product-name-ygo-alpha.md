@@ -67,7 +67,8 @@ nominative use, and players need it to understand what the app does.
 6. **Guard.** `tests/nuxt/brand-name.test.ts` fails if "yugioh" shows up in
    `app/`, `server/`, `shared/`, the locale files, `nuxt.config.ts`,
    `pwa.config.ts` or `package.json`, except as part of
-   `yugioh-card-history` or of the current repo URL.
+   `yugioh-card-history`, of the current repo URL or of Cardmarket's game
+   path `/YuGiOh/` (#185).
 
 ## Not chosen
 
