@@ -383,6 +383,13 @@ and never disclose the owner's availability data. Includes a wishlist under `/wi
 can be published on the profile. Trading is explicitly out of scope. See
 [`docs/adr/0007-sharing-and-profile-model.md`](adr/0007-sharing-and-profile-model.md).
 
+Tester-Feedback Nov 2026 (#185):
+
+- [x] Every wishlist row links to the card's Cardmarket page (new tab),
+      built from the English card name; nothing to enter.
+- [ ] Wishlist prices: need rarity, language and condition per wish (see
+      "Prices per printing" in Phase 1).
+
 ### Phase 7: Tournament Mode
 
 Goal: Track tournaments and match results inside the app.

@@ -1,15 +1,18 @@
 <script setup lang="ts">
 /**
  * One row of the own wishlist: the card, the note, the quantity stepper and
- * removal. The card name is the row's button (#114): `stretched-link` makes
- * the whole row open the card overlay (`open`); the retired badge, the note
- * field, the stepper and the remove button sit above it.
+ * removal, and a link to the card's Cardmarket page (#185, new tab, built
+ * from the English name in `shared/cardmarket.ts`). The card name is the
+ * row's button (#114): `stretched-link` makes the whole row open the card
+ * overlay (`open`); the retired badge, the note field, the stepper, the
+ * Cardmarket link and the remove button sit above it.
  *
  * Writes are queued (`useQueuedWrites`, #148): the stepper shows the new
  * quantity at once and stays enabled (focus stays on − / +), the PATCHes go
  * out one after another, and only the last answer reaches the page. A failed
  * last write rolls back to the last confirmed item.
  */
+import { cardmarketCardUrl } from '~~/shared/cardmarket'
 import { MAX_WISHLIST_QUANTITY } from '~~/shared/sharing'
 import type { WishlistItemView } from '~~/shared/sharing'
 
@@ -25,6 +28,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { cardName, cardValue } = useCardText()
+const { locale } = useUiLocale()
 const apiError = useApiError()
 
 const noteDraft = ref(props.item.note ?? '')
@@ -163,15 +167,30 @@ async function remove() {
         />
       </div>
 
-      <UButton
-        icon="i-lucide-trash-2"
-        color="error"
-        variant="ghost"
-        size="xs"
-        :label="t('common.remove')"
-        class="tap-target relative z-10"
-        @click="remove"
-      />
+      <div class="flex items-center gap-1">
+        <UButton
+          :to="cardmarketCardUrl(item.name, locale)"
+          external
+          target="_blank"
+          rel="noopener noreferrer"
+          icon="i-lucide-external-link"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          label="Cardmarket"
+          :aria-label="t('wishlist.row.cardmarket', { name: cardName(item) })"
+          class="tap-target relative z-10"
+        />
+        <UButton
+          icon="i-lucide-trash-2"
+          color="error"
+          variant="ghost"
+          size="xs"
+          :label="t('common.remove')"
+          class="tap-target relative z-10"
+          @click="remove"
+        />
+      </div>
     </div>
 
     <p

@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest'
+import { cardmarketCardUrl, cardmarketSlug } from '../../shared/cardmarket'
+
+// Expected slugs are Cardmarket's own card-page URLs (#185).
+const SLUGS: Array<[string, string]> = [
+  ['Magician\'s Rod', 'Magicians-Rod'],
+  ['Ash Blossom & Joyous Spring', 'Ash-Blossom-Joyous-Spring'],
+  ['Number 39: Utopia', 'Number-39-Utopia'],
+  ['Fire Formation - Tenki', 'Fire-Formation-Tenki'],
+  ['Nibiru, the Primal Being', 'Nibiru-the-Primal-Being'],
+  ['D.D. Crow', 'DD-Crow'],
+  ['D/D/D Doom King Armageddon', 'DDD-Doom-King-Armageddon'],
+  ['Darkfire Soldier #1', 'Darkfire-Soldier-1'],
+  ['Danger!? Jackalope?', 'Danger-Jackalope'],
+  ['Therion "King" Regulus', 'Therion-King-Regulus'],
+  ['Dark Infant @Ignister', 'Dark-Infant-Ignister'],
+  ['Evil★Twin Ki-sikil', 'EvilTwin-Ki-sikil'],
+  ['Doll Monster Miss Mädchen', 'Doll-Monster-Miss-Maedchen'],
+  ['Blue-Eyes White Dragon', 'Blue-Eyes-White-Dragon'],
+]
+
+describe('cardmarketSlug', () => {
+  it.each(SLUGS)('%s → %s', (name, slug) => {
+    expect(cardmarketSlug(name)).toBe(slug)
+  })
+
+  it('only ever contains ASCII letters, digits and hyphens', () => {
+    for (const [name] of SLUGS) {
+      expect(cardmarketSlug(name)).toMatch(/^[A-Za-z0-9-]+$/)
+    }
+  })
+
+  it('is empty when nothing is left', () => {
+    expect(cardmarketSlug('???')).toBe('')
+  })
+})
+
+describe('cardmarketCardUrl', () => {
+  it('links the card page in the interface language', () => {
+    expect(cardmarketCardUrl('Dark Magician', 'de')).toBe('https://www.cardmarket.com/de/YuGiOh/Cards/Dark-Magician')
+    expect(cardmarketCardUrl('Dark Magician', 'en')).toBe('https://www.cardmarket.com/en/YuGiOh/Cards/Dark-Magician')
+  })
+
+  it('falls back to Cardmarket\'s search when the name has no slug', () => {
+    expect(cardmarketCardUrl('???', 'de')).toBe('https://www.cardmarket.com/de/YuGiOh/Products/Search?searchString=%3F%3F%3F')
+  })
+})
