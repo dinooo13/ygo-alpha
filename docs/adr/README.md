@@ -43,3 +43,4 @@ mark the old as superseded.
 | [0033](0033-deploy-key-forced-command.md) | The deploy key runs one fixed script | Accepted |
 | [0034](0034-inventory-printings.md) | Printings in the inventory | Accepted (images per printing still open, #176) |
 | [0035](0035-published-docker-image.md) | A published Docker image on GHCR | Accepted |
+| [0037](0037-master-duel-format.md) | Master Duel as a built-in format with a hand-refreshed banlist | Accepted |

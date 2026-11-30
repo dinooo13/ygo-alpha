@@ -169,6 +169,20 @@ describe('built-in formats', () => {
     expect(advanced.ruleCount).toBe(5)
   })
 
+  it('models Master Duel as the standard format with the Master Duel banlist', () => {
+    const masterDuel = getRuleFormat(db, 'user-a', 'master-duel')
+
+    expect(masterDuel.name).toBe('Master Duel')
+    expect(masterDuel.rules.rules).toEqual([
+      { kind: 'deck_size', section: 'main', min: 40, max: 60 },
+      { kind: 'deck_size', section: 'extra', max: 15 },
+      { kind: 'deck_size', section: 'side', max: 15 },
+      { kind: 'copies', maxCopies: 3 },
+      { kind: 'banlist', source: 'master-duel' },
+    ])
+    expect(masterDuel.isBuiltin).toBe(true)
+  })
+
   it('models GOAT as banlist plus a release cut-off', () => {
     const goat = getRuleFormat(db, 'user-a', 'goat')
 

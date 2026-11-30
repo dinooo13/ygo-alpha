@@ -11,8 +11,12 @@ vi.mock('../../server/utils/classic-plus-banlist.json', () => ({
   default: { forbidden: [], limited: [55144522], semiLimited: [83764719] },
 }))
 
-// Edison's list (tests/nuxt/edison-banlist.test.ts) isn't under test here.
+// Edison's and Master Duel's lists (tests/nuxt/edison-banlist.test.ts,
+// tests/nuxt/master-duel-banlist.test.ts) aren't under test here.
 vi.mock('../../server/utils/edison-banlist.json', () => ({
+  default: { forbidden: [], limited: [], semiLimited: [] },
+}))
+vi.mock('../../server/utils/master-duel-banlist.json', () => ({
   default: { forbidden: [], limited: [], semiLimited: [] },
 }))
 

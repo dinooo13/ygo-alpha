@@ -20,6 +20,7 @@ import type {
 } from '../../shared/rule-formats'
 import classicPlusBanlistJson from './classic-plus-banlist.json'
 import edisonBanlistJson from './edison-banlist.json'
+import masterDuelBanlistJson from './master-duel-banlist.json'
 
 type Db = ReturnType<typeof useDb>
 
@@ -39,10 +40,18 @@ const edisonStatus = new Map<number, string>([
   ...edisonBanlist.semiLimited.map(id => [id, 'Semi-Limited'] as const),
 ])
 
+/** Master Duel banlist status by card id: the video game's list from 4 Dec 2026, refreshed by hand (ADR 0037). */
+const masterDuelBanlist: ClassicPlusBanlist = masterDuelBanlistJson
+const masterDuelStatus = new Map<number, string>([
+  ...masterDuelBanlist.forbidden.map(id => [id, 'Forbidden'] as const),
+  ...masterDuelBanlist.limited.map(id => [id, 'Limited'] as const),
+  ...masterDuelBanlist.semiLimited.map(id => [id, 'Semi-Limited'] as const),
+])
+
 /**
  * Loads the catalog data the rule engine needs for `cardIds`: card fields plus
  * the ids of the sets the card has a printing in (one extra query, not one per
- * card). The Edison and Classic Plus statuses aren't catalog data; they are
+ * card). The Master Duel, Edison and Classic Plus statuses aren't catalog data; they are
  * added to `banlistInfo` here, so the engine reads every banlist the same way.
  */
 export function loadCardDataForValidation(db: Db, cardIds: number[]): Map<number, ValidationCardData> {
@@ -74,11 +83,13 @@ export function loadCardDataForValidation(db: Db, cardIds: number[]): Map<number
     .all()
 
   for (const row of rows) {
+    const masterDuel = masterDuelStatus.get(row.id)
     const edison = edisonStatus.get(row.id)
     const classicPlus = classicPlusStatus.get(row.id)
-    const banlistInfo = edison || classicPlus
+    const banlistInfo = masterDuel || edison || classicPlus
       ? {
           ...row.banlistInfo,
+          ...(masterDuel ? { ban_master_duel: masterDuel } : {}),
           ...(edison ? { ban_edison: edison } : {}),
           ...(classicPlus ? { ban_classic_plus: classicPlus } : {}),
         }
