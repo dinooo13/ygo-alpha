@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises } from '@vue/test-utils'
 import { nextTick, toValue } from 'vue'
 import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
-import { CardDetailModal, CardFacetFilters, USelect } from '#components'
+import { CardDetailModal, CardFacetFilters, InventoryAddToInventoryModal, USelect } from '#components'
 import CatalogPage from '~/pages/catalog.vue'
 import { setTestLocale } from './fixtures/locale'
 import { expectRouteKept } from './fixtures/route'
@@ -23,6 +23,10 @@ const catalogState = vi.hoisted(() => ({
   calls: [] as Array<{ url: string, opts?: { query?: unknown } }>,
   // Replaces the one Blue-Eyes result when set.
   items: null as null | Array<Record<string, unknown>>,
+  // `/api/inventory/owned-quantities` (#187); `null` stands for a request
+  // that hasn't answered or failed.
+  owned: { 1: 3 } as null | Record<string, number>,
+  refreshOwned: null as null | ReturnType<typeof vi.fn>,
 }))
 
 function lastQuery(url: string): Record<string, unknown> {
@@ -55,6 +59,8 @@ afterEach(async () => {
   catalogState.total = 1
   catalogState.calls = []
   catalogState.items = null
+  catalogState.owned = { 1: 3 }
+  catalogState.refreshOwned = null
   if (catalogState.searchPending) {
     catalogState.searchPending.value = false
   }
@@ -147,6 +153,25 @@ mockNuxtImport('useFetch', () => {
       }
     }
 
+    if (resolvedUrl === '/api/inventory/owned-quantities') {
+      return {
+        data: ref(catalogState.owned),
+        pending: ref(false),
+        error: ref(null),
+        refresh: (catalogState.refreshOwned = vi.fn(() => Promise.resolve())),
+      }
+    }
+
+    // "Zum Inventar" refreshes the collections after a save.
+    if (resolvedUrl === '/api/collections') {
+      return {
+        data: ref({ items: [], allCount: 0 }),
+        pending: ref(false),
+        error: ref(null),
+        refresh: vi.fn(() => Promise.resolve()),
+      }
+    }
+
     return {
       data: ref(null),
       pending: ref(false),
@@ -154,6 +179,11 @@ mockNuxtImport('useFetch', () => {
     }
   })
 })
+
+// The tile of card 1: the owned line and the buttons below it.
+function tile(component: Awaited<ReturnType<typeof mountPage>>) {
+  return component.find('article')
+}
 
 describe('catalog page', () => {
   it('renders German catalog controls and result tiles', async () => {
@@ -404,6 +434,97 @@ describe('catalog page', () => {
     // After "Zum Inventar", before the wishlist toggle.
     expect(buttons.indexOf('Zum Deck')).toBeGreaterThan(buttons.indexOf('Zum Inventar'))
     expect(buttons.indexOf('Zum Deck')).toBeLessThan(buttons.indexOf('Zur Wunschliste'))
+  })
+
+  it('shows "Besitz: x" directly above "Zum Inventar" on the tile (#187)', async () => {
+    const component = await mountPage()
+
+    const count = tile(component).find('[data-testid="owned-count"]')
+    expect(count.exists()).toBe(true)
+    expect(count.text()).toBe('Besitz: 3')
+    // The count comes before "Zum Inventar" in the tile.
+    const html = tile(component).html()
+    expect(html.indexOf('owned-count')).toBeLessThan(html.indexOf('Zum Inventar'))
+    expect(html.indexOf('owned-count')).toBeGreaterThan(html.indexOf('Stufe 8'))
+  })
+
+  it('shows no count for an unowned card, or while the counts load, but keeps the line (#187)', async () => {
+    const owned = await mountPage()
+    const ownedLines = tile(owned).findAll('[data-testid="owned-line"]')
+
+    catalogState.owned = { 1: 0 }
+    const unowned = await mountPage()
+    expect(tile(unowned).find('[data-testid="owned-count"]').exists()).toBe(false)
+    expect(tile(unowned).text()).not.toContain('Besitz')
+    // Same reserved line on both tiles, so the grid doesn't move.
+    expect(tile(unowned).findAll('[data-testid="owned-line"]')).toHaveLength(ownedLines.length)
+    expect(ownedLines).toHaveLength(1)
+    expect(ownedLines[0]!.classes()).toContain('h-4')
+
+    catalogState.owned = {}
+    const missing = await mountPage()
+    expect(tile(missing).find('[data-testid="owned-count"]').exists()).toBe(false)
+    expect(tile(missing).findAll('[data-testid="owned-line"]')).toHaveLength(ownedLines.length)
+
+    catalogState.owned = null
+    const failed = await mountPage()
+    expect(tile(failed).find('[data-testid="owned-count"]').exists()).toBe(false)
+    expect(tile(failed).findAll('[data-testid="owned-line"]')).toHaveLength(ownedLines.length)
+  })
+
+  it('asks for the page\'s cards, plus a deep-linked card, in one request (#187)', async () => {
+    await mountPage()
+    expect(lastQuery('/api/inventory/owned-quantities')).toEqual({ ids: '1' })
+
+    catalogState.calls = []
+    const detail = cardDetail()
+    vi.stubGlobal('$fetch', vi.fn(() => Promise.resolve({ ...detail, card: { ...detail.card, id: 7 } })))
+    await mountPage({ route: '/catalog?card=7' })
+    await flushPromises()
+    expect(lastQuery('/api/inventory/owned-quantities')).toEqual({ ids: '1,7' })
+    expect(catalogState.calls.filter(call => call.url === '/api/inventory/owned-quantities')).toHaveLength(1)
+  })
+
+  it('shows the count above the buttons in the card detail (#187)', async () => {
+    await openDetail(cardDetail())
+
+    const dialog = body().find('[role="dialog"]')
+    const count = dialog.find('[data-testid="owned-count"]')
+    expect(count.exists()).toBe(true)
+    expect(count.text()).toBe('Besitz: 3')
+    const html = dialog.html()
+    expect(html.indexOf('owned-count')).toBeLessThan(html.indexOf('Zum Inventar'))
+  })
+
+  it('shows no count in the card detail for an unowned card (#187)', async () => {
+    catalogState.owned = { 1: 0 }
+    await openDetail(cardDetail())
+
+    const dialog = body().find('[role="dialog"]')
+    expect(dialog.text()).toContain('Zum Inventar')
+    expect(dialog.find('[data-testid="owned-count"]').exists()).toBe(false)
+    // The line is still there, so the buttons don't move when a count appears.
+    const line = dialog.find('[data-testid="owned-line"]')
+    expect(line.exists()).toBe(true)
+    expect(line.classes()).toContain('h-5')
+  })
+
+  it('refreshes the counts after "Zum Inventar" saves (#187)', async () => {
+    const component = await mountPage()
+    expect(catalogState.refreshOwned).not.toHaveBeenCalled()
+
+    component.findComponent(InventoryAddToInventoryModal).vm.$emit('saved')
+    await flushPromises()
+
+    expect(catalogState.refreshOwned).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the count in English (#187)', async () => {
+    await setTestLocale('en')
+    catalogState.owned = { 1: 1234 }
+    const component = await mountPage()
+
+    expect(tile(component).find('[data-testid="owned-count"]').text()).toBe('Owned: 1,234')
   })
 
   it('shows the result count with a thousands separator and the right plural', async () => {

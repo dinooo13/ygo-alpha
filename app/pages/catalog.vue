@@ -136,6 +136,35 @@ const {
   default: () => ({ items: [], total: 0, page: 1, pageSize: PAGE_SIZE }),
 })
 
+// "Besitz: x" on the tiles and in the card overlay (#187): the deck builder's
+// owned totals, one request for the page's cards plus an open card from a deep
+// link. The last opened card stays in the list after the overlay closes, so
+// its count doesn't vanish during the close animation and closing doesn't
+// refetch. A string, so opening a card already on the page doesn't refetch.
+const lastOpenedCardId = ref<number | null>(Number.isFinite(selectedCardId.value) ? selectedCardId.value : null)
+watch(selectedCardId, (id) => {
+  if (Number.isFinite(id)) {
+    lastOpenedCardId.value = id
+  }
+})
+const ownedIds = computed(() => {
+  const ids = new Set(cards.value.items.map(card => card.id))
+  if (lastOpenedCardId.value !== null) {
+    ids.add(lastOpenedCardId.value)
+  }
+  return [...ids].join(',')
+})
+const { data: ownedQuantities, refresh: refreshOwnedQuantities } = await useFetch<Record<string, number>>('/api/inventory/owned-quantities', {
+  query: computed(() => ({ ids: ownedIds.value })),
+  headers: import.meta.server ? useRequestHeaders(['cookie']) : undefined,
+  default: () => ({}),
+})
+
+// `undefined` while loading or when the request failed: the line stays empty.
+function ownedCount(cardId: number): number | undefined {
+  return ownedQuantities.value?.[String(cardId)]
+}
+
 // Skeletons only before the first result; later searches keep the previous
 // grid, dimmed, until the new one arrives (#148). `useFetch` keeps the old
 // data while a new query loads.
@@ -244,7 +273,7 @@ function openAddToInventory(card: CardDetailSummary) {
 }
 
 async function onAddedToInventory() {
-  await refreshCollectionsAfterAdd()
+  await Promise.all([refreshCollectionsAfterAdd(), refreshOwnedQuantities()])
 }
 </script>
 
@@ -421,21 +450,29 @@ async function onAddedToInventory() {
                 {{ cardLevelLabel(card) }}
               </span>
             </div>
-            <div class="relative z-10 mt-auto flex flex-wrap gap-1 pt-1">
-              <UButton
-                icon="i-lucide-archive-restore"
-                color="primary"
+            <!-- The owned line keeps its height on every tile (#187), so owned
+                 and unowned tiles line up and nothing moves after an add. -->
+            <div class="mt-auto flex flex-col gap-1 pt-1">
+              <CardOwnedCount
                 size="xs"
-                :label="t('catalog.addToInventory')"
-                class="tap-target"
-                @click="openAddToInventory(card)"
+                :count="ownedCount(card.id)"
               />
-              <WishlistAddToWishlistButton
-                :in-wishlist="wishlist.isWishlisted(card.id)"
-                :loading="wishlist.isSaving(card.id)"
-                :error="wishlist.errorFor(card.id)"
-                @toggle="wishlist.toggle(card.id)"
-              />
+              <div class="relative z-10 flex flex-wrap gap-1">
+                <UButton
+                  icon="i-lucide-archive-restore"
+                  color="primary"
+                  size="xs"
+                  :label="t('catalog.addToInventory')"
+                  class="tap-target"
+                  @click="openAddToInventory(card)"
+                />
+                <WishlistAddToWishlistButton
+                  :in-wishlist="wishlist.isWishlisted(card.id)"
+                  :loading="wishlist.isSaving(card.id)"
+                  :error="wishlist.errorFor(card.id)"
+                  @toggle="wishlist.toggle(card.id)"
+                />
+              </div>
             </div>
           </div>
         </article>
@@ -477,24 +514,36 @@ async function onAddedToInventory() {
       @update:open="value => { if (!value) closeCard() }"
       @resolved="showCanonicalCard"
     >
+      <!-- "Besitz: x" sits directly above "Zum Inventar" and keeps its line
+           height without a count (#187); the row aligns to the bottom, so the
+           other buttons stay level with "Zum Inventar". Keyed on the slot's
+           card, so an alias deep link shows the canonical card's count. -->
       <template #actions="{ card }">
-        <UButton
-          icon="i-lucide-archive-restore"
-          color="primary"
-          :label="t('catalog.addToInventory')"
-          :disabled="!card"
-          class="tap-target"
-          @click="card ? openAddToInventory(card) : undefined"
-        />
-        <CardAddToDeckMenu :card="card" />
-        <WishlistAddToWishlistButton
-          v-if="isDetailOpen"
-          :in-wishlist="wishlist.isWishlisted(selectedCardId)"
-          :loading="wishlist.isSaving(selectedCardId)"
-          :error="wishlist.errorFor(selectedCardId)"
-          size="md"
-          @toggle="wishlist.toggle(selectedCardId)"
-        />
+        <div class="flex w-full flex-wrap items-end justify-end gap-2">
+          <div class="flex flex-col items-start gap-1">
+            <CardOwnedCount
+              size="sm"
+              :count="card ? ownedCount(card.id) : undefined"
+            />
+            <UButton
+              icon="i-lucide-archive-restore"
+              color="primary"
+              :label="t('catalog.addToInventory')"
+              :disabled="!card"
+              class="tap-target"
+              @click="card ? openAddToInventory(card) : undefined"
+            />
+          </div>
+          <CardAddToDeckMenu :card="card" />
+          <WishlistAddToWishlistButton
+            v-if="isDetailOpen"
+            :in-wishlist="wishlist.isWishlisted(selectedCardId)"
+            :loading="wishlist.isSaving(selectedCardId)"
+            :error="wishlist.errorFor(selectedCardId)"
+            size="md"
+            @toggle="wishlist.toggle(selectedCardId)"
+          />
+        </div>
       </template>
     </CardDetailModal>
 

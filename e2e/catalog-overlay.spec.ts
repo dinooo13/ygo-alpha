@@ -22,6 +22,17 @@ async function deckQuantity(page: Page, deckId: string): Promise<number | undefi
   return deck.sections.main.find(row => row.catalogCardId === DARK_MAGICIAN)?.quantity
 }
 
+// "Karte hinzufügen" from the catalog: sets the quantity, saves, waits for the dialog to close.
+async function saveAddDialog(page: Page, quantity: number) {
+  const dialog = page.getByRole('dialog', { name: 'Karte hinzufügen' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('spinbutton', { name: 'Anzahl' }).fill(String(quantity))
+  const saved = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/api/inventory'))
+  await dialog.getByRole('button', { name: 'Hinzufügen', exact: true }).click()
+  expect((await saved).ok()).toBe(true)
+  await expect(dialog).toBeHidden()
+}
+
 test.describe('catalog card overlay', () => {
   test('Back closes the overlay, Forward opens it again (#148)', async ({ page }) => {
     await registerAndLogin(page)
@@ -107,6 +118,60 @@ test.describe('catalog card overlay', () => {
     // Closing the overlay on the way out doesn't navigate back to the catalog.
     await page.waitForTimeout(500)
     await expect(page).toHaveURL(`/decks/${deckId}`)
+  })
+
+  test('the owned count rises after "Zum Inventar" (#187)', async ({ page }) => {
+    await registerAndLogin(page)
+    await page.goto('/catalog')
+    await waitForHydration(page)
+    await searchCatalog(page, 'Dark Magician')
+
+    // A fresh account owns nothing: no count, but the tile keeps its size.
+    const tile = page.getByRole('article', { name: CARD.darkMagician, exact: true })
+    await expect(tile.getByRole('button', { name: 'Zum Inventar' })).toBeVisible()
+    await expect(tile.getByTestId('owned-count')).toHaveCount(0)
+    await expect(tile.getByText(/Besitz/)).toHaveCount(0)
+    const emptyHeight = (await tile.boundingBox())!.height
+
+    // Two copies of one printing.
+    const seeded = await page.request.post('/api/inventory', { data: { catalog_card_id: DARK_MAGICIAN, quantity: 2, set_code: 'SDY-006' } })
+    expect(seeded.ok()).toBe(true)
+    await page.reload()
+    await waitForHydration(page)
+    await expect(tile.getByTestId('owned-count')).toHaveText('Besitz: 2')
+    expect((await tile.boundingBox())!.height).toBe(emptyHeight)
+
+    // "Zum Inventar" on the tile adds a second stack (no printing): the sum, without a reload.
+    await tile.getByRole('button', { name: 'Zum Inventar' }).click()
+    await saveAddDialog(page, 1)
+    await expect(tile.getByTestId('owned-count')).toHaveText('Besitz: 3')
+    expect((await tile.boundingBox())!.height).toBe(emptyHeight)
+
+    // The overlay shows the same count above its "Zum Inventar" and updates in place.
+    await page.getByRole('button', { name: CARD.darkMagician, exact: true }).click()
+    const detail = page.getByRole('dialog', { name: CARD.darkMagician })
+    await expect(detail.getByTestId('owned-count')).toHaveText('Besitz: 3')
+    await detail.getByRole('button', { name: 'Zum Inventar' }).click()
+    await saveAddDialog(page, 2)
+    await expect(detail).toBeVisible()
+    await expect(detail.getByTestId('owned-count')).toHaveText('Besitz: 5')
+    await page.keyboard.press('Escape')
+    await expect(detail).toBeHidden()
+    await expect(tile.getByTestId('owned-count')).toHaveText('Besitz: 5')
+
+    // The deck builder counts the same copies.
+    const created = await page.request.post('/api/decks', { data: { name: 'Besitz-Deck', cards: [{ catalog_card_id: DARK_MAGICIAN, section: 'main', quantity: 1 }] } })
+    expect(created.ok()).toBe(true)
+    const deckId = (await created.json() as { id: string }).id
+    await page.goto(`/decks/${deckId}`)
+    await waitForHydration(page)
+    await page.locator('main li').getByRole('button', { name: CARD.darkMagician, exact: true }).first().click()
+    await expect(page.getByRole('dialog', { name: CARD.darkMagician }).getByText(/Besitz: 5\b/)).toBeVisible()
+
+    // A deep link to the card shows its count in the overlay.
+    await page.goto(`/catalog?card=${DARK_MAGICIAN}`)
+    await waitForHydration(page)
+    await expect(detail.getByTestId('owned-count')).toHaveText('Besitz: 5')
   })
 
   test('the grid stays, dimmed, while a search loads (#148)', async ({ page }) => {

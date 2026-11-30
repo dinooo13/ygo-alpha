@@ -12,6 +12,7 @@
     "englishName": "Englisch: {name}",
     "germanTextMissing": "Für diese Karte gibt es keinen deutschen Kartentext.",
     "totalQuantity": "×{count} ges.",
+    "owned": "Besitz: {count}",
     "retired": {
       "badge": "Nicht mehr im Katalog",
       "hint": "YGOPRODeck führt diese Karte nicht mehr. Deine Einträge bleiben erhalten, in der Suche taucht sie aber nicht mehr auf.",
