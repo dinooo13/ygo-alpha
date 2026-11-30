@@ -205,6 +205,14 @@ the inventory stores the printing again, optionally.
       research: the card data has one image per artwork, not per set).
 - [ ] Prices per printing.
 
+Tester-Feedback Nov 2026 (#187): the catalog shows how many copies you own.
+
+- [x] "Besitz: x" directly above "Zum Inventar", on the tile and in the card
+      overlay: the copies across all printings and collections, the same
+      number as in the deck builder. Unowned cards show nothing; the line
+      keeps its height, so the grid doesn't move, and the count updates right
+      after "Zum Inventar".
+
 ### Phase 2: Faster Card Entry
 
 Goal: Make it faster and easier to add many cards to the inventory.
