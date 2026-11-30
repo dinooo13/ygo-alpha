@@ -80,4 +80,20 @@ test.describe('wishlist', () => {
     await page.getByRole('button', { name: 'Entfernen', exact: true }).click()
     await expect(page.getByText('Noch keine Karten auf der Wunschliste.')).toBeVisible()
   })
+
+  test('links each row to the card\'s Cardmarket page by its English name (#185)', async ({ page }) => {
+    await registerAndLogin(page)
+    // Number 39: Utopia: the slug drops the colon, the label uses the German name.
+    const added = await page.request.post('/api/wishlist', { data: { catalog_card_id: 84013237 } })
+    expect(added.ok()).toBe(true)
+
+    await page.goto('/wishlist')
+    await waitForHydration(page)
+    const link = page.getByRole('link', { name: `${CARD.utopia} bei Cardmarket (öffnet in neuem Tab)` })
+    await expect(link).toBeVisible()
+    await expect(link).toHaveAttribute('href', 'https://www.cardmarket.com/de/YuGiOh/Cards/Number-39-Utopia')
+    await expect(link).toHaveAttribute('target', '_blank')
+    await expect(link).toHaveAttribute('rel', /noopener/)
+    await expect(link).toHaveAttribute('rel', /noreferrer/)
+  })
 })

@@ -5,6 +5,7 @@ import { UApp } from '#components'
 import WishlistPage from '~/pages/wishlist.vue'
 import AddToWishlistButton from '~/components/wishlist/AddToWishlistButton.vue'
 import type { OwnProfile, WishlistItemView, WishlistResponse } from '~~/shared/sharing'
+import { setTestLocale } from './fixtures/locale'
 
 const state = vi.hoisted(() => ({
   wishlist: { items: [], total: 0, page: 1, pageSize: 24 } as WishlistResponse,
@@ -34,8 +35,9 @@ mockNuxtImport('useFetch', () => {
   }
 })
 
-afterEach(() => {
+afterEach(async () => {
   vi.unstubAllGlobals()
+  await setTestLocale('de')
 })
 
 function item(overrides: Partial<WishlistItemView> = {}): WishlistItemView {
@@ -91,6 +93,28 @@ describe('wishlist page', () => {
     expect(badges[0]!.text()).toBe('Nicht mehr im Katalog')
     const rows = component.findAll('li')
     expect(rows.find(row => row.text().includes('Old Placeholder'))!.text()).toContain('Nicht mehr im Katalog')
+  })
+
+  it('links each row to the card\'s Cardmarket page, by its English name, in a new tab (#185)', async () => {
+    state.wishlist = {
+      items: [item({ name: 'Blue-Eyes White Dragon', nameDe: 'Blauäugiger w. Drache' })],
+      total: 1,
+      page: 1,
+      pageSize: 24,
+    }
+
+    const component = await mountSuspended(WishlistPage)
+    const link = component.find('a[href="https://www.cardmarket.com/de/YuGiOh/Cards/Blue-Eyes-White-Dragon"]')
+    expect(link.exists()).toBe(true)
+    expect(link.attributes('target')).toBe('_blank')
+    expect(link.attributes('rel')).toContain('noopener')
+    expect(link.attributes('rel')).toContain('noreferrer')
+    expect(link.attributes('aria-label')).toBe('Blauäugiger w. Drache bei Cardmarket (öffnet in neuem Tab)')
+
+    // The path language follows the interface language.
+    await setTestLocale('en')
+    await flushPromises()
+    expect(component.find('a[href="https://www.cardmarket.com/en/YuGiOh/Cards/Blue-Eyes-White-Dragon"]').exists()).toBe(true)
   })
 
   it('removes a row via DELETE /api/wishlist/:id', async () => {
