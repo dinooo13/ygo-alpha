@@ -40,7 +40,7 @@ const edisonStatus = new Map<number, string>([
   ...edisonBanlist.semiLimited.map(id => [id, 'Semi-Limited'] as const),
 ])
 
-/** Master Duel banlist status by card id: the video game's list from 4 Dec 2026, refreshed by hand (ADR 0037). */
+/** Master Duel banlist status by card id: the video game's list, refreshed by hand (ADR 0037). */
 const masterDuelBanlist: ClassicPlusBanlist = masterDuelBanlistJson
 const masterDuelStatus = new Map<number, string>([
   ...masterDuelBanlist.forbidden.map(id => [id, 'Forbidden'] as const),

@@ -31,7 +31,7 @@ function createTestDb() {
 }
 
 describe('the Master Duel banlist (ADR 0037)', () => {
-  it('is the list from 4 Dec 2026: 112 forbidden, 80 limited, 21 semi-limited', () => {
+  it('has the counts recorded in ADR 0037, without duplicates', () => {
     expect(masterDuelBanlist.forbidden).toHaveLength(112)
     expect(masterDuelBanlist.limited).toHaveLength(80)
     expect(masterDuelBanlist.semiLimited).toHaveLength(21)
