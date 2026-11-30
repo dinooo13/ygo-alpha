@@ -9,6 +9,10 @@
         "name": "OCG",
         "description": "Japanisches Turnierformat: Standard-Deckgrößen, höchstens 3 Kopien pro Karte und die OCG-Verbots- und Beschränkungsliste."
       },
+      "master-duel": {
+        "name": "Master Duel",
+        "description": "Das Videospiel Yu-Gi-Oh! Master Duel: Standard-Deckgrößen, höchstens 3 Kopien pro Karte und die Master-Duel-Liste vom 4. Dez. 2026. Karten, die es in Master Duel nicht gibt, sind nicht ausgeschlossen."
+      },
       "goat": {
         "name": "GOAT Format",
         "description": "Retro-Format auf dem Stand von April 2005: nur Karten, die bis Juni 2005 im TCG erschienen sind, plus die GOAT-Banliste.",

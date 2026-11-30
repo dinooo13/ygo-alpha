@@ -307,7 +307,7 @@ Product outcome:
 
 Users can build decks for specific rule environments and immediately see whether a deck is legal.
 
-Implemented: built-in formats (TCG Advanced, OCG, GOAT, Edison, Classic Plus, Ohne Banliste) plus custom formats under
+Implemented: built-in formats (TCG Advanced, OCG, Master Duel, GOAT, Edison, Classic Plus, Ohne Banliste) plus custom formats under
 `/formats`, with live validation in the deckbuilder. See
 [`docs/adr/0005-rule-format-model.md`](adr/0005-rule-format-model.md).
 Card-filter ATK/DEF ranges never match a `?` stat (#140); the editor uses the shared facet
@@ -323,6 +323,9 @@ Tester-Feedback Sept 2026:
 - [x] Edison (SJC Edison, April 2010) is a built-in format: the TCG Forbidden & Limited List of
   March 2010 from the Format Library as a static list, plus a card pool up to Duelist Pack: Kaiba;
   see [`docs/adr/0030-edison-format.md`](adr/0030-edison-format.md).
+- [x] Master Duel is a built-in format (#184): the video game's Forbidden & Limited list from
+  4 Dec 2026 as a static list, refreshed by hand; see
+  [`docs/adr/0037-master-duel-format.md`](adr/0037-master-duel-format.md).
 
 ### Phase 5: AI Deck Assistance
 

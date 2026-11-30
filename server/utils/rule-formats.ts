@@ -103,6 +103,18 @@ export const BUILTIN_FORMATS: BuiltinFormatDefinition[] = [
     },
   },
   {
+    id: 'master-duel',
+    name: 'Master Duel',
+    description: 'The video game Yu-Gi-Oh! Master Duel: standard deck sizes, at most 3 copies per card and the Master Duel list from 4 Dec 2026. Cards that don\'t exist in Master Duel are not excluded.',
+    rules: {
+      rules: [
+        ...STANDARD_DECK_SIZES,
+        { kind: 'copies', maxCopies: 3 },
+        { kind: 'banlist', source: 'master-duel' },
+      ],
+    },
+  },
+  {
     id: 'goat',
     name: 'GOAT Format',
     description: 'Retro format as of April 2005: only cards released in the TCG up to June 2005, plus the GOAT banlist.',
