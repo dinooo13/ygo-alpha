@@ -433,7 +433,7 @@ die Wunschliste" in the deck's "…" menu for every missing card at once (cards 
 list are skipped, so their quantity and note stay). Each entry has a quantity and an optional note (e.g. "1st
 Edition bitte"). A profile setting ("Wunschliste öffentlich zeigen") publishes the list — with its
 notes, but never the owned-copy counts that are private inventory information — on the public
-profile page for other players to see. Each row links to the card's Cardmarket page in a new tab
+profile page for other players to see. Each row of your own wishlist (`/wishlist`) links to the card's Cardmarket page in a new tab
 (#185), in the interface language, built from the English card name in `shared/cardmarket.ts` with
 a slug rule derived from Cardmarket's own URLs; the cards Cardmarket names differently (about 0.3%
 of TCG and 17% of OCG-only cards) land on its not-found page. Trading against a wishlist is
