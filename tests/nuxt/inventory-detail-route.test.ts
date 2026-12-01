@@ -147,6 +147,25 @@ describe('the detail panel in the URL (#145)', () => {
     })
   })
 
+  it('names a card that isn\'t on the page in the title and the removal question', async () => {
+    // A link from the catalog (#187 follow-up): the card isn't in the list.
+    state.inventory = { items: [], total: 0 }
+    stubOverlayFetch()
+
+    await mountSuspended(InventoryPage, { route: `/inventory?card=${BLUE_EYES}` })
+
+    const remove = '[aria-label="Aus (keine Sammlung) entfernen"]'
+    await vi.waitFor(() => {
+      expect(body().find('[role="dialog"] h2').text()).toBe('Blue-Eyes White Dragon')
+      expect(body().find(remove).exists()).toBe(true)
+    })
+    await body().find(remove).trigger('click')
+
+    const request = useState<{ description: string } | null>('confirm-dialog-request')
+    expect(request.value?.description).toBe('Blue-Eyes White Dragon aus (keine Sammlung) entfernen?')
+    request.value = null
+  })
+
   it('drops an invalid ?card=', async () => {
     state.inventory = { items: [listRow], total: 1 }
 

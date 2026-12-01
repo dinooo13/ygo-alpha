@@ -13,8 +13,8 @@
  * - The caller adds its own sections through the `context` slot (before the
  *   card text: the inventory's editor is the overlay's main job there, and
  *   on phones it shouldn't sit below the whole text) and its buttons through
- *   the `actions` slot (the footer; it gets the card as
- *   `{ id, name, nameDe, type }`).
+ *   the `actions` slot (the footer). Both get the card as
+ *   `{ id, name, nameDe, type }` (from the preview, then the loaded detail).
  * - The data comes from `GET /api/catalog/cards/:id`
  *   (`useCatalogCardDetail`), loaded only while the overlay is open;
  *   `preview` shows what the caller already knows while it loads.
@@ -41,7 +41,7 @@ const props = withDefaults(defineProps<{
 })
 
 defineSlots<{
-  context?: () => unknown
+  context?: (props: { card: CardDetailSummary | null }) => unknown
   actions?: (props: { card: CardDetailSummary | null }) => unknown
 }>()
 
@@ -226,7 +226,10 @@ const hasDates = computed(() => Boolean(detail.value?.card.tcgDate || detail.val
             data-testid="card-retired-alert"
           />
 
-          <slot name="context" />
+          <slot
+            name="context"
+            :card="summary"
+          />
 
           <UAlert
             v-if="error"

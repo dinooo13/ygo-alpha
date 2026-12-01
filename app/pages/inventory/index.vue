@@ -4,7 +4,7 @@ import { isCardKind } from '~~/shared/card-kind'
 import { UNASSIGNED_COLLECTION_ID } from '~~/shared/inventory'
 import type { InventorySearchFilters } from '~/components/inventory/InventorySearchPanel.vue'
 import type { MoveEntry } from '~/components/inventory/MoveCopiesModal.vue'
-import type { CardDetailPreview } from '~/utils/card-detail'
+import type { CardDetailPreview, CardDetailSummary } from '~/utils/card-detail'
 import type { InventorySearchResultItem } from '~/utils/inventory-search-result'
 import { isPreviousHistoryEntry } from '~/utils/history-entry'
 import { csvQueryValue, queryList } from '~/utils/query-list'
@@ -535,11 +535,12 @@ const isDetailOpen = computed({
   },
 })
 
-// The removal question names the card; without a preview (a card not on
-// this page) it falls back to the overlay's generic title.
-const detailCardLabel = computed(() => shownDetail.value?.preview
-  ? cardName(shownDetail.value.preview)
-  : t('card.detail.fallbackTitle'))
+// The removal question names the card: the overlay's card (the preview, then
+// the loaded detail, so also a deep-linked card that isn't on this page), else
+// the overlay's generic title while nothing is known yet.
+function detailCardLabel(card: CardDetailSummary | null): string {
+  return card ? cardName(card) : t('card.detail.fallbackTitle')
+}
 
 function openFromGallery(item: SearchResultItem) {
   openDetail({ cardId: item.catalogCardId, preview: item, focusRowId: null })
@@ -951,12 +952,12 @@ async function onMoved() {
       :preview="shownDetail?.preview ?? null"
       variant="inventory"
     >
-      <template #context>
+      <template #context="{ card }">
         <InventoryOwnedCardEditor
           v-if="shownDetail"
           :key="shownDetail.cardId"
           :catalog-card-id="shownDetail.cardId"
-          :card-label="detailCardLabel"
+          :card-label="detailCardLabel(card)"
           :collections="collectionOptions"
           :focus-row-id="shownDetail.focusRowId"
           :after-write="scheduleRefresh"
