@@ -127,6 +127,42 @@ test.describe('inventory detail panel', () => {
     expect(await ownedRows(page)).toMatchObject([{ collectionId: null, quantity: 3, note: 'hinten\nvorne' }])
   })
 
+  test('rows, tiles and the detail panel link to the card\'s Cardmarket page (#185)', async ({ page }) => {
+    await registerAndLogin(page)
+    // Number 39: Utopia: the slug drops the colon, the label uses the German name.
+    const added = await page.request.post('/api/inventory', { data: { catalog_card_id: 84013237, quantity: 1 } })
+    expect(added.ok()).toBe(true)
+    const name = `${CARD.utopia} bei Cardmarket (öffnet in neuem Tab)`
+    const href = 'https://www.cardmarket.com/de/YuGiOh/Cards/Number-39-Utopia'
+    const utopiaButton = page.getByRole('button', { name: CARD.utopia, exact: true })
+
+    // Never a real click: that would load cardmarket.com from CI. A trial
+    // click proves the row's and tile's stretched link doesn't cover it.
+    async function expectLink(link: ReturnType<Page['getByRole']>) {
+      await expect(link).toBeVisible()
+      await expect(link).toHaveAttribute('href', href)
+      await expect(link).toHaveAttribute('target', '_blank')
+      await expect(link).toHaveAttribute('rel', /noopener/)
+      await expect(link).toHaveAttribute('rel', /noreferrer/)
+      await link.click({ trial: true })
+    }
+
+    await page.goto('/inventory')
+    await waitForHydration(page)
+    await expectLink(page.locator('main li').getByRole('link', { name }))
+
+    await page.goto('/inventory?view=gallery')
+    await waitForHydration(page)
+    const tile = page.locator('article').filter({ has: utopiaButton })
+    await expectLink(tile.getByRole('link', { name }))
+
+    await utopiaButton.click()
+    const panelLink = page.getByRole('dialog', { name: CARD.utopia }).getByRole('link', { name })
+    await expect(panelLink).toBeVisible()
+    await expect(panelLink).toHaveAttribute('href', href)
+    await expect(panelLink).toHaveAttribute('target', '_blank')
+  })
+
   test('adds the card to another collection and removes copies after asking', async ({ page }) => {
     await registerAndLogin(page)
     await createCollection(page, 'Box 1')
