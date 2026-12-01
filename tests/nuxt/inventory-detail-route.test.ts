@@ -22,6 +22,10 @@ function body() {
 }
 
 afterEach(() => {
+  // A removal question a test left open: dismiss it like "Abbrechen".
+  const confirm = useState<{ resolve: (value: boolean) => void } | null>('confirm-dialog-request')
+  confirm.value?.resolve(false)
+  confirm.value = null
   document.body.innerHTML = ''
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -163,7 +167,6 @@ describe('the detail panel in the URL (#145)', () => {
 
     const request = useState<{ description: string } | null>('confirm-dialog-request')
     expect(request.value?.description).toBe('Blue-Eyes White Dragon aus (keine Sammlung) entfernen?')
-    request.value = null
   })
 
   it('drops an invalid ?card=', async () => {
