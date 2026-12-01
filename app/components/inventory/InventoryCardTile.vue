@@ -29,7 +29,9 @@ const printingLine = computed(() => (props.item.printingBreakdown ?? [])
   <!-- The card name is the tile's button; `stretched-link` makes the whole
        tile open the detail panel (#135, like the catalog tiles). The
        breakdown sits above it, and so does the retired badge (a click/tap
-       popover that raises itself), so their own popovers stay usable. -->
+       popover that raises itself), so their own popovers stay usable. The
+       Cardmarket link (#185) sits above it too, at the bottom (`mt-auto`),
+       so the links line up across a grid row. -->
   <article class="group panel relative flex min-w-0 flex-col transition-[translate,box-shadow,border-color] duration-200 ease-out-expo hover:border-primary/40 hover:shadow-lift motion-safe:hover:-translate-y-0.5">
     <!-- Plain thumbnail, not `enlargeable`: the tile already opens the card. -->
     <CardThumb
@@ -124,6 +126,14 @@ const printingLine = computed(() => (props.item.printingBreakdown ?? [])
             </div>
           </template>
         </UPopover>
+      </div>
+
+      <div class="mt-auto flex">
+        <CardMarketLink
+          :name="item.name"
+          :display-name="cardName(item)"
+          class="-ms-2"
+        />
       </div>
     </div>
   </article>
