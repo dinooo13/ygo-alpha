@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import { createError } from 'h3'
 import type { useDb } from '../db'
@@ -32,6 +32,8 @@ import type { Visibility } from '../../shared/sharing'
 import type { DeckCover } from '../../shared/deck-cover'
 import { deckBreakdownGroups } from '../../shared/deck-breakdown'
 import type { DeckBreakdownGroup } from '../../shared/deck-breakdown'
+import { cardAvailability } from '../../shared/deck-availability'
+import type { DeckHolding } from '../../shared/deck-availability'
 
 type Db = ReturnType<typeof useDb>
 
@@ -44,7 +46,7 @@ export {
   isExtraDeckCard,
   isSectionAllowedForCard,
 }
-export type { DeckCover, DeckSection, DeckSectionCard }
+export type { DeckCover, DeckHolding, DeckSection, DeckSectionCard }
 
 export { DECK_DESCRIPTION_MAX_LENGTH, DECK_NAME_MAX_LENGTH, MAX_DECK_CARD_QUANTITY }
 
@@ -114,7 +116,15 @@ export interface DeckCardRow {
   owned: number
   /** Copies used across all sections of *this* deck. */
   usedInDeck: number
+  /** `usedInDeck - owned`, at least 0: copies not owned at all; 0 in a virtual deck. */
   shortfall: number
+  /**
+   * Copies the user's *other* physical decks hold (#184, ADR 0036); 0 in a
+   * virtual deck. Free copies are `owned - heldElsewhere`, at least 0.
+   */
+  heldElsewhere: number
+  /** The other physical decks behind `heldElsewhere`, by name; empty in a virtual deck. */
+  heldBy: DeckHolding[]
   /** YGOPRODeck no longer lists the card (ADR 0019); the row still resolves. */
   retired: boolean
 }
@@ -125,6 +135,8 @@ export interface DeckDetail {
   id: string
   name: string
   description: string | null
+  /** Physical (holds its copies) or virtual (ignores the inventory), #184 / ADR 0036. */
+  physical: boolean
   createdAt: Date
   updatedAt: Date
   sections: Record<DeckSection, DeckCardRow[]>
@@ -223,13 +235,31 @@ export interface DeckCreateInput extends DeckInput {
    * `null` leaves it to the rule. Must be a Main or Extra Deck card of `cards`.
    */
   coverCardId: number | null
+  /** Physical (the default) or virtual (#184). */
+  physical: boolean
 }
 
-/** A `POST /api/decks` body: name, description, the optional `format_id` (#148) and `cover_card_id`. */
+/** A `POST /api/decks` body: name, description, the optional `format_id` (#148), `cover_card_id` and `physical`. */
 export function validateDeckCreateInput(body: unknown): DeckCreateInput {
   const input = validateDeckInput(body)
   const record = body as Record<string, unknown>
-  return { ...input, formatId: parseFormatIdField(record) ?? null, coverCardId: parseCoverCardIdField(record) ?? null }
+  return {
+    ...input,
+    formatId: parseFormatIdField(record) ?? null,
+    coverCardId: parseCoverCardIdField(record) ?? null,
+    physical: parsePhysicalField(record) ?? true,
+  }
+}
+
+/** `physical`: `undefined` when absent, else a boolean (#184). */
+function parsePhysicalField(body: Record<string, unknown>): boolean | undefined {
+  if (body.physical === undefined) {
+    return undefined
+  }
+  if (typeof body.physical !== 'boolean') {
+    badRequest('physical must be a boolean')
+  }
+  return body.physical
 }
 
 /** `cover_card_id` (or `coverCardId`): `undefined` when absent, `null` to clear, else a card id. */
@@ -258,6 +288,8 @@ export interface DeckUpdateInput extends Partial<DeckInput> {
    * pick. Must be a Main or Extra Deck card of the deck (checked by updateDeck).
    */
   coverCardId?: number | null
+  /** Physical or virtual (#184, ADR 0036). */
+  physical?: boolean
 }
 
 export function validateDeckUpdateInput(body: unknown): DeckUpdateInput {
@@ -281,6 +313,11 @@ export function validateDeckUpdateInput(body: unknown): DeckUpdateInput {
   const coverCardId = parseCoverCardIdField(body)
   if (coverCardId !== undefined) {
     input.coverCardId = coverCardId
+  }
+
+  const physical = parsePhysicalField(body)
+  if (physical !== undefined) {
+    input.physical = physical
   }
 
   return input
@@ -565,7 +602,55 @@ export function buildWarnings(
   return warnings
 }
 
-function loadDeckCardRows(db: Db, userId: string, deckId: string): DeckCardRow[] {
+/**
+ * The copies the user's physical decks hold, per catalog card and deck (#184,
+ * ADR 0036): main + extra + side of every physical deck, except `excludeDeckId`.
+ * Only the user's own decks; each card's holdings sorted by deck name.
+ */
+export function physicalDeckHoldings(
+  db: Db,
+  userId: string,
+  catalogCardIds: number[],
+  excludeDeckId?: string,
+): Map<number, DeckHolding[]> {
+  const holdings = new Map<number, DeckHolding[]>()
+  if (catalogCardIds.length === 0) {
+    return holdings
+  }
+
+  const rows = db
+    .select({
+      catalogCardId: deckCard.catalogCardId,
+      deckId: deck.id,
+      name: deck.name,
+      quantity: sql<number>`sum(${deckCard.quantity})`,
+    })
+    .from(deckCard)
+    .innerJoin(deck, eq(deck.id, deckCard.deckId))
+    .where(and(
+      eq(deck.userId, userId),
+      eq(deck.physical, true),
+      inArray(deckCard.catalogCardId, catalogCardIds),
+      excludeDeckId ? ne(deck.id, excludeDeckId) : undefined,
+    ))
+    .groupBy(deckCard.catalogCardId, deck.id)
+    .orderBy(asc(deck.name), asc(deck.id))
+    .all()
+
+  for (const row of rows) {
+    const list = holdings.get(row.catalogCardId) ?? []
+    list.push({ deckId: row.deckId, name: row.name, quantity: row.quantity ?? 0 })
+    holdings.set(row.catalogCardId, list)
+  }
+  return holdings
+}
+
+function sumHoldings(holdings: readonly DeckHolding[] | undefined): number {
+  return (holdings ?? []).reduce((sum, holding) => sum + holding.quantity, 0)
+}
+
+function loadDeckCardRows(db: Db, userId: string, deckRow: typeof deck.$inferSelect): DeckCardRow[] {
+  const deckId = deckRow.id
   const rows = db
     .select({
       catalogCardId: deckCard.catalogCardId,
@@ -589,7 +674,10 @@ function loadDeckCardRows(db: Db, userId: string, deckId: string): DeckCardRow[]
     .where(eq(deckCard.deckId, deckId))
     .all()
 
-  const owned = ownedQuantitiesByCard(db, userId, rows.map(row => row.catalogCardId))
+  const cardIds = [...new Set(rows.map(row => row.catalogCardId))]
+  const owned = ownedQuantitiesByCard(db, userId, cardIds)
+  // A virtual deck ignores the inventory: no holdings, no shortfall (#184).
+  const holdings = deckRow.physical ? physicalDeckHoldings(db, userId, cardIds, deckId) : new Map<number, DeckHolding[]>()
 
   const usedByCard = new Map<number, number>()
   for (const row of rows) {
@@ -599,13 +687,16 @@ function loadDeckCardRows(db: Db, userId: string, deckId: string): DeckCardRow[]
   return rows.map(({ retiredAt, ...row }) => {
     const ownedQuantity = owned.get(row.catalogCardId) ?? 0
     const usedInDeck = usedByCard.get(row.catalogCardId) ?? 0
+    const heldBy = holdings.get(row.catalogCardId) ?? []
     return {
       ...row,
       retired: retiredAt !== null,
       section: row.section as DeckSection,
       owned: ownedQuantity,
       usedInDeck,
-      shortfall: Math.max(0, usedInDeck - ownedQuantity),
+      shortfall: deckRow.physical ? Math.max(0, usedInDeck - ownedQuantity) : 0,
+      heldElsewhere: sumHoldings(heldBy),
+      heldBy,
     }
   })
 }
@@ -633,7 +724,7 @@ function buildValidation(
 }
 
 function buildDeckDetail(db: Db, userId: string, deckRow: typeof deck.$inferSelect): DeckDetail {
-  const rows = loadDeckCardRows(db, userId, deckRow.id)
+  const rows = loadDeckCardRows(db, userId, deckRow)
   const cover = loadDeckCovers(db, [deckRow.id]).get(deckRow.id) ?? null
 
   const formatRow = deckRow.formatId
@@ -671,6 +762,7 @@ function buildDeckDetail(db: Db, userId: string, deckRow: typeof deck.$inferSele
     id: deckRow.id,
     name: deckRow.name,
     description: deckRow.description,
+    physical: deckRow.physical,
     createdAt: deckRow.createdAt,
     updatedAt: deckRow.updatedAt,
     sections,
@@ -727,7 +819,7 @@ export function validateDeckWithRules(db: Db, userId: string, deckId: string, ru
 export function createDeck(
   db: Db,
   userId: string,
-  input: DeckInput & { formatId?: string | null, coverCardId?: number | null },
+  input: DeckInput & { formatId?: string | null, coverCardId?: number | null, physical?: boolean },
   cards?: DeckCardInput[],
 ): DeckDetail {
   const now = new Date()
@@ -746,6 +838,8 @@ export function createDeck(
         name: input.name,
         description: input.description,
         formatId: input.formatId ?? null,
+        // New decks are physical unless asked otherwise (#184, ADR 0036).
+        physical: input.physical ?? true,
         createdAt: now,
         updatedAt: now,
       })
@@ -808,6 +902,7 @@ export function updateDeck(db: Db, userId: string, deckId: string, patch: DeckUp
     && patch.description === undefined
     && patch.formatId === undefined
     && patch.coverCardId === undefined
+    && patch.physical === undefined
   ) {
     return buildDeckDetail(db, userId, current)
   }
@@ -829,6 +924,7 @@ export function updateDeck(db: Db, userId: string, deckId: string, patch: DeckUp
       description: patch.description !== undefined ? patch.description : current.description,
       formatId: patch.formatId !== undefined ? patch.formatId : current.formatId,
       coverCardId: patch.coverCardId !== undefined ? patch.coverCardId : current.coverCardId,
+      physical: patch.physical ?? current.physical,
       updatedAt: new Date(),
     })
     .where(eq(deck.id, deckId))
@@ -906,6 +1002,9 @@ export function duplicateDeck(db: Db, userId: string, deckId: string, input: { n
       // The copy never inherits a share: always private with no token.
       visibility: 'private',
       shareToken: null,
+      // A copy is virtual (#184, ADR 0036): it would otherwise hold the same
+      // copies as its source and turn both amber. The editor says so.
+      physical: false,
       createdAt: now,
       updatedAt: now,
     })
@@ -1162,9 +1261,18 @@ export interface DeckListItem {
   extraCount: number
   sideCount: number
   cardCount: number
-  /** True when every card in the deck is fully covered by owned copies. */
+  /** Physical (holds its copies) or virtual (ignores the inventory), #184 / ADR 0036. */
+  physical: boolean
+  /**
+   * True when every card of a physical deck is covered by free owned copies
+   * (owned and not held by another physical deck); always false for a virtual
+   * or empty deck.
+   */
   complete: boolean
+  /** Copies not owned at all; 0 for a virtual deck. */
   missingCount: number
+  /** Copies owned but held by the user's other physical decks (#184); 0 for a virtual deck. */
+  inOtherDecksCount: number
   formatId: string | null
   formatName: string | null
   /** Legality in the assigned format; `null` when no format is assigned. */
@@ -1397,7 +1505,8 @@ export function listDecks(db: Db, userId: string, options: DeckListOptions = {})
         .all()
     : []
 
-  const owned = ownedQuantitiesByCard(db, userId, [...new Set(cardRows.map(row => row.catalogCardId))])
+  const pageCardIds = [...new Set(cardRows.map(row => row.catalogCardId))]
+  const owned = ownedQuantitiesByCard(db, userId, pageCardIds)
 
   const formats = ruleFormatsById(db, userId, candidateRows.flatMap(row => (row.formatId ? [row.formatId] : [])))
   const cardData = formats.size > 0
@@ -1445,6 +1554,15 @@ export function listDecks(db: Db, userId: string, options: DeckListOptions = {})
     usedByDeck.set(row.deckId, used)
   }
 
+  // What every physical deck of the user holds, not only the page's (#184):
+  // a deck's own copies are taken off again below.
+  const heldByCard = new Map<number, number>()
+  if (deckRows.some(row => row.physical)) {
+    for (const [catalogCardId, holdings] of physicalDeckHoldings(db, userId, pageCardIds)) {
+      heldByCard.set(catalogCardId, sumHoldings(holdings))
+    }
+  }
+
   // Covers and chips only for the page actually returned, not the whole legality scan.
   const covers = loadDeckCovers(db, deckRows.map(row => row.id))
   const breakdowns = deckBreakdownsFor(cardRows, deckRows.map(row => row.id))
@@ -1453,9 +1571,16 @@ export function listDecks(db: Db, userId: string, options: DeckListOptions = {})
     const counts = countsByDeck.get(row.id) ?? { main: 0, extra: 0, side: 0 }
     const used = usedByDeck.get(row.id) ?? new Map<number, number>()
 
+    // A virtual deck ignores the inventory: nothing missing, nothing held.
     let missingCount = 0
-    for (const [catalogCardId, usedInDeck] of used) {
-      missingCount += Math.max(0, usedInDeck - (owned.get(catalogCardId) ?? 0))
+    let inOtherDecksCount = 0
+    if (row.physical) {
+      for (const [catalogCardId, usedInDeck] of used) {
+        const heldElsewhere = (heldByCard.get(catalogCardId) ?? 0) - usedInDeck
+        const availability = cardAvailability(usedInDeck, owned.get(catalogCardId) ?? 0, heldElsewhere)
+        missingCount += availability.notOwned
+        inOtherDecksCount += availability.inOtherDecks
+      }
     }
 
     const cardCount = counts.main + counts.extra + counts.side
@@ -1469,9 +1594,11 @@ export function listDecks(db: Db, userId: string, options: DeckListOptions = {})
       extraCount: counts.extra,
       sideCount: counts.side,
       cardCount,
+      physical: row.physical,
       // An empty deck has nothing missing, but it is not "complete" either.
-      complete: cardCount > 0 && missingCount === 0,
+      complete: row.physical && cardCount > 0 && missingCount === 0 && inOtherDecksCount === 0,
       missingCount,
+      inOtherDecksCount,
       formatId: row.formatId,
       formatName: format?.name ?? null,
       legal: format ? legalityByDeck.get(row.id) ?? null : null,

@@ -384,6 +384,10 @@ export const deck = sqliteTable(
     visibility: text('visibility').notNull().default('private').$type<Visibility>(),
     // Secret, regenerable link token. NULL while the deck is private.
     shareToken: text('share_token').unique(),
+    // Physical or virtual deck (#184, ADR 0036). A physical deck holds on to its
+    // copies, so other physical decks see fewer free copies of a card; a virtual
+    // deck ignores the inventory. Existing and new decks are physical.
+    physical: integer('physical', { mode: 'boolean' }).notNull().default(true),
     createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
     updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
   },

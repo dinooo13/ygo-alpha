@@ -141,6 +141,13 @@
       "when": 1795631439770,
       "tag": "0019_inventory_printings",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1796077690622,
+      "tag": "0020_deck_physical",
+      "breakpoints": true
     }
   ]
 }
