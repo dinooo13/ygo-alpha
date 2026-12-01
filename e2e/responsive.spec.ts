@@ -167,7 +167,9 @@ test.describe('responsive layout at 390px', () => {
     const panel = page.getByRole('dialog')
     await expect(panel.getByRole('link', { name: 'Im Katalog öffnen' })).toBeVisible()
     await expect(panel.getByRole('spinbutton', { name: 'Anzahl in (keine Sammlung)' })).toHaveValue('3')
-    await page.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished)))
+    // A cancelled animation (a hover transition the opening panel ends) rejects
+    // `finished` with an AbortError; for this wait it is done as well.
+    await page.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => undefined))))
     for (const control of [
       panel.getByRole('button', { name: 'Eine Kopie weniger in (keine Sammlung)' }),
       panel.getByRole('button', { name: 'Eine Kopie mehr in (keine Sammlung)' }),
