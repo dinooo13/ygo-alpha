@@ -51,10 +51,11 @@ test.describe('deckbuilder', () => {
     await addDarkMagician.click()
     await expect(mainCount).toHaveText('3/40–60')
 
-    // Availability: 3 used, 2 owned.
-    const shortfall = page.getByTitle('Du besitzt nur 2')
+    // Availability: 3 needed, 2 owned (and free), so red.
+    const shortfall = page.getByTestId('row-availability')
     await expect(shortfall).toBeVisible()
-    await expect(shortfall).toHaveText('3/2')
+    await expect(shortfall).toHaveText('2 im Besitz · 2 frei 3 benötigt')
+    await expect(shortfall).toHaveAttribute('data-availability', 'not_owned')
 
     // --- An Extra Deck monster cannot go into the Main Deck -----------------
     await page.getByLabel('Karten für das Deck suchen').fill('Stardust')

@@ -77,11 +77,13 @@ test.describe('deck editor: wishlist and inventory per card', () => {
 
     // --- Main row: "Zum Inventar" with the shortfall (1) ---------------------
     const mainRow = deckRow(page, CARD.darkMagician, 'Main Deck')
-    await expect(mainRow.getByTitle('Du besitzt nur 2')).toHaveText('3/2')
+    const mainAvailability = mainRow.getByTestId('row-availability')
+    await expect(mainAvailability).toHaveText('2 im Besitz · 2 frei 3 benötigt')
+    await expect(mainAvailability).toHaveAttribute('data-availability', 'not_owned')
     await rowAction(page, CARD.darkMagician, 'Main Deck', 'Zum Inventar')
     await saveAddDialog(page, '1')
-    await expect(mainRow.getByTitle('Du besitzt nur 2')).toHaveCount(0)
-    await expect(mainRow.getByText('3/3', { exact: true })).toBeVisible()
+    await expect(mainAvailability).toHaveText('3 im Besitz · 3 frei 3 benötigt')
+    await expect(mainAvailability).toHaveAttribute('data-availability', 'ok')
 
     // --- Extra row: "Zur Wunschliste" ---------------------------------------
     const extraRow = deckRow(page, CARD.stardustDragon, 'Extra Deck')
@@ -101,10 +103,10 @@ test.describe('deck editor: wishlist and inventory per card', () => {
 
     // --- Side row, through the overlay --------------------------------------
     const sideRow = deckRow(page, CARD.kuriboh, 'Side Deck')
-    await expect(sideRow.getByTitle('Du besitzt nur 0')).toHaveText('1/0')
+    await expect(sideRow.getByTestId('row-availability')).toHaveText('0 im Besitz · 0 frei 1 benötigt')
     await sideRow.getByRole('button', { name: CARD.kuriboh, exact: true }).click()
     const overlay = page.getByRole('dialog', { name: CARD.kuriboh })
-    await expect(overlay.getByText('Besitz: 0 · im Deck: 1')).toBeVisible()
+    await expect(overlay.getByText('Besitz: 0 · frei: 0 · im Deck: 1')).toBeVisible()
 
     await overlay.getByRole('button', { name: 'Zur Wunschliste' }).click()
     await expect(overlay.getByRole('button', { name: 'Auf der Wunschliste' })).toBeVisible()
@@ -113,11 +115,11 @@ test.describe('deck editor: wishlist and inventory per card', () => {
     await overlay.getByRole('button', { name: 'Zum Inventar' }).click()
     await saveAddDialog(page, '1')
     await expect(overlay).toBeVisible()
-    await expect(overlay.getByText('Besitz: 1 · im Deck: 1')).toBeVisible()
+    await expect(overlay.getByText('Besitz: 1 · frei: 1 · im Deck: 1')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(overlay).toBeHidden()
     // Checked once the overlay is closed: behind it, the rows are hidden from roles.
-    await expect(sideRow.getByText('1/1', { exact: true })).toBeVisible()
+    await expect(sideRow.getByTestId('row-availability')).toHaveText('1 im Besitz · 1 frei 1 benötigt')
     await expect(sideRow.getByText('Auf der Wunschliste')).toBeVisible()
 
     // The wishlist entry stays after the inventory add.
@@ -201,7 +203,7 @@ test.describe('deck editor wishlist and inventory on a phone', () => {
 
     await rowAction(page, CARD.darkMagician, 'Main Deck', 'Zum Inventar')
     await saveAddDialog(page, '1')
-    await expect(mainRow.getByText('3/3', { exact: true })).toBeVisible()
+    await expect(mainRow.getByTestId('row-availability')).toHaveText('3 im Besitz · 3 frei 3 benötigt')
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflow).toBeLessThanOrEqual(0)

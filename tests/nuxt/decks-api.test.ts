@@ -12,6 +12,7 @@ import {
   deleteDeck,
   duplicateDeck,
   getDeckDetail,
+  physicalDeckHoldings,
   validateDuplicateDeckInput,
   isExtraDeckCard,
   listDecks,
@@ -32,7 +33,7 @@ import {
 } from '../../server/utils/decks'
 import type { DeckCoverCandidate } from '../../server/utils/decks'
 import { createCollection } from '../../server/utils/collections'
-import { addOwnedCard, validateInventoryInput } from '../../server/utils/inventory'
+import { addOwnedCard, ownedQuantitiesByCard, validateInventoryInput } from '../../server/utils/inventory'
 import { createRuleFormat, seedBuiltinFormats, validateRuleFormatInput } from '../../server/utils/rule-formats'
 import { setShareState } from '../../server/utils/sharing'
 import { seedGermanNames } from './fixtures/german-names'
@@ -543,16 +544,196 @@ describe('deck availability', () => {
     expect(detail.sections.main[0]).not.toHaveProperty('retiredAt')
   })
 
-  it('does not reserve owned copies across decks', async () => {
+  it('lets two virtual decks use the same owned copies (#184)', async () => {
     await own(db, 'user-a', CARD.darkMagician, 3)
 
-    const deckOne = createDeck(db, 'user-a', { name: 'Deck 1', description: null })
+    const deckOne = createDeck(db, 'user-a', { name: 'Deck 1', description: null, physical: false })
     const deckTwo = createDeck(db, 'user-a', { name: 'Deck 2', description: null })
-    const detailOne = upsertDeckCard(db, 'user-a', deckOne.id, { catalogCardId: CARD.darkMagician, section: 'main', quantity: 3 })
+    upsertDeckCard(db, 'user-a', deckOne.id, { catalogCardId: CARD.darkMagician, section: 'main', quantity: 3 })
     const detailTwo = upsertDeckCard(db, 'user-a', deckTwo.id, { catalogCardId: CARD.darkMagician, section: 'main', quantity: 3 })
 
-    expect(detailOne.sections.main[0]!.shortfall).toBe(0)
-    expect(detailTwo.sections.main[0]!.shortfall).toBe(0)
+    expect(detailTwo.sections.main[0]).toMatchObject({ shortfall: 0, heldElsewhere: 0, heldBy: [] })
+  })
+})
+
+describe('physical and virtual decks (#184, ADR 0036)', () => {
+  let db: TestDb
+
+  beforeEach(() => {
+    db = createTestDb()
+    seedUsersAndCatalog(db)
+  })
+
+  function deckWith(name: string, cards: Array<[number, 'main' | 'extra' | 'side', number]>, physical = true) {
+    const deck = createDeck(db, 'user-a', { name, description: null, physical })
+    for (const [catalogCardId, section, quantity] of cards) {
+      upsertDeckCard(db, 'user-a', deck.id, { catalogCardId, section, quantity })
+    }
+    return deck
+  }
+
+  function row(deckId: string, catalogCardId: number, section: 'main' | 'extra' | 'side' = 'main') {
+    return getDeckDetail(db, 'user-a', deckId).sections[section].find(item => item.catalogCardId === catalogCardId)!
+  }
+
+  it('makes new decks physical, and reads physical on create and update', () => {
+    expect(createDeck(db, 'user-a', { name: 'Deck', description: null }).physical).toBe(true)
+    expect(validateDeckCreateInput({ name: 'Deck' }).physical).toBe(true)
+    expect(validateDeckCreateInput({ name: 'Deck', physical: false }).physical).toBe(false)
+    expect(validateDeckUpdateInput({ physical: false })).toEqual({ physical: false })
+    expect(validateDeckUpdateInput({})).toEqual({})
+    expect(() => validateDeckCreateInput({ name: 'Deck', physical: 'yes' })).toThrow(expect.objectContaining({ statusCode: 400 }))
+    expect(() => validateDeckUpdateInput({ physical: 1 })).toThrow(expect.objectContaining({ statusCode: 400 }))
+  })
+
+  it('6 owned, two physical decks holding 3 each, 3 needed: 0 free, all in other decks', async () => {
+    await own(db, 'user-a', CARD.darkMagician, 6)
+    const deckA = deckWith('Deck A', [[CARD.darkMagician, 'main', 3]])
+    const deckB = deckWith('Deck B', [[CARD.darkMagician, 'main', 3]])
+    const deckC = deckWith('Deck C', [[CARD.darkMagician, 'main', 3]])
+
+    expect(row(deckC.id, CARD.darkMagician)).toMatchObject({
+      owned: 6,
+      usedInDeck: 3,
+      shortfall: 0,
+      heldElsewhere: 6,
+      heldBy: [
+        { deckId: deckA.id, name: 'Deck A', quantity: 3 },
+        { deckId: deckB.id, name: 'Deck B', quantity: 3 },
+      ],
+    })
+
+    const items = listDecks(db, 'user-a', { sort: 'name' }).items
+    expect(items.map(item => [item.name, item.missingCount, item.inOtherDecksCount, item.complete])).toEqual([
+      ['Deck A', 0, 3, false],
+      ['Deck B', 0, 3, false],
+      ['Deck C', 0, 3, false],
+    ])
+  })
+
+  it('4 owned, another deck holds 3, 3 needed: 1 free, 2 in other decks', async () => {
+    await own(db, 'user-a', CARD.darkMagician, 4)
+    deckWith('Deck A', [[CARD.darkMagician, 'main', 3]])
+    const deckC = deckWith('Deck C', [[CARD.darkMagician, 'main', 3]])
+
+    expect(row(deckC.id, CARD.darkMagician)).toMatchObject({ owned: 4, shortfall: 0, heldElsewhere: 3 })
+    expect(listDecks(db, 'user-a', { q: 'Deck C' }).items[0]).toMatchObject({ missingCount: 0, inOtherDecksCount: 2, complete: false })
+  })
+
+  it('splits not owned and in other decks: 2 owned, 3 held elsewhere, 3 needed', async () => {
+    await own(db, 'user-a', CARD.darkMagician, 2)
+    deckWith('Deck A', [[CARD.darkMagician, 'main', 3]])
+    const deckC = deckWith('Deck C', [[CARD.darkMagician, 'main', 3]])
+
+    expect(row(deckC.id, CARD.darkMagician)).toMatchObject({ owned: 2, shortfall: 1, heldElsewhere: 3 })
+    expect(listDecks(db, 'user-a', { q: 'Deck C' }).items[0]).toMatchObject({ missingCount: 1, inOtherDecksCount: 2 })
+  })
+
+  it('counts another deck\'s main and side copies, but never this deck\'s own other sections', async () => {
+    await own(db, 'user-a', CARD.darkMagician, 6)
+    const deckA = deckWith('Deck A', [[CARD.darkMagician, 'main', 2], [CARD.darkMagician, 'side', 1]])
+    const deckC = deckWith('Deck C', [[CARD.darkMagician, 'main', 2], [CARD.darkMagician, 'side', 1]])
+
+    for (const section of ['main', 'side'] as const) {
+      expect(row(deckC.id, CARD.darkMagician, section)).toMatchObject({
+        usedInDeck: 3,
+        heldElsewhere: 3,
+        heldBy: [{ deckId: deckA.id, name: 'Deck A', quantity: 3 }],
+      })
+    }
+    expect(listDecks(db, 'user-a', { q: 'Deck C' }).items[0]).toMatchObject({ missingCount: 0, inOtherDecksCount: 0, complete: true })
+  })
+
+  it('a virtual deck holds nothing and shows nothing; switching it frees and takes copies', async () => {
+    await own(db, 'user-a', CARD.darkMagician, 3)
+    const deckA = deckWith('Deck A', [[CARD.darkMagician, 'main', 3]])
+    const deckV = deckWith('Deck V', [[CARD.darkMagician, 'main', 3], [CARD.potOfGreed, 'main', 1]], false)
+
+    expect(row(deckA.id, CARD.darkMagician)).toMatchObject({ heldElsewhere: 0, heldBy: [] })
+    // The virtual deck's own rows: owned stays factual, no holdings, no shortfall.
+    expect(row(deckV.id, CARD.darkMagician)).toMatchObject({ owned: 3, heldElsewhere: 0, heldBy: [], shortfall: 0 })
+    expect(row(deckV.id, CARD.potOfGreed)).toMatchObject({ owned: 0, shortfall: 0 })
+    expect(listDecks(db, 'user-a', { q: 'Deck V' }).items[0]).toMatchObject({ physical: false, missingCount: 0, inOtherDecksCount: 0, complete: false })
+
+    const switched = updateDeck(db, 'user-a', deckV.id, { physical: true })
+    expect(switched.physical).toBe(true)
+    expect(switched.sections.main.find(item => item.catalogCardId === CARD.darkMagician)).toMatchObject({ heldElsewhere: 3 })
+    expect(row(deckA.id, CARD.darkMagician)).toMatchObject({ heldElsewhere: 3 })
+
+    updateDeck(db, 'user-a', deckV.id, { physical: false })
+    expect(row(deckA.id, CARD.darkMagician)).toMatchObject({ heldElsewhere: 0 })
+  })
+
+  it('never counts another user\'s decks', async () => {
+    await own(db, 'user-a', CARD.darkMagician, 3)
+    const foreign = createDeck(db, 'user-b', { name: 'Fremd', description: null })
+    upsertDeckCard(db, 'user-b', foreign.id, { catalogCardId: CARD.darkMagician, section: 'main', quantity: 3 })
+    const deckC = deckWith('Deck C', [[CARD.darkMagician, 'main', 3]])
+
+    expect(row(deckC.id, CARD.darkMagician)).toMatchObject({ heldElsewhere: 0, heldBy: [] })
+    expect(physicalDeckHoldings(db, 'user-a', [CARD.darkMagician]).get(CARD.darkMagician)).toEqual([
+      { deckId: deckC.id, name: 'Deck C', quantity: 3 },
+    ])
+  })
+
+  it('lists the holdings per card and deck, by deck name, without the excluded deck', async () => {
+    const deckB = deckWith('Beta', [[CARD.darkMagician, 'main', 1], [CARD.potOfGreed, 'main', 1]])
+    const deckA = deckWith('Alpha', [[CARD.darkMagician, 'main', 2], [CARD.darkMagician, 'side', 1]])
+    deckWith('Virtuell', [[CARD.darkMagician, 'main', 3]], false)
+
+    const holdings = physicalDeckHoldings(db, 'user-a', [CARD.darkMagician, CARD.potOfGreed, CARD.mirrorForce])
+    expect(holdings.get(CARD.darkMagician)).toEqual([
+      { deckId: deckA.id, name: 'Alpha', quantity: 3 },
+      { deckId: deckB.id, name: 'Beta', quantity: 1 },
+    ])
+    expect(holdings.get(CARD.potOfGreed)).toEqual([{ deckId: deckB.id, name: 'Beta', quantity: 1 }])
+    expect(holdings.has(CARD.mirrorForce)).toBe(false)
+    expect(physicalDeckHoldings(db, 'user-a', [CARD.darkMagician], deckA.id).get(CARD.darkMagician)).toEqual([
+      { deckId: deckB.id, name: 'Beta', quantity: 1 },
+    ])
+    expect(physicalDeckHoldings(db, 'user-a', []).size).toBe(0)
+  })
+
+  it('counts holdings of decks outside the listed page', async () => {
+    await own(db, 'user-a', CARD.darkMagician, 3)
+    deckWith('Deck A', [[CARD.darkMagician, 'main', 3]])
+    deckWith('Deck B', [[CARD.darkMagician, 'main', 3]])
+
+    const page = listDecks(db, 'user-a', { sort: 'name', pageSize: 1, page: 2 })
+    expect(page.items).toHaveLength(1)
+    expect(page.items[0]).toMatchObject({ name: 'Deck B', missingCount: 0, inOtherDecksCount: 3 })
+  })
+
+  it('duplicates a deck as virtual, so the copy holds nothing', async () => {
+    await own(db, 'user-a', CARD.darkMagician, 3)
+    const source = deckWith('Deck A', [[CARD.darkMagician, 'main', 3]])
+
+    const copy = duplicateDeck(db, 'user-a', source.id)
+
+    expect(copy.physical).toBe(false)
+    expect(row(source.id, CARD.darkMagician)).toMatchObject({ heldElsewhere: 0 })
+    expect(getDeckDetail(db, 'user-a', source.id).physical).toBe(true)
+  })
+
+  it('moves updatedAt for a physical-only change', async () => {
+    const deck = deckWith('Deck', [])
+    const before = getDeckDetail(db, 'user-a', deck.id).updatedAt
+    await new Promise(resolve => setTimeout(resolve, 1100))
+
+    const updated = updateDeck(db, 'user-a', deck.id, { physical: false })
+
+    expect(updated.physical).toBe(false)
+    expect(updated.updatedAt.getTime()).toBeGreaterThan(before.getTime())
+  })
+
+  it('keeps ownedQuantitiesByCard at the full total while physical decks hold the card (#187 contract)', async () => {
+    const box = await createCollection(db, 'user-a', { name: 'Box', description: null })
+    await own(db, 'user-a', CARD.darkMagician, 4)
+    await own(db, 'user-a', CARD.darkMagician, 2, { collection_id: box.id })
+    deckWith('Deck A', [[CARD.darkMagician, 'main', 3]])
+    deckWith('Deck B', [[CARD.darkMagician, 'main', 3]])
+
+    expect(ownedQuantitiesByCard(db, 'user-a', [CARD.darkMagician]).get(CARD.darkMagician)).toBe(6)
   })
 })
 
@@ -1196,7 +1377,7 @@ describe('pickDeckCover', () => {
 // POST /api/decks takes the format right away (#148).
 describe('validateDeckCreateInput', () => {
   it('reads format_id or formatId, and null or an empty string as no format', () => {
-    expect(validateDeckCreateInput({ name: 'Deck', format_id: 'unlimited' })).toEqual({ name: 'Deck', description: null, formatId: 'unlimited', coverCardId: null })
+    expect(validateDeckCreateInput({ name: 'Deck', format_id: 'unlimited' })).toEqual({ name: 'Deck', description: null, formatId: 'unlimited', coverCardId: null, physical: true })
     expect(validateDeckCreateInput({ name: 'Deck', formatId: 'goat' }).formatId).toBe('goat')
     expect(validateDeckCreateInput({ name: 'Deck', format_id: null }).formatId).toBeNull()
     expect(validateDeckCreateInput({ name: 'Deck', formatId: '' }).formatId).toBeNull()

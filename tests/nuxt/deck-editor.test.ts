@@ -29,6 +29,8 @@ interface DeckCardRow {
   shortfall: number
   nameDe?: string | null
   retired?: boolean
+  heldElsewhere?: number
+  heldBy?: Array<{ deckId: string, name: string, quantity: number }>
 }
 
 function row(overrides: Partial<DeckCardRow> & { name: string, section: DeckSection }): DeckCardRow {
@@ -267,16 +269,20 @@ describe('deck editor', () => {
 
     const component = await mountSuspended(DeckEditorPage)
 
-    const indicators = component.findAll('span[title], span.tabular-nums')
-    const shortfallIndicator = indicators.find(element => element.text() === '3/2')
+    const indicators = component.findAll('[data-testid="row-availability"]')
+    const shortfallIndicator = indicators.find(element => element.text().startsWith('2 im Besitz'))
     expect(shortfallIndicator).toBeTruthy()
     expect(shortfallIndicator!.attributes('data-shortfall')).toBeDefined()
-    expect(shortfallIndicator!.attributes('title')).toBe('Du besitzt nur 2')
+    expect(shortfallIndicator!.attributes('data-availability')).toBe('not_owned')
+    expect(shortfallIndicator!.classes()).toContain('text-error')
+    expect(shortfallIndicator!.findAll('span').map(line => line.text())).toEqual(['2 im Besitz · 2 frei', '3 benötigt'])
 
-    const okIndicator = indicators.find(element => element.text() === '1/4')
+    const okIndicator = indicators.find(element => element.text().startsWith('4 im Besitz'))
     expect(okIndicator).toBeTruthy()
     expect(okIndicator!.attributes('data-shortfall')).toBeUndefined()
-    expect(okIndicator!.attributes('title')).toBeUndefined()
+    expect(okIndicator!.attributes('data-availability')).toBe('ok')
+    expect(okIndicator!.classes()).toContain('text-muted')
+    expect(okIndicator!.text()).toBe('4 im Besitz · 4 frei 1 benötigt')
   })
 
   it('disables the sections a card may not be added to and shows owned/in-deck counts', async () => {
@@ -592,7 +598,8 @@ describe('deck editor mutations', () => {
       // Monsters, spells, traps — the new spell sits between them.
       expect(mainRowNames(component)).toEqual(['Dark Magician', 'Pot of Greed', 'Mirror Force'])
       const potRow = component.find('input[aria-label="Anzahl von Pot of Greed im Main Deck"]').element.closest('li')!
-      expect(potRow.textContent).toContain('1/2')
+      expect(potRow.querySelector('[data-testid="row-availability"]')!.textContent).toContain('2 im Besitz · 2 frei')
+      expect(potRow.querySelector('[data-testid="row-availability"]')!.textContent).toContain('1 benötigt')
       expect(potRow.getAttribute('data-frame')).toBe('spell')
       expect(potRow.querySelector('img')?.getAttribute('src')).toBe('https://images.example/cards_small/55144522.jpg')
 
@@ -654,7 +661,8 @@ describe('deck editor mutations', () => {
       expect(sideInput.exists()).toBe(true)
       expect((sideInput.element as HTMLInputElement).value).toBe('1')
       // 1 in Main + 1 in Side of 2 owned, on both rows.
-      expect(sideInput.element.closest('li')!.textContent).toContain('2/2')
+      expect(sideInput.element.closest('li')!.textContent).toContain('2 im Besitz · 2 frei')
+      expect(sideInput.element.closest('li')!.textContent).toContain('2 benötigt')
       expect(component.find('[aria-label="Anzahl im Side Deck"]').text()).toBe('1/15')
     })
   })
@@ -1038,7 +1046,7 @@ describe('deck editor card overlay', () => {
     expect(text).not.toContain('Printings')
     expect(text).not.toContain('LOB-005')
     expect(dialog().find('h3').text()).toBe('Im Deck')
-    expect(text).toContain('Besitz: 3 · im Deck: 1')
+    expect(text).toContain('Besitz: 3 · frei: 3 · im Deck: 1')
 
     expect(stepperInput('Kopien im Main Deck').element.value).toBe('1')
     expect(stepperInput('Kopien im Side Deck').element.value).toBe('0')
@@ -1161,7 +1169,7 @@ describe('deck editor card overlay', () => {
     ]])
     // Counted at once, although the card has no deck row yet.
     expect(stepperInput('Kopien im Main Deck').element.value).toBe('1')
-    expect(dialog().text()).toContain('Besitz: 2 · im Deck: 1')
+    expect(dialog().text()).toContain('Besitz: 2 · frei: 2 · im Deck: 1')
     expect(component.find('[aria-label="Anzahl im Main Deck"]').text()).toBe('2/40–60')
   })
 })
@@ -2011,14 +2019,14 @@ describe('deck editor wishlist and inventory (#178)', () => {
     expect(modal.props('open')).toBe(true)
     expect(modal.props('card')).toEqual({ id: DARK_MAGICIAN, name: 'Dark Magician', nameDe: null, type: 'Normal Monster' })
     expect(modal.props('presetQuantity')).toBe(2)
-    expect(rowOf(component, 'Dark Magician', 'main').find('[data-shortfall]').text()).toBe('3/1')
+    expect(rowOf(component, 'Dark Magician', 'main').find('[data-shortfall]').text()).toBe('1 im Besitz · 1 frei 3 benötigt')
 
     modal.vm.$emit('saved')
     await flushPromises()
 
     expect(callsTo(fetchMock, '/api/decks/')).toEqual([['/api/decks/deck-1']])
-    const usage = rowOf(component, 'Dark Magician', 'main').find('span.tabular-nums')
-    expect(usage.text()).toBe('3/3')
+    const usage = rowOf(component, 'Dark Magician', 'main').find('[data-testid="row-availability"]')
+    expect(usage.text()).toBe('3 im Besitz · 3 frei 3 benötigt')
     expect(usage.attributes('data-shortfall')).toBeUndefined()
   })
 
@@ -2230,5 +2238,186 @@ describe('deck editor in English', () => {
     expect(component.find('[title="GOAT-Banliste: Limited"]').text()).toBe('Limitiert (1)')
     expect(component.text()).toContain('Das Main Deck hat 3 Karten, mindestens 40 sind erforderlich.')
     expect(component.text()).toContain('Titelkarte')
+  })
+})
+
+describe('deck editor: physical and virtual decks (#184, ADR 0036)', () => {
+  const KURIBOH = 40640057
+  const STARDUST = 44508094
+  const deckA = { deckId: 'deck-a', name: 'Deck A', quantity: 3 }
+  const deckB = { deckId: 'deck-b', name: 'Deck B', quantity: 3 }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  /**
+   * Dark Magician: 6 owned, A and B hold 3 each, 3 needed → amber, 0 free.
+   * Kuriboh: 4 owned, A holds 3, 3 needed → amber, 1 free.
+   * Stardust Dragon: none owned → red. Pot of Greed: 6 owned, A holds 3 → ok.
+   */
+  function overlappingDeck(physical = true) {
+    return {
+      ...deckDetail({
+        main: [
+          row({ name: 'Dark Magician', section: 'main', quantity: 3, owned: 6, usedInDeck: 3, heldElsewhere: 6, heldBy: [deckA, deckB] }),
+          row({ name: 'Kuriboh', section: 'main', catalogCardId: KURIBOH, type: 'Effect Monster', frameType: 'effect', quantity: 3, owned: 4, usedInDeck: 3, heldElsewhere: 3, heldBy: [deckA] }),
+          row({ name: 'Pot of Greed', section: 'main', catalogCardId: 55144522, type: 'Spell Card', frameType: 'spell', quantity: 3, owned: 6, usedInDeck: 3, heldElsewhere: 3, heldBy: [deckA] }),
+        ],
+        extra: [row({ name: 'Stardust Dragon', section: 'extra', catalogCardId: STARDUST, type: 'Synchro Monster', frameType: 'synchro', owned: 0, usedInDeck: 1, shortfall: 1 })],
+      }),
+      physical,
+    }
+  }
+
+  function availabilityOf(component: Awaited<ReturnType<typeof mountSuspended>>, name: string) {
+    const item = component.findAll('li').find((li: DOMWrapper<Element>) => li.find(`[aria-label^="${name} aus dem"], [aria-label^="Remove ${name} from"]`).exists())
+    expect(item, name).toBeTruthy()
+    return item!.find('[data-testid="row-availability"]')
+  }
+
+  function lines(indicator: DOMWrapper<Element>) {
+    return indicator.findAll('span:not(.sr-only)').map(line => line.text())
+  }
+
+  function deckMenu(component: Awaited<ReturnType<typeof mountSuspended>>) {
+    const menus = component.findAllComponents(UDropdownMenu) as unknown as Array<{ props: (key: string) => unknown, find: (selector: string) => { exists: () => boolean } }>
+    const menu = menus.find(candidate => candidate.find('[aria-label="Weitere Aktionen"], [aria-label="More actions"]').exists())
+    return (menu!.props('items') as Array<Array<{ label: string, disabled?: boolean }>>).flat()
+  }
+
+  it('shows owned, free and needed per row: amber when held elsewhere, red when not owned, plain otherwise', async () => {
+    state.source = { items: [], total: 0 }
+    state.deck = overlappingDeck()
+
+    const component = await mountSuspended(DeckEditorPage)
+
+    const magician = availabilityOf(component, 'Dark Magician')
+    expect(lines(magician)).toEqual(['6 im Besitz · 0 frei', '3 benötigt'])
+    expect(magician.attributes('data-availability')).toBe('in_other_decks')
+    expect(magician.attributes('data-shortfall')).toBeUndefined()
+    expect(magician.classes()).toContain('text-warning')
+
+    const kuriboh = availabilityOf(component, 'Kuriboh')
+    expect(lines(kuriboh)).toEqual(['4 im Besitz · 1 frei', '3 benötigt'])
+    expect(kuriboh.attributes('data-availability')).toBe('in_other_decks')
+
+    const stardust = availabilityOf(component, 'Stardust Dragon')
+    expect(lines(stardust)).toEqual(['0 im Besitz · 0 frei', '1 benötigt'])
+    expect(stardust.attributes('data-availability')).toBe('not_owned')
+    expect(stardust.attributes('data-shortfall')).toBeDefined()
+    expect(stardust.classes()).toContain('text-error')
+
+    const pot = availabilityOf(component, 'Pot of Greed')
+    expect(lines(pot)).toEqual(['6 im Besitz · 3 frei', '3 benötigt'])
+    expect(pot.attributes('data-availability')).toBe('ok')
+    expect(pot.classes()).toContain('text-muted')
+  })
+
+  it('names the other physical decks holding a card, for screen readers and in a popover on focus', async () => {
+    state.source = { items: [], total: 0 }
+    state.deck = overlappingDeck()
+
+    const component = await mountSuspended(DeckEditorPage, { attachTo: document.body })
+
+    const magician = availabilityOf(component, 'Dark Magician')
+    // A button, so it takes focus and a tap; the deck list is also in its accessible name.
+    expect(magician.element.tagName).toBe('BUTTON')
+    expect(magician.find('.sr-only').text()).toBe('Verwendet in: Deck A (3), Deck B (3)')
+    // Without holdings, there is nothing to open: a plain text.
+    expect(availabilityOf(component, 'Stardust Dragon').element.tagName).toBe('SPAN')
+
+    await magician.trigger('focus')
+    await vi.waitFor(() => {
+      expect(document.body.querySelector('[data-testid="row-held-by"]')).not.toBeNull()
+    })
+    const popover = new BodyWrapper(document.body).find('[data-testid="row-held-by"]')
+    expect(popover.text()).toContain('Dieses Deck braucht 3.')
+    expect(popover.text()).toContain('Verwendet in:')
+    expect(popover.findAll('li').map(li => li.findAll('span').map(span => span.text()))).toEqual([['Deck A', '3'], ['Deck B', '3']])
+  })
+
+  it('wishes for needed minus free in a physical deck', async () => {
+    state.source = { items: [], total: 0 }
+    state.deck = overlappingDeck()
+    vi.stubGlobal('$fetch', vi.fn(() => Promise.resolve(null)))
+
+    const component = await mountSuspended(DeckEditorPage)
+
+    expect(deckMenu(component).find(item => item.label === 'Fehlende Karten auf die Wunschliste')!.disabled).toBe(false)
+    const modal = component.findComponent(DecksDeckAddMissingToWishlistModal)
+    expect((modal.props('cards') as Array<{ name: string, missing: number }>).map(card => [card.name, card.missing])).toEqual([
+      ['Dark Magician', 3],
+      ['Kuriboh', 2],
+      ['Stardust Dragon', 1],
+    ])
+  })
+
+  it('shows no counts in a virtual deck, a banner with the switch, and no missing cards to wish for', async () => {
+    state.source = { items: [], total: 0 }
+    state.deck = overlappingDeck(false)
+    const fetchMock = vi.fn((url: string) => Promise.resolve(url === '/api/decks/deck-1' ? overlappingDeck(true) : null))
+    vi.stubGlobal('$fetch', fetchMock)
+
+    const component = await mountSuspended(DeckEditorPage)
+
+    expect(component.findAll('[data-testid="row-availability"]')).toHaveLength(0)
+    expect(component.text()).not.toMatch(/im Besitz|frei|benötigt/)
+    expect(deckMenu(component).find(item => item.label === 'Fehlende Karten auf die Wunschliste')!.disabled).toBe(true)
+
+    const banner = component.find('[data-testid="virtual-deck-hint"]')
+    expect(banner.text()).toContain('Dieses Deck ist virtuell')
+    expect(banner.text()).toContain('Duplikate starten virtuell')
+    const switchButton = banner.findAll('button').find(button => button.text() === 'Auf Physisch stellen')!
+    await switchButton.trigger('click')
+    await flushPromises()
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/decks/deck-1', { method: 'PATCH', body: { physical: true } })
+    expect(component.find('[data-testid="virtual-deck-hint"]').exists()).toBe(false)
+    expect(component.findAll('[data-testid="row-availability"]')).toHaveLength(4)
+  })
+
+  it('PATCHes { physical } from the deck type select, and follows the server for the rows', async () => {
+    state.source = { items: [], total: 0 }
+    state.deck = overlappingDeck(true)
+    let answer: (detail: unknown) => void = () => {}
+    const fetchMock = vi.fn(() => new Promise((resolve) => {
+      answer = resolve
+    }))
+    vi.stubGlobal('$fetch', fetchMock)
+
+    const component = await mountSuspended(DeckEditorPage)
+    const select = selectWithOption(component.findAllComponents(USelect), 'virtual')!
+    expect(optionLabels(select)).toEqual(['Physisch', 'Virtuell'])
+    expect(select.props('modelValue')).toBe('physical')
+
+    await select.setValue('virtual')
+    await flushPromises()
+    expect(fetchMock).toHaveBeenCalledWith('/api/decks/deck-1', { method: 'PATCH', body: { physical: false } })
+    expect(select.props('modelValue')).toBe('virtual')
+    // The rows wait for the server's answer.
+    expect(component.findAll('[data-testid="row-availability"]')).toHaveLength(4)
+
+    answer(overlappingDeck(false))
+    await flushPromises()
+    expect(component.findAll('[data-testid="row-availability"]')).toHaveLength(0)
+  })
+
+  it('shows the counts, the popover text and the virtual banner in English', async () => {
+    state.source = { items: [], total: 0 }
+    state.deck = overlappingDeck()
+    await setTestLocale('en')
+
+    const component = await mountSuspended(DeckEditorPage)
+
+    expect(lines(availabilityOf(component, 'Dark Magician'))).toEqual(['6 owned · 0 free', '3 needed'])
+    expect(availabilityOf(component, 'Dark Magician').find('.sr-only').text()).toBe('In use in: Deck A (3), Deck B (3)')
+    expect(optionLabels(selectWithOption(component.findAllComponents(USelect), 'virtual')!)).toEqual(['Physical', 'Virtual'])
+
+    state.deck = overlappingDeck(false)
+    const virtual = await mountSuspended(DeckEditorPage)
+    expect(virtual.find('[data-testid="virtual-deck-hint"]').text()).toContain('This deck is virtual')
+    expect(virtual.text()).toContain('Switch to Physical')
+    await setTestLocale('de')
   })
 })

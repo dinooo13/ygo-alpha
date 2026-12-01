@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount } from '@vue/test-utils'
 import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
-import { DecksDeckFormModal, USelect } from '#components'
+import { DecksDeckFormModal, UDropdownMenu, USelect } from '#components'
 import DecksPage from '~/pages/decks/index.vue'
 import { optionLabels, selectWithOption } from './fixtures/select-wrapper'
 import type { DeckBreakdownGroup } from '~~/shared/deck-breakdown'
@@ -24,6 +24,8 @@ interface DeckListItem {
   cardCount: number
   complete: boolean
   missingCount: number
+  physical?: boolean
+  inOtherDecksCount?: number
   formatId: string | null
   formatName: string | null
   legal: boolean | null
@@ -43,6 +45,9 @@ const state = vi.hoisted(() => ({
   decks: { items: [] as DeckListItem[], total: 0, page: 1, pageSize: 20 },
   formats: { items: [{ id: 'tcg-advanced', name: 'TCG Advanced', isBuiltin: true }] },
 }))
+
+const toastAdd = vi.hoisted(() => vi.fn())
+mockNuxtImport('useToast', () => () => ({ add: toastAdd }))
 
 mockNuxtImport('useFetch', () => {
   return (url: string | (() => string)) => {
@@ -159,6 +164,80 @@ describe('decks page', () => {
     // Each deck links into its editor.
     const links = component.findAll('a').map(link => link.attributes('href'))
     expect(links).toContain('/decks/deck-2')
+  })
+
+  it('shows not owned in red and in other decks in amber for a physical deck, and a Virtual badge (#184)', async () => {
+    state.decks = {
+      items: [
+        deck({ id: 'deck-1', name: 'Beides', complete: false, missingCount: 1, inOtherDecksCount: 5 }),
+        deck({ id: 'deck-2', name: 'Nur Amber', complete: false, missingCount: 0, inOtherDecksCount: 3 }),
+        deck({ id: 'deck-3', name: 'Komplett', physical: true, inOtherDecksCount: 0 }),
+        deck({ id: 'deck-4', name: 'Virtuell', physical: false, complete: false, missingCount: 0, inOtherDecksCount: 0 }),
+      ],
+      total: 4,
+      page: 1,
+      pageSize: 20,
+    }
+
+    const component = await mountSuspended(DecksPage)
+    const tile = (name: string) => component.findAll('li').find(item => item.text().includes(name))!
+    const pills = (name: string) => tile(name).findAll('[data-status]').map(pill => [pill.attributes('data-status'), pill.text()])
+
+    expect(pills('Beides')).toEqual([['missing', '1 fehlt im Besitz'], ['inOtherDecks', '5 in anderen Decks']])
+    expect(tile('Beides').find('[data-status="missing"]').classes().join(' ')).toContain('text-error')
+    expect(tile('Beides').find('[data-status="inOtherDecks"]').classes().join(' ')).toContain('text-warning')
+    expect(pills('Nur Amber')).toEqual([['inOtherDecks', '3 in anderen Decks']])
+    expect(pills('Komplett')).toEqual([['complete', 'Alle Karten im Besitz']])
+    expect(tile('Komplett').find('[data-status="complete"]').classes().join(' ')).toContain('text-success')
+    expect(pills('Virtuell')).toEqual([['virtual', 'Virtuell']])
+    expect(tile('Virtuell').text()).not.toContain('Besitz')
+  })
+
+  it('says in the menu and a toast that a duplicate starts virtual (#184)', async () => {
+    state.decks = { items: [deck()], total: 1, page: 1, pageSize: 20 }
+    toastAdd.mockClear()
+    const fetchMock = vi.fn((url: string) => Promise.resolve(url.endsWith('/duplicate') ? { id: 'deck-copy' } : {}))
+    vi.stubGlobal('$fetch', fetchMock)
+
+    try {
+      const component = await mountSuspended(DecksPage)
+      const menu = component.findComponent(UDropdownMenu) as unknown as { props: (key: string) => unknown }
+      const items = (menu.props('items') as Array<Array<{ label: string, description?: string, onSelect: () => Promise<void> }>>).flat()
+      const duplicate = items.find(item => item.label === 'Duplizieren')!
+      expect(duplicate.description).toBe('Die Kopie startet virtuell')
+
+      await duplicate.onSelect()
+
+      expect(fetchMock).toHaveBeenCalledWith('/api/decks/deck-1/duplicate', { method: 'POST', body: { name: 'Test Deck (Kopie)' } })
+      expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({
+        title: 'Deck dupliziert',
+        description: 'Die Kopie ist virtuell: Sie hält keine Karten, bis du sie im Deckbuilder auf Physisch stellst.',
+        icon: 'i-lucide-cloud',
+        actions: [expect.objectContaining({ label: 'Kopie öffnen' })],
+      }))
+    }
+    finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('shows the availability pills and the Virtual badge in English (#184)', async () => {
+    state.decks = {
+      items: [
+        deck({ id: 'deck-1', name: 'Both', complete: false, missingCount: 2, inOtherDecksCount: 1 }),
+        deck({ id: 'deck-2', name: 'Virtual one', physical: false, complete: false }),
+      ],
+      total: 2,
+      page: 1,
+      pageSize: 20,
+    }
+    await setTestLocale('en')
+
+    const text = (await mountSuspended(DecksPage)).text()
+
+    expect(text).toContain('2 cards not owned')
+    expect(text).toContain('1 card in other decks')
+    expect(text).toContain('Virtual')
   })
 
   it('shows the cover card on each deck tile, and an "Leer" placeholder for a deck without one (#29)', async () => {
