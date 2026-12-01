@@ -13,6 +13,7 @@
     "germanTextMissing": "There is no German text for this card.",
     "totalQuantity": "×{count} total",
     "owned": "Owned: {count}",
+    "ownedLink": "Owned: {count}. Open {name} in the inventory",
     "retired": {
       "badge": "No longer in the catalog",
       "hint": "YGOPRODeck no longer lists this card. Your entries stay, but it no longer shows up in search.",

@@ -448,6 +448,17 @@ describe('catalog page', () => {
     expect(html.indexOf('owned-count')).toBeGreaterThan(html.indexOf('Stufe 8'))
   })
 
+  it('links the count to the card\'s panel in the inventory', async () => {
+    const component = await mountPage()
+
+    const link = tile(component).find('a[href="/inventory?card=1"]')
+    expect(link.exists()).toBe(true)
+    expect(link.find('[data-testid="owned-count"]').text()).toBe('Besitz: 3')
+    expect(link.attributes('aria-label')).toBe('Besitz: 3. Blauäugiger w. Drache im Inventar öffnen')
+    // Above the tile's stretched link, or that link swallows the click.
+    expect(link.classes()).toContain('z-10')
+  })
+
   it('shows no count for an unowned card, or while the counts load, but keeps the line (#187)', async () => {
     const owned = await mountPage()
     const ownedLines = tile(owned).findAll('[data-testid="owned-line"]')
@@ -456,6 +467,7 @@ describe('catalog page', () => {
     const unowned = await mountPage()
     expect(tile(unowned).find('[data-testid="owned-count"]').exists()).toBe(false)
     expect(tile(unowned).text()).not.toContain('Besitz')
+    expect(tile(unowned).find('a[href^="/inventory"]').exists()).toBe(false)
     // Same reserved line on both tiles, so the grid doesn't move.
     expect(tile(unowned).findAll('[data-testid="owned-line"]')).toHaveLength(ownedLines.length)
     expect(ownedLines).toHaveLength(1)
@@ -464,11 +476,13 @@ describe('catalog page', () => {
     catalogState.owned = {}
     const missing = await mountPage()
     expect(tile(missing).find('[data-testid="owned-count"]').exists()).toBe(false)
+    expect(tile(missing).find('a[href^="/inventory"]').exists()).toBe(false)
     expect(tile(missing).findAll('[data-testid="owned-line"]')).toHaveLength(ownedLines.length)
 
     catalogState.owned = null
     const failed = await mountPage()
     expect(tile(failed).find('[data-testid="owned-count"]').exists()).toBe(false)
+    expect(tile(failed).find('a[href^="/inventory"]').exists()).toBe(false)
     expect(tile(failed).findAll('[data-testid="owned-line"]')).toHaveLength(ownedLines.length)
   })
 
@@ -493,6 +507,11 @@ describe('catalog page', () => {
     expect(count.text()).toBe('Besitz: 3')
     const html = dialog.html()
     expect(html.indexOf('owned-count')).toBeLessThan(html.indexOf('Zum Inventar'))
+    // The count links to the card's panel in the inventory.
+    const link = dialog.find('a[href="/inventory?card=1"]')
+    expect(link.exists()).toBe(true)
+    expect(link.attributes('aria-label')).toBe('Besitz: 3. Blauäugiger w. Drache im Inventar öffnen')
+    expect(dialog.find('[data-testid="owned-line"]').classes()).toContain('h-5')
   })
 
   it('shows no count in the card detail for an unowned card (#187)', async () => {
@@ -502,6 +521,7 @@ describe('catalog page', () => {
     const dialog = body().find('[role="dialog"]')
     expect(dialog.text()).toContain('Zum Inventar')
     expect(dialog.find('[data-testid="owned-count"]').exists()).toBe(false)
+    expect(dialog.find('a[href^="/inventory"]').exists()).toBe(false)
     // The line is still there, so the buttons don't move when a count appears.
     const line = dialog.find('[data-testid="owned-line"]')
     expect(line.exists()).toBe(true)
@@ -524,6 +544,8 @@ describe('catalog page', () => {
     const component = await mountPage()
 
     expect(tile(component).find('[data-testid="owned-count"]').text()).toBe('Owned: 1,234')
+    expect(tile(component).find('a[href="/inventory?card=1"]').attributes('aria-label'))
+      .toBe('Owned: 1,234. Open Blue-Eyes White Dragon in the inventory')
   })
 
   it('shows the result count with a thousands separator and the right plural', async () => {
