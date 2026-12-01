@@ -24,11 +24,12 @@ describe('cardmarketSlug', () => {
     expect(cardmarketSlug(name)).toBe(slug)
   })
 
-  it('only ever contains ASCII letters, digits and hyphens', () => {
-    for (const [name] of SLUGS) {
-      expect(cardmarketSlug(name)).toMatch(/^[A-Za-z0-9-]+$/)
-    }
-  })
+  it.each(['Kuwagata α', 'Foo\u00A0Bar ½', 'Crystal Beast Ruby Carbuncle Ω', 'Café -- Noir'])(
+    'keeps only ASCII letters, digits and single hyphens in %s',
+    (name) => {
+      expect(cardmarketSlug(name)).toMatch(/^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/)
+    },
+  )
 
   it('is empty when nothing is left', () => {
     expect(cardmarketSlug('???')).toBe('')

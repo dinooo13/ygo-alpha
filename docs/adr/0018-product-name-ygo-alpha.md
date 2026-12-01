@@ -68,7 +68,7 @@ nominative use, and players need it to understand what the app does.
    `app/`, `server/`, `shared/`, the locale files, `nuxt.config.ts`,
    `pwa.config.ts` or `package.json`, except as part of
    `yugioh-card-history`, of the current repo URL or of Cardmarket's game
-   path `/YuGiOh/` (#185).
+   path `/YuGiOh/` on a line that names Cardmarket (#185).
 
 ## Not chosen
 

@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest'
 // app is "YGO Alpha" (slug `ygo-alpha`). "Yu-Gi-Oh!" may only describe the
 // game, so "yugioh" never shows up in shipped code, messages or config —
 // except in the name of the external source `yugioh-card-history` and in
-// Cardmarket's game path `/YuGiOh/` (shared/cardmarket.ts, #185).
+// Cardmarket's game path `/YuGiOh/` on a line that names Cardmarket
+// (shared/cardmarket.ts, #185).
 
 const ROOT = process.cwd()
 const DIRECTORIES = [
@@ -19,10 +20,13 @@ const FILES = ['nuxt.config.ts', 'pwa.config.ts', 'package.json']
 
 const OLD_NAME = /yugioh/i
 // External names that spell the game this way; removed before the check.
-const EXTERNAL_NAMES = [/yugioh-card-history/gi, /\/YuGiOh(?![-\w])/g]
+const EXTERNAL_NAMES = [/yugioh-card-history/gi]
+// Cardmarket's game path, allowed only next to Cardmarket's name.
+const CARDMARKET_PATH = /\/YuGiOh(?![-\w])/g
 
 function withoutExternalNames(line: string): string {
-  return EXTERNAL_NAMES.reduce((rest, name) => rest.replace(name, ''), line)
+  const rest = EXTERNAL_NAMES.reduce((text, name) => text.replace(name, ''), line)
+  return /cardmarket/i.test(line) ? rest.replace(CARDMARKET_PATH, '') : rest
 }
 
 function listFiles(dir: string, extensions: string[]): string[] {
