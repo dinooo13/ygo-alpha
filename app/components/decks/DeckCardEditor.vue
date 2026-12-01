@@ -12,20 +12,30 @@
  *   quantities), so the list and the overlay show the same deck. The page
  *   queues the writes (`useQueuedWrites`): the steppers show the wanted
  *   value at once and stay enabled, so keyboard focus stays on − / +.
+ * - The owned line (#184, ADR 0036): in a physical deck it adds the free
+ *   copies (owned, not held by another physical deck) once the card is in the
+ *   deck, amber when they don't cover it; a virtual deck shows no counts.
  */
 import { allowedSectionsForCard, DECK_SECTIONS, MAX_DECK_CARD_QUANTITY } from '~~/shared/deck-sections'
 import type { DeckSection, DeckSectionCard } from '~~/shared/deck-sections'
+import { cardAvailability } from '~~/shared/deck-availability'
 
 const props = withDefaults(defineProps<{
   /** `type`/`frameType` decide the sections. */
   card: DeckSectionCard
   quantities: Record<DeckSection, number>
   owned: number
+  /** Physical (default) or virtual deck (#184). */
+  physical?: boolean
+  /** Copies the user's other physical decks hold; `null` while the card isn't in the deck. */
+  heldElsewhere?: number | null
   /** Kept for callers that need it; the deck editor queues its writes instead. */
   disabled?: boolean
   /** The page's last write error; the page's own error line is hidden behind the overlay. */
   error?: string
 }>(), {
+  physical: true,
+  heldElsewhere: null,
   disabled: false,
   error: undefined,
 })
@@ -39,6 +49,20 @@ const sections = computed(() => allowedSectionsForCard(props.card))
 // impossible, but the sum of everything is the honest total.
 const inDeck = computed(() => DECK_SECTIONS.reduce((sum, section) => sum + props.quantities[section], 0))
 
+const availability = computed(() => cardAvailability(inDeck.value, props.owned, props.heldElsewhere ?? 0))
+const ownedClass = computed(() => {
+  if (availability.value.state === 'not_owned') {
+    return 'font-semibold text-error'
+  }
+  return availability.value.state === 'in_other_decks' ? 'font-semibold text-warning' : 'text-muted'
+})
+const ownedLine = computed(() => {
+  const params = { owned: n(props.owned, 'integer'), inDeck: n(inDeck.value, 'integer') }
+  return props.heldElsewhere === null
+    ? t('decks.editor.addPanel.ownedInDeck', params)
+    : t('decks.editor.overlay.ownedFreeInDeck', { ...params, free: n(availability.value.free, 'integer') })
+})
+
 function sectionName(section: DeckSection): string {
   return t(`decks.section.${section}`)
 }
@@ -51,10 +75,12 @@ function sectionName(section: DeckSection): string {
         {{ t('decks.editor.overlay.title') }}
       </h3>
       <p
+        v-if="physical"
         class="text-xs tabular-nums"
-        :class="inDeck > owned ? 'font-semibold text-error' : 'text-muted'"
+        :class="ownedClass"
+        data-testid="overlay-owned"
       >
-        {{ t('decks.editor.addPanel.ownedInDeck', { owned: n(owned, 'integer'), inDeck: n(inDeck, 'integer') }) }}
+        {{ ownedLine }}
       </p>
     </div>
 

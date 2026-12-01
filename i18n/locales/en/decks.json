@@ -11,11 +11,20 @@
       "side": "Side"
     },
     "copyName": "{name} (copy)",
+    "kind": {
+      "label": "Physical or virtual deck",
+      "physical": "Physical",
+      "virtual": "Virtual",
+      "virtualTitle": "This deck is virtual",
+      "virtualDescription": "It holds no cards from your inventory and shows no owned or free counts. Duplicates start virtual so they don’t hold the same cards as the original. Switch to Physical to hold cards.",
+      "switchToPhysical": "Switch to Physical"
+    },
     "warningsTitle": "Deck-building hints",
     "menu": {
       "edit": "Edit",
       "rename": "Rename",
       "duplicate": "Duplicate",
+      "duplicateHint": "The copy starts virtual",
       "share": "Share",
       "fillCollection": "Fill collection …"
     },
@@ -27,6 +36,8 @@
     },
     "toast": {
       "duplicated": "Deck duplicated",
+      "duplicatedVirtual": "The copy is virtual: it holds no cards until you switch it to Physical in the deck builder.",
+      "openCopy": "Open copy",
       "deleted": "Deck deleted"
     },
     "errors": {
@@ -62,7 +73,8 @@
       "status": {
         "empty": "Empty",
         "complete": "All cards owned",
-        "missing": "{count} card not owned | {count} cards not owned"
+        "missing": "{count} card not owned | {count} cards not owned",
+        "inOtherDecks": "{count} card in other decks | {count} cards in other decks"
       },
       "cardCount": "{count} card | {count} cards",
       "importDeck": "Import deck"
@@ -108,7 +120,12 @@
         "clearChoice": "Clear choice"
       },
       "row": {
-        "ownedOnly": "You only own {owned}",
+        "ownedFree": "{owned} owned · {free} free",
+        "neededShort": "{count} needed",
+        "needed": "This deck needs {count}.",
+        "heldByTitle": "In use in:",
+        "heldBy": "In use in: {decks}",
+        "heldByEntry": "{name} ({count})",
         "removeOne": "Remove one copy of {name} from the {section}",
         "quantity": "Quantity of {name} in the {section}",
         "addOne": "Add one copy of {name} to the {section}",
@@ -155,18 +172,19 @@
         "title": "In the deck",
         "quantity": "Copies in the {section}",
         "decrease": "One copy fewer in the {section}",
-        "increase": "One more copy in the {section}"
+        "increase": "One more copy in the {section}",
+        "ownedFreeInDeck": "Owned: {owned} · free: {free} · in deck: {inDeck}"
       },
       "missingToWishlist": {
         "menu": "Add missing cards to wishlist",
         "title": "Add missing cards to wishlist",
-        "description": "The cards you own fewer copies of than the deck needs (Main, Extra and Side). They go on your wishlist with the number you are missing.",
+        "description": "The cards you don’t have enough free copies of (Main, Extra and Side): copies you don’t own and copies that sit in your other physical decks. They go on your wishlist with the number you are missing.",
         "listLabel": "Missing cards",
         "missingCount": "{count} missing | {count} missing",
         "alreadyWished": "already on your wishlist",
         "skipHint": "Cards already on your wishlist stay as they are.",
         "allWished": "Every missing card is already on your wishlist.",
-        "nothingMissing": "You own every card this deck needs.",
+        "nothingMissing": "You have enough free copies of every card this deck needs.",
         "confirm": "Add {count} card to wishlist | Add {count} cards to wishlist",
         "success": "Added {count} card to your wishlist | Added {count} cards to your wishlist",
         "failed": "Couldn't update the wishlist."

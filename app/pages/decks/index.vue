@@ -17,6 +17,10 @@ interface DeckListItem {
   cardCount: number
   complete: boolean
   missingCount: number
+  /** Physical or virtual (#184); older fixtures lack both, read null-safely. */
+  physical?: boolean
+  /** Copies owned but held by the user's other physical decks (#184). */
+  inOtherDecksCount?: number
   formatId: string | null
   formatName: string | null
   legal: boolean | null
@@ -172,8 +176,21 @@ async function duplicateDeck(deck: DeckListItem) {
   try {
     // The copy is named in the interface language ("… (Kopie)" / "… (copy)").
     const name = copyName(source => t('decks.copyName', { name: source }), deck.name, DECK_NAME_MAX_LENGTH)
-    await $fetch(`/api/decks/${deck.id}/duplicate`, { method: 'POST', body: { name } })
-    toast.add({ title: t('decks.toast.duplicated'), color: 'success' })
+    const copy = await $fetch<{ id: string }>(`/api/decks/${deck.id}/duplicate`, { method: 'POST', body: { name } })
+    // The copy starts virtual (#184, ADR 0036): say so, with the way there.
+    toast.add({
+      title: t('decks.toast.duplicated'),
+      description: t('decks.toast.duplicatedVirtual'),
+      icon: 'i-lucide-cloud',
+      color: 'info',
+      duration: 10000,
+      actions: [{
+        label: t('decks.toast.openCopy'),
+        color: 'neutral',
+        variant: 'outline',
+        onClick: () => navigateTo(`/decks/${copy.id}`),
+      }],
+    })
     await refresh()
   }
   catch (error) {
@@ -229,6 +246,7 @@ function menuItemsFor(deck: DeckListItem) {
     },
     {
       label: t('decks.menu.duplicate'),
+      description: t('decks.menu.duplicateHint'),
       icon: 'i-lucide-copy',
       onSelect: () => duplicateDeck(deck),
     },
@@ -259,14 +277,26 @@ function menuItemsFor(deck: DeckListItem) {
 // badge is purely about ownership — `complete` really means "every deck
 // card is in the inventory" (server/utils/decks.ts) — so the wording spells
 // that out explicitly (UX review #12).
-function statusLabel(deck: DeckListItem) {
+//
+// A physical deck (#184, ADR 0036) can lack copies two ways: not owned at all
+// (red) and owned but held by other physical decks (amber); both pills show
+// when both apply. A virtual deck shows a "Virtual" badge instead.
+function statusPills(deck: DeckListItem): Array<{ key: string, label: string, color: 'neutral' | 'success' | 'error' | 'warning' | 'info', icon?: string }> {
+  if (deck.physical === false) {
+    return [{ key: 'virtual', label: t('decks.kind.virtual'), color: 'info', icon: 'i-lucide-cloud' }]
+  }
   if (deck.cardCount === 0) {
-    return t('decks.list.status.empty')
+    return [{ key: 'empty', label: t('decks.list.status.empty'), color: 'neutral' }]
   }
-  if (deck.complete) {
-    return t('decks.list.status.complete')
+  const pills: ReturnType<typeof statusPills> = []
+  if (deck.missingCount > 0) {
+    pills.push({ key: 'missing', label: count('decks.list.status.missing', deck.missingCount), color: 'error' })
   }
-  return count('decks.list.status.missing', deck.missingCount)
+  const inOtherDecks = deck.inOtherDecksCount ?? 0
+  if (inOtherDecks > 0) {
+    pills.push({ key: 'inOtherDecks', label: count('decks.list.status.inOtherDecks', inOtherDecks), color: 'warning' })
+  }
+  return pills.length > 0 ? pills : [{ key: 'complete', label: t('decks.list.status.complete'), color: 'success' }]
 }
 
 function sectionShortName(section: DeckSection): string {
@@ -284,13 +314,6 @@ function sectionMeter(deck: DeckListItem, section: DeckSection) {
 
 function deckFormatName(deck: DeckListItem): string | null {
   return deck.formatName ? formatName({ id: deck.formatId, name: deck.formatName }) : null
-}
-
-function statusColor(deck: DeckListItem) {
-  if (deck.cardCount === 0) {
-    return 'neutral' as const
-  }
-  return deck.complete ? ('success' as const) : ('warning' as const)
 }
 </script>
 
@@ -467,9 +490,13 @@ function statusColor(deck: DeckListItem) {
           <div class="mt-4 flex flex-wrap items-center gap-2">
             <!-- Besitz-Status (links) -->
             <UBadge
-              :color="statusColor(deck)"
+              v-for="pill in statusPills(deck)"
+              :key="pill.key"
+              :color="pill.color"
               variant="subtle"
-              :label="statusLabel(deck)"
+              :icon="pill.icon"
+              :label="pill.label"
+              :data-status="pill.key"
             />
             <SharingVisibilityBadge
               :visibility="deck.visibility"

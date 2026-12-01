@@ -11,11 +11,20 @@
       "side": "Side"
     },
     "copyName": "{name} (Kopie)",
+    "kind": {
+      "label": "Physisches oder virtuelles Deck",
+      "physical": "Physisch",
+      "virtual": "Virtuell",
+      "virtualTitle": "Dieses Deck ist virtuell",
+      "virtualDescription": "Es hält keine Karten aus deinem Inventar und zeigt keine Besitz- oder Frei-Zahlen. Duplikate starten virtuell, damit sie nicht dieselben Karten halten wie das Original. Stell auf Physisch, damit das Deck Karten hält.",
+      "switchToPhysical": "Auf Physisch stellen"
+    },
     "warningsTitle": "Hinweise zum Deckaufbau",
     "menu": {
       "edit": "Bearbeiten",
       "rename": "Umbenennen",
       "duplicate": "Duplizieren",
+      "duplicateHint": "Die Kopie startet virtuell",
       "share": "Teilen",
       "fillCollection": "Sammlung befüllen …"
     },
@@ -27,6 +36,8 @@
     },
     "toast": {
       "duplicated": "Deck dupliziert",
+      "duplicatedVirtual": "Die Kopie ist virtuell: Sie hält keine Karten, bis du sie im Deckbuilder auf Physisch stellst.",
+      "openCopy": "Kopie öffnen",
       "deleted": "Deck gelöscht"
     },
     "errors": {
@@ -62,7 +73,8 @@
       "status": {
         "empty": "Leer",
         "complete": "Alle Karten im Besitz",
-        "missing": "{count} fehlt im Besitz | {count} fehlen im Besitz"
+        "missing": "{count} fehlt im Besitz | {count} fehlen im Besitz",
+        "inOtherDecks": "{count} in anderen Decks | {count} in anderen Decks"
       },
       "cardCount": "{count} Karte | {count} Karten",
       "importDeck": "Deck importieren"
@@ -108,7 +120,12 @@
         "clearChoice": "Auswahl aufheben"
       },
       "row": {
-        "ownedOnly": "Du besitzt nur {owned}",
+        "ownedFree": "{owned} im Besitz · {free} frei",
+        "neededShort": "{count} benötigt",
+        "needed": "Dieses Deck braucht {count}.",
+        "heldByTitle": "Verwendet in:",
+        "heldBy": "Verwendet in: {decks}",
+        "heldByEntry": "{name} ({count})",
         "removeOne": "Eine Kopie von {name} aus dem {section} entfernen",
         "quantity": "Anzahl von {name} im {section}",
         "addOne": "Eine Kopie von {name} zum {section} hinzufügen",
@@ -155,18 +172,19 @@
         "title": "Im Deck",
         "quantity": "Kopien im {section}",
         "decrease": "Eine Kopie weniger im {section}",
-        "increase": "Eine Kopie mehr im {section}"
+        "increase": "Eine Kopie mehr im {section}",
+        "ownedFreeInDeck": "Besitz: {owned} · frei: {free} · im Deck: {inDeck}"
       },
       "missingToWishlist": {
         "menu": "Fehlende Karten auf die Wunschliste",
         "title": "Fehlende Karten auf die Wunschliste",
-        "description": "Die Karten, von denen du weniger besitzt, als das Deck braucht (Main, Extra und Side). Sie kommen mit der fehlenden Anzahl auf die Wunschliste.",
+        "description": "Die Karten, von denen du nicht genug freie Kopien hast (Main, Extra und Side): Kopien, die du nicht besitzt, und Kopien, die in deinen anderen physischen Decks stecken. Sie kommen mit der fehlenden Anzahl auf die Wunschliste.",
         "listLabel": "Fehlende Karten",
         "missingCount": "{count} fehlt | {count} fehlen",
         "alreadyWished": "schon auf der Wunschliste",
         "skipHint": "Karten, die schon auf der Wunschliste stehen, bleiben, wie sie sind.",
         "allWished": "Alle fehlenden Karten sind schon auf der Wunschliste.",
-        "nothingMissing": "Dir fehlt keine Karte für dieses Deck.",
+        "nothingMissing": "Du hast von jeder Karte dieses Decks genug freie Kopien.",
         "confirm": "{count} Karte auf die Wunschliste | {count} Karten auf die Wunschliste",
         "success": "{count} Karte auf die Wunschliste gesetzt | {count} Karten auf die Wunschliste gesetzt",
         "failed": "Die Wunschliste konnte nicht aktualisiert werden."

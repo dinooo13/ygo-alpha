@@ -17,6 +17,8 @@ import { compareDeckRows } from '~~/shared/deck-order'
 import type { CardDetailPreview, CardDetailSummary } from '~/utils/card-detail'
 import { deckCountState, deckMeterFill } from '~/utils/deck-meter'
 import { missingCards, wishlistQuantity } from '~/utils/deck-shortfall'
+import { cardAvailability } from '~~/shared/deck-availability'
+import type { CardAvailabilityState, DeckHolding } from '~~/shared/deck-availability'
 
 interface DeckCardRow {
   catalogCardId: number
@@ -36,6 +38,10 @@ interface DeckCardRow {
   owned: number
   usedInDeck: number
   shortfall: number
+  /** Copies the user's other physical decks hold (#184); read null-safely, older fixtures lack it. */
+  heldElsewhere?: number
+  /** The decks behind `heldElsewhere`; read null-safely. */
+  heldBy?: DeckHolding[]
   retired: boolean
 }
 
@@ -43,6 +49,8 @@ interface DeckDetail {
   id: string
   name: string
   description: string | null
+  /** Physical or virtual (#184); read null-safely (`?? true`), older fixtures lack it. */
+  physical?: boolean
   createdAt: string
   updatedAt: string
   sections: Record<DeckSection, DeckCardRow[]>
@@ -539,6 +547,8 @@ const writes = useQueuedWrites()
 const pendingQuantities = ref<Record<string, number>>({})
 /** A format change not yet confirmed; `null` removes the format. */
 const pendingFormatId = ref<string | null | undefined>(undefined)
+/** A physical/virtual change not yet confirmed (#184). */
+const pendingPhysical = ref<boolean | undefined>(undefined)
 /**
  * Rows for cards not yet in a section, built from the card data the caller
  * has (the add panel's card, the overlay's preview), by the same key. Shown
@@ -554,6 +564,7 @@ function quantityKey(catalogCardId: number, section: DeckSection): string {
 function clearOptimistic() {
   pendingQuantities.value = {}
   pendingFormatId.value = undefined
+  pendingPhysical.value = undefined
   pendingRows.value = {}
 }
 
@@ -620,6 +631,9 @@ function optimisticRow(card: OptimisticCard, section: DeckSection, quantity: num
     // The indicator is computed from the shown deck (`rowUsage`).
     usedInDeck: quantity,
     shortfall: 0,
+    // Until the server answers, only a row of the card in another section knows these.
+    heldElsewhere: known?.heldElsewhere ?? 0,
+    heldBy: known?.heldBy ?? [],
     retired: known?.retired ?? card.retired ?? false,
   }
 }
@@ -690,10 +704,43 @@ function quantityInSection(catalogCardId: number, section: DeckSection): number 
   return pendingQuantities.value[quantityKey(catalogCardId, section)] ?? serverQuantity(catalogCardId, section)
 }
 
-/** The deck row's "used/owned" indicator, from the optimistic copies. */
+// Rows follow the server's setting, not a pending one, so they don't flash
+// before the answer (#184). Older fixtures lack the field: physical.
+const isPhysical = computed(() => deck.value?.physical ?? true)
+
+const AVAILABILITY_CLASS: Record<CardAvailabilityState, string> = {
+  not_owned: 'font-semibold text-error',
+  in_other_decks: 'font-semibold text-warning',
+  ok: 'text-muted',
+}
+
+/**
+ * The deck row's owned/free indicator (#184, ADR 0036), from the optimistic
+ * copies: `needed` over all sections of this deck, `free` the owned copies no
+ * other physical deck holds. `missing` (needed − free) is what the wishlist
+ * and the inventory dialog ask for; a virtual deck misses nothing.
+ */
 function rowUsage(row: DeckCardRow) {
-  const used = usedByCard.value.get(row.catalogCardId) ?? 0
-  return { used, shortfall: Math.max(0, used - row.owned) }
+  const needed = usedByCard.value.get(row.catalogCardId) ?? 0
+  const heldBy = row.heldBy ?? []
+  const availability = cardAvailability(needed, row.owned, row.heldElsewhere ?? 0)
+  const owned = n(row.owned, 'integer')
+  const free = n(availability.free, 'integer')
+  return {
+    needed,
+    heldBy,
+    state: availability.state,
+    missing: isPhysical.value ? availability.missing : 0,
+    class: AVAILABILITY_CLASS[availability.state],
+    label: t('decks.editor.row.ownedFree', { owned, free }),
+    neededLabel: t('decks.editor.row.neededShort', { count: n(needed, 'integer') }),
+  }
+}
+
+/** "In use in: Deck A (3), Deck B (3)": the other physical decks holding the card. */
+function heldByText(heldBy: readonly DeckHolding[]): string {
+  const decks = heldBy.map(holding => t('decks.editor.row.heldByEntry', { name: holding.name, count: n(holding.quantity, 'integer') })).join(', ')
+  return t('decks.editor.row.heldBy', { decks })
 }
 
 // The header's card-kind chips (owner feedback in #148), live from the shown deck.
@@ -772,6 +819,41 @@ async function changeFormat(formatId: string | null) {
     body: { formatId },
   }))
 }
+
+// Physical or virtual (#184, ADR 0036): one setting per deck, beside the format.
+const deckTypeItems = computed(() => [
+  { label: t('decks.kind.physical'), value: 'physical', icon: 'i-lucide-layers' },
+  { label: t('decks.kind.virtual'), value: 'virtual', icon: 'i-lucide-cloud' },
+])
+
+const deckTypeSelection = computed({
+  get: () => (pendingPhysical.value ?? isPhysical.value) ? 'physical' : 'virtual',
+  set: (value: string) => {
+    changePhysical(value === 'physical')
+  },
+})
+
+async function changePhysical(physical: boolean) {
+  if ((pendingPhysical.value ?? isPhysical.value) === physical) {
+    return
+  }
+  pendingPhysical.value = physical
+  await writeDeck(() => $fetch<DeckDetail>(`/api/decks/${deckId.value}`, {
+    method: 'PATCH',
+    body: { physical },
+  }))
+}
+
+// The hint on a virtual deck (#184): a duplicate starts virtual, and the
+// switch is one click away.
+const virtualActions = computed(() => [{
+  label: t('decks.kind.switchToPhysical'),
+  icon: 'i-lucide-layers',
+  color: 'neutral' as const,
+  variant: 'outline' as const,
+  size: 'xs' as const,
+  onClick: () => changePhysical(true),
+}])
 
 async function addCard(card: SourceCard, section: DeckSection) {
   await setQuantity(card.catalogCardId, section, quantityInSection(card.catalogCardId, section) + 1, card)
@@ -888,9 +970,22 @@ const toast = useToast()
 /** The card to put on the wishlist or into the inventory. */
 type WantedCard = Pick<DeckCardRow, 'catalogCardId' | 'name' | 'nameDe' | 'type'>
 
-/** The copies the whole deck needs beyond the owned ones; 0 for a card not in the deck. */
+/**
+ * The copies the whole deck needs beyond the free ones (#184): a copy held by
+ * another physical deck counts as missing. 0 for a card not in the deck and
+ * in a virtual deck.
+ */
 function shortfallFor(catalogCardId: number, owned: number): number {
-  return Math.max(0, (usedByCard.value.get(catalogCardId) ?? 0) - owned)
+  if (!isPhysical.value) {
+    return 0
+  }
+  return cardAvailability(usedByCard.value.get(catalogCardId) ?? 0, owned, heldElsewhereFor(catalogCardId) ?? 0).missing
+}
+
+/** The copies other physical decks hold, from the card's deck row; `null` for a card not in the deck. */
+function heldElsewhereFor(catalogCardId: number | undefined): number | null {
+  const deckRow = DECK_SECTIONS.flatMap(section => sections.value[section]).find(row => row.catalogCardId === catalogCardId)
+  return deckRow ? deckRow.heldElsewhere ?? 0 : null
 }
 
 // "Zur Wunschliste" from a row menu wishes for the deck's shortfall (at
@@ -965,6 +1060,7 @@ const overlayWanted = computed<WantedCard | null>(() => {
   return card ? { catalogCardId: card.id, name: card.preview.name, nameDe: card.preview.nameDe ?? null, type: card.preview.type } : null
 })
 const overlayShortfall = computed(() => (overlayCard.value ? shortfallFor(overlayCard.value.id, overlayOwned.value) : 0))
+const overlayHeldElsewhere = computed(() => heldElsewhereFor(overlayCard.value?.id))
 
 function toggleOverlayWishlist() {
   const card = overlayCard.value
@@ -974,8 +1070,10 @@ function toggleOverlayWishlist() {
 }
 
 // "Fehlende Karten auf die Wunschliste": the whole deck's shortfall, from
-// the shown (optimistic) rows, with the wishlist state.
-const deckMissing = computed(() => missingCards(sections.value, id => wishlist.isWishlisted(id)))
+// the shown (optimistic) rows, with the wishlist state. In a physical deck a
+// copy held by another physical deck is missing too; a virtual deck misses
+// nothing, so the action is off (#184).
+const deckMissing = computed(() => missingCards(sections.value, id => wishlist.isWishlisted(id), isPhysical.value))
 const isMissingToWishlistOpen = ref(false)
 
 // The list shows the wishlist as it is now, not as it was when the page
@@ -990,7 +1088,7 @@ async function onMissingAddedToWishlist() {
 }
 
 function rowMenuItems(row: DeckCardRow) {
-  const shortfall = rowUsage(row).shortfall
+  const shortfall = rowUsage(row).missing
   const wished = wishlist.isWishlisted(row.catalogCardId)
   const ownItems = [
     { label: t('catalog.addToInventory'), icon: 'i-lucide-archive-restore', onSelect: () => openAddToInventory(row, shortfall) },
@@ -1149,12 +1247,20 @@ const loadErrorDescription = computed(() => (error.value ? apiError(error.value,
             </UDropdownMenu>
           </div>
 
-          <div class="flex items-center gap-2 sm:ml-auto">
+          <div class="flex flex-wrap items-center gap-2 sm:ml-auto">
             <SharingVisibilityBadge :visibility="deck.visibility" />
+            <USelect
+              v-model="deckTypeSelection"
+              :items="deckTypeItems"
+              :icon="deckTypeSelection === 'physical' ? 'i-lucide-layers' : 'i-lucide-cloud'"
+              class="w-36 shrink-0"
+              :aria-label="t('decks.kind.label')"
+              data-testid="deck-kind"
+            />
             <USelect
               v-model="formatSelection"
               :items="formatItems"
-              class="min-w-0 flex-1 sm:w-56 sm:flex-none"
+              class="min-w-0 flex-1 basis-40 sm:w-56 sm:flex-none"
               :aria-label="t('decks.editor.formatLabel')"
             />
           </div>
@@ -1220,6 +1326,21 @@ const loadErrorDescription = computed(() => (error.value ? apiError(error.value,
           </ul>
         </template>
       </UAlert>
+
+      <!-- A virtual deck holds no cards (#184, ADR 0036); a duplicate starts
+           virtual, so the switch back is right here. The description at full
+           opacity: at 90 % it fails AA contrast in light mode. -->
+      <UAlert
+        v-if="!isPhysical"
+        color="info"
+        variant="subtle"
+        icon="i-lucide-cloud"
+        :title="t('decks.kind.virtualTitle')"
+        :description="t('decks.kind.virtualDescription')"
+        :actions="virtualActions"
+        :ui="{ description: 'opacity-100' }"
+        data-testid="virtual-deck-hint"
+      />
 
       <UAlert
         v-if="deck.inactiveCoverChoice"
@@ -1359,13 +1480,65 @@ const loadErrorDescription = computed(() => (error.value ? apiError(error.value,
                   </div>
                 </div>
 
+                <!-- Owned and free copies (#184, ADR 0036); a virtual deck
+                     shows none. Where other physical decks hold copies, the
+                     count opens their names on hover, focus and tap. -->
                 <span
-                  class="relative z-10 self-start text-xs tabular-nums @lg:self-center"
-                  :class="rowUsage(row).shortfall > 0 ? 'font-semibold text-error' : 'text-muted'"
-                  :data-shortfall="rowUsage(row).shortfall > 0 ? '' : undefined"
-                  :title="rowUsage(row).shortfall > 0 ? t('decks.editor.row.ownedOnly', { owned: row.owned }) : undefined"
+                  v-if="!isPhysical"
+                  aria-hidden="true"
+                />
+                <UPopover
+                  v-else-if="rowUsage(row).heldBy.length > 0"
+                  mode="hover"
+                  enable-touch
+                  :open-delay="150"
+                  :content="{ side: 'top', align: 'end' }"
                 >
-                  {{ rowUsage(row).used }}/{{ row.owned }}
+                  <button
+                    type="button"
+                    class="relative z-10 self-start rounded-sm text-right text-xs tabular-nums underline decoration-dotted underline-offset-2 @lg:self-center"
+                    :class="rowUsage(row).class"
+                    :data-availability="rowUsage(row).state"
+                    :data-shortfall="rowUsage(row).state === 'not_owned' ? '' : undefined"
+                    data-testid="row-availability"
+                  >
+                    <!-- The spaces keep the lines apart in the accessible name. -->
+                    <span class="block whitespace-nowrap">{{ rowUsage(row).label }}</span> <span class="block whitespace-nowrap">{{ rowUsage(row).neededLabel }}</span> <span class="sr-only">{{ heldByText(rowUsage(row).heldBy) }}</span>
+                  </button>
+
+                  <template #content>
+                    <div
+                      class="max-w-72 space-y-1 p-3 text-sm text-default"
+                      data-testid="row-held-by"
+                    >
+                      <p class="text-xs text-muted">
+                        {{ t('decks.editor.row.needed', { count: n(rowUsage(row).needed, 'integer') }) }}
+                      </p>
+                      <p class="font-medium text-highlighted">
+                        {{ t('decks.editor.row.heldByTitle') }}
+                      </p>
+                      <ul class="space-y-0.5">
+                        <li
+                          v-for="holding in rowUsage(row).heldBy"
+                          :key="holding.deckId"
+                          class="flex justify-between gap-3"
+                        >
+                          <span class="min-w-0 truncate">{{ holding.name }}</span>
+                          <span class="tabular-nums text-muted">{{ n(holding.quantity, 'integer') }}</span>
+                        </li>
+                      </ul>
+                    </div>
+                  </template>
+                </UPopover>
+                <span
+                  v-else
+                  class="relative z-10 self-start text-right text-xs tabular-nums @lg:self-center"
+                  :class="rowUsage(row).class"
+                  :data-availability="rowUsage(row).state"
+                  :data-shortfall="rowUsage(row).state === 'not_owned' ? '' : undefined"
+                  data-testid="row-availability"
+                >
+                  <span class="block whitespace-nowrap">{{ rowUsage(row).label }}</span> <span class="block whitespace-nowrap">{{ rowUsage(row).neededLabel }}</span>
                 </span>
 
                 <div class="relative z-10 col-span-2 flex items-center justify-end gap-1 @lg:col-span-1">
@@ -1661,6 +1834,8 @@ const loadErrorDescription = computed(() => (error.value ? apiError(error.value,
             :card="overlayCard.preview"
             :quantities="overlayQuantities"
             :owned="overlayOwned"
+            :physical="isPhysical"
+            :held-elsewhere="overlayHeldElsewhere"
             :error="errorMessage || undefined"
             @set="setOverlayQuantity"
           />
