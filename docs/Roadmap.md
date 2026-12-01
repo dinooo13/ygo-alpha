@@ -203,7 +203,8 @@ the inventory stores the printing again, optionally.
       the printing; a "Set / Printing" filter.
 - [ ] The image of the printing instead of the card's artwork (needs
       research: the card data has one image per artwork, not per set).
-- [ ] Prices per printing.
+- [ ] Prices per printing. Links can't help here: Cardmarket's per-printing
+      URLs can't be derived from set code and rarity (#185).
 
 Tester-Feedback Nov 2026 (#187): the catalog shows how many copies you own.
 
@@ -214,6 +215,13 @@ Tester-Feedback Nov 2026 (#187): the catalog shows how many copies you own.
       after "Zum Inventar".
 - [x] The count is a link: one click opens the card's panel in the inventory
       (`/inventory?card=`) with every owned row; Back returns to the catalog.
+
+Tester-Feedback Nov 2026 (#185): the inventory links to Cardmarket too.
+
+- [x] Every "Liste" row, every "Galerie" tile and the card's detail panel
+      link to the card's Cardmarket page (new tab), like the wishlist; not
+      to the printing, because Cardmarket's per-printing URLs can't be
+      derived from set code and rarity.
 
 ### Phase 2: Faster Card Entry
 
