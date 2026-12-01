@@ -1523,8 +1523,7 @@ const loadErrorDescription = computed(() => (error.value ? apiError(error.value,
                           :key="holding.deckId"
                           class="flex justify-between gap-3"
                         >
-                          <span class="min-w-0 truncate">{{ holding.name }}</span>
-                          <span class="tabular-nums text-muted">{{ n(holding.quantity, 'integer') }}</span>
+                          <span class="min-w-0 truncate">{{ holding.name }}</span> <span class="shrink-0 tabular-nums text-muted">{{ n(holding.quantity, 'integer') }}</span>
                         </li>
                       </ul>
                     </div>
