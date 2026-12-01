@@ -12,8 +12,9 @@ import { parseArgs } from 'node:util'
 const HELP = `Usage: node scripts/seed-demo.mjs [--url URL] [--invite-code CODE]
 
 Creates the demo account on a running server and fills it with collections,
-inventory, an own format, decks (legal, short of copies, illegal), a wishlist, a public
-profile with a shared deck and a running Swiss tournament.
+inventory, an own format, decks (physical and virtual; legal, short of copies,
+illegal), a wishlist, a public profile with a shared deck and a running Swiss
+tournament.
 
   --url URL           server to seed (default http://localhost:$PORT, PORT
                       defaulting to 3400, as pnpm dev:agent does)
@@ -116,13 +117,15 @@ async function seed() {
   const trade = (await api('POST', '/api/collections', { name: 'Tauschbox' })).data
 
   // Some copies in collections, some without; Summoned Skull, Raigeki and
-  // Mirror Force are one short each for the GOAT deck below.
+  // Mirror Force are one short each for the GOAT deck below. Both physical
+  // decks below play Dark Magician, Kuriboh and Monster Reborn, so there are
+  // enough copies for both (#184); only Summoned Skull and Mirror Force overlap.
   await api('POST', '/api/inventory/bulk', {
     items: [
-      { catalogCardId: CARD.darkMagician, quantity: 3, collectionId: binder.id },
+      { catalogCardId: CARD.darkMagician, quantity: 6, collectionId: binder.id },
       { catalogCardId: CARD.summonedSkull, quantity: 2, collectionId: binder.id },
-      { catalogCardId: CARD.kuriboh, quantity: 3, collectionId: binder.id },
-      { catalogCardId: CARD.monsterReborn, quantity: 1, collectionId: binder.id },
+      { catalogCardId: CARD.kuriboh, quantity: 5, collectionId: binder.id },
+      { catalogCardId: CARD.monsterReborn, quantity: 2, collectionId: binder.id },
       { catalogCardId: CARD.mirrorForce, quantity: 1, collectionId: binder.id, note: 'Ecke leicht geknickt' },
       { catalogCardId: CARD.blueEyes, quantity: 3 },
       { catalogCardId: CARD.blueEyesUltimate, quantity: 1 },
@@ -154,7 +157,9 @@ async function seed() {
     },
   })).data
 
-  // Legal in its format, and every copy owned.
+  // Decks are physical (#184, ADR 0036): a physical deck holds its copies.
+  // Legal in its format, and every copy owned, but the GOAT deck holds the
+  // Summoned Skulls and the Mirror Force it needs too: 3 cards in other decks.
   const dragons = (await api('POST', '/api/decks', {
     name: 'Weißer Drache',
     description: 'Klassiker mit Fusion im Extra Deck.',
@@ -175,7 +180,8 @@ async function seed() {
     ],
   })).data
 
-  // GOAT: 3 copies short (see above), and illegal there: too small, Raigeki
+  // GOAT: 3 copies not owned (see above) and 3 held by "Weißer Drache"
+  // (2 Summoned Skull, 1 Mirror Force), and illegal there: too small, Raigeki
   // and Monster Reborn forbidden, Mirror Force limited but played twice.
   const goat = (await api('POST', '/api/decks', {
     name: 'Dunkler Magier GOAT',
@@ -192,10 +198,12 @@ async function seed() {
     ],
   })).data
 
-  // Illegal in TCG Advanced: Pot of Greed is forbidden there.
+  // Illegal in TCG Advanced: Pot of Greed is forbidden there. Virtual: a test
+  // deck that holds no copies and shows no owned counts.
   const illegal = (await api('POST', '/api/decks', {
     name: 'Gier-Test',
     formatId: 'tcg-advanced',
+    physical: false,
     cards: [
       card(CARD.potOfGreed, 2),
       card(CARD.oddEyes, 1),
