@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { UApp } from '#components'
 import WishlistPage from '~/pages/wishlist.vue'
@@ -34,6 +34,8 @@ mockNuxtImport('useFetch', () => {
     return { data: ref(state.wishlist), pending: ref(false), error: ref(null), refresh: vi.fn() }
   }
 })
+
+enableAutoUnmount(afterEach)
 
 afterEach(async () => {
   vi.unstubAllGlobals()
