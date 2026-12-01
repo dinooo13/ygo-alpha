@@ -288,6 +288,22 @@ inventory without the detour through the catalog.
   card the whole deck is short of with the missing count and puts them on the wishlist with it;
   cards already there are marked and skipped, so their quantity and note stay.
 
+Tester-Feedback Nov 2026 (#184): card availability across decks
+([ADR 0036](adr/0036-physical-and-virtual-decks.md)).
+
+- [x] One setting per deck, "Physisch" or "Virtuell", beside the format. A physical deck holds
+  its copies; existing, new, imported and assistant-created decks are physical. A virtual deck
+  ignores the inventory and shows no counts. A duplicate starts virtual: the menu item, a toast
+  and a banner in the copy say so.
+- [x] Deck rows of a physical deck show "n im Besitz · m frei" and the copies needed: red when
+  not enough are owned, amber when owned copies sit in other physical decks. Hover, focus or a
+  tap lists those decks: "Verwendet in: Deck A (3), Deck B (3)". Nothing is allocated, so every
+  overlapping deck turns amber.
+- [x] The deck list shows "n fehlen im Besitz" (red) and "n in anderen Decks" (amber), or a
+  "Virtuell" badge.
+- [x] "Fehlende Karten auf die Wunschliste" counts copies held by other physical decks as
+  missing; it is off for a virtual deck.
+
 ### Phase 4: Rule Formats and Deck Validation
 
 Goal: Support flexible deck legality checks for official and custom formats.
