@@ -58,10 +58,15 @@ covers the built app).
 - **Verify:** lint, typecheck, unit and E2E tests pass, and every UI change was
   seen in the preview browser as above.
 - **Merge:** a PR per `docs/WORKFLOW.md`; CI green; `gh pr merge --rebase`.
-- **After merge:** deploying is manual and the user's call: Actions → Deploy →
-  Run workflow on `main`.
-- **Live check:** after a deploy, `https://ygo-alpha.de/login` answers 200 and
-  the changed screen works there.
+- **Deploy (part of verify, not optional):** once CI on the merged `main`
+  commit is green, trigger it yourself:
+  `gh workflow run Deploy -R dinooo13/ygo-alpha --ref main`, then wait for the
+  run (`gh run watch <id> --exit-status`). When several PRs land in one round,
+  deploy once after the last merge. If the deploy fails, report it and stop;
+  roll back (`-f rollback=true`) only on the user's say-so.
+- **Live check (part of verify):** after the deploy, `https://ygo-alpha.de/login`
+  answers 200 and the changed screen works there. A change isn't verified until
+  it has been seen working live.
 
 ## Working next to the user
 
