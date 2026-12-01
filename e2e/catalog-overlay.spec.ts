@@ -174,6 +174,60 @@ test.describe('catalog card overlay', () => {
     await expect(detail.getByTestId('owned-count')).toHaveText('Besitz: 5')
   })
 
+  test('the owned count opens the card\'s panel in the inventory', async ({ page }) => {
+    await registerAndLogin(page)
+    await page.goto('/catalog')
+    await waitForHydration(page)
+    await searchCatalog(page, 'Dark Magician')
+
+    // Nothing owned: no count, no link.
+    const tile = page.getByRole('article', { name: CARD.darkMagician, exact: true })
+    await expect(tile.getByRole('button', { name: 'Zum Inventar' })).toBeVisible()
+    await expect(tile.getByRole('link', { name: /Besitz/ })).toHaveCount(0)
+
+    // Two copies in "Box 1", one without a collection.
+    const box = await page.request.post('/api/collections', { data: { name: 'Box 1' } })
+    expect(box.ok()).toBe(true)
+    const boxId = (await box.json() as { id: string }).id
+    for (const data of [{ collection_id: boxId, quantity: 2 }, { quantity: 1 }]) {
+      const seeded = await page.request.post('/api/inventory', { data: { catalog_card_id: DARK_MAGICIAN, ...data } })
+      expect(seeded.ok()).toBe(true)
+    }
+    await page.reload()
+    await waitForHydration(page)
+
+    const tileLink = tile.getByRole('link', { name: /Besitz: 3/ })
+    await expect(tileLink).toHaveAttribute('href', `/inventory?card=${DARK_MAGICIAN}`)
+    await tileLink.click()
+
+    // The inventory's panel with every row of the card.
+    await expect(page).toHaveURL(`/inventory?card=${DARK_MAGICIAN}`)
+    const panel = page.getByRole('dialog', { name: CARD.darkMagician })
+    await expect(panel.getByRole('heading', { name: 'Im Inventar' })).toBeVisible()
+    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in (keine Sammlung)' })).toHaveValue('1')
+    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in Box 1' })).toHaveValue('2')
+    await expect(panel.getByText('×3 ges.')).toBeVisible()
+
+    // Closing stays in the inventory; Back returns to the catalog.
+    await page.keyboard.press('Escape')
+    await expect(panel).toBeHidden()
+    await expect(page).toHaveURL('/inventory')
+    await page.goBack()
+    await expect(page).toHaveURL(/\/catalog\?q=Dark/)
+    await expect(tileLink).toBeVisible()
+
+    // The same link in the card overlay; Back opens the overlay again.
+    await tile.getByRole('button', { name: CARD.darkMagician, exact: true }).click()
+    const detail = page.getByRole('dialog', { name: CARD.darkMagician })
+    await expect(page).toHaveURL(new RegExp(`/catalog\\?.*card=${DARK_MAGICIAN}`))
+    await detail.getByRole('link', { name: /Besitz: 3/ }).click()
+    await expect(page).toHaveURL(`/inventory?card=${DARK_MAGICIAN}`)
+    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in Box 1' })).toHaveValue('2')
+    await page.goBack()
+    await expect(page).toHaveURL(new RegExp(`/catalog\\?.*card=${DARK_MAGICIAN}`))
+    await expect(detail.getByRole('link', { name: /Besitz: 3/ })).toBeVisible()
+  })
+
   test('the grid stays, dimmed, while a search loads (#148)', async ({ page }) => {
     await registerAndLogin(page)
     await page.goto('/catalog')

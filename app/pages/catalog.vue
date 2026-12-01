@@ -451,11 +451,14 @@ async function onAddedToInventory() {
               </span>
             </div>
             <!-- The owned line keeps its height on every tile (#187), so owned
-                 and unowned tiles line up and nothing moves after an add. -->
+                 and unowned tiles line up and nothing moves after an add. An
+                 owned count links to the card's panel in the inventory. -->
             <div class="mt-auto flex flex-col gap-1 pt-1">
               <CardOwnedCount
                 size="xs"
                 :count="ownedCount(card.id)"
+                :card-id="card.id"
+                :card-name="cardName(card)"
               />
               <div class="relative z-10 flex flex-wrap gap-1">
                 <UButton
@@ -517,13 +520,16 @@ async function onAddedToInventory() {
       <!-- "Besitz: x" sits directly above "Zum Inventar" and keeps its line
            height without a count (#187); the row aligns to the bottom, so the
            other buttons stay level with "Zum Inventar". Keyed on the slot's
-           card, so an alias deep link shows the canonical card's count. -->
+           card, so an alias deep link shows the canonical card's count and
+           links to the canonical card's panel in the inventory. -->
       <template #actions="{ card }">
         <div class="flex w-full flex-wrap items-end justify-end gap-2">
           <div class="flex flex-col items-start gap-1">
             <CardOwnedCount
               size="sm"
               :count="card ? ownedCount(card.id) : undefined"
+              :card-id="card?.id"
+              :card-name="card ? cardName(card) : undefined"
             />
             <UButton
               icon="i-lucide-archive-restore"
