@@ -1,14 +1,20 @@
+import { cardAvailability } from '~~/shared/deck-availability'
 import { DECK_SECTIONS } from '~~/shared/deck-sections'
 import type { DeckSection } from '~~/shared/deck-sections'
 import { MAX_WISHLIST_QUANTITY } from '~~/shared/sharing'
 
-/** What a deck row needs for the shortfall: the card, its copies here, the owned total. */
+/**
+ * What a deck row needs for the shortfall: the card, its copies here, the
+ * owned total and the copies the user's other physical decks hold (#184;
+ * older fixtures lack it).
+ */
 export interface ShortfallRow {
   catalogCardId: number
   name: string
   nameDe?: string | null
   quantity: number
   owned: number
+  heldElsewhere?: number
 }
 
 /** A card the deck is short of, over Main + Extra + Side. */
@@ -16,21 +22,27 @@ export interface MissingCard {
   catalogCardId: number
   name: string
   nameDe: string | null
-  /** Copies in the whole deck minus the copies owned; always > 0. */
+  /** Copies in the whole deck minus the free copies; always > 0. */
   missing: number
   wishlisted: boolean
 }
 
 /**
- * The cards a deck needs more copies of than the user owns (#178): copies
- * are summed over all sections, the owned total is the card's (every row of
- * a card carries the same one). In deck order, Main first; `isWishlisted`
- * marks the cards already on the wishlist.
+ * The cards a physical deck needs more free copies of than the user has
+ * (#178, #184): copies are summed over all sections, the owned total and the
+ * copies held by other physical decks are the card's (every row of a card
+ * carries the same ones), so a copy sleeved in another physical deck counts
+ * as missing (ADR 0036). In deck order, Main first; `isWishlisted` marks the
+ * cards already on the wishlist. A virtual deck misses nothing.
  */
 export function missingCards(
   sections: Record<DeckSection, readonly ShortfallRow[]>,
   isWishlisted: (catalogCardId: number) => boolean = () => false,
+  physical = true,
 ): MissingCard[] {
+  if (!physical) {
+    return []
+  }
   const byCard = new Map<number, { row: ShortfallRow, used: number }>()
   for (const section of DECK_SECTIONS) {
     for (const row of sections[section]) {
@@ -46,7 +58,7 @@ export function missingCards(
 
   const missing: MissingCard[] = []
   for (const { row, used } of byCard.values()) {
-    const short = used - row.owned
+    const short = cardAvailability(used, row.owned, row.heldElsewhere ?? 0).missing
     if (short > 0) {
       missing.push({
         catalogCardId: row.catalogCardId,
