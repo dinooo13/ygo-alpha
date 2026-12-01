@@ -22,10 +22,14 @@ See it work in the T3 preview browser, for every UI change:
    succeeds (about 20 s).
 2. `PORT=<34xx> pnpm seed:demo` adds the demo account:
    `demo@example.com` / `demo-duelist-2026`, with collections, an inventory,
-   three decks ("Weißer Drache" legal and fully owned, "Dunkler Magier GOAT"
-   3 copies short and illegal for GOAT, "Gier-Test" illegal), shares, a
-   public profile at `/players/demo-duelist`, a wishlist and a Swiss
-   tournament in round 2.
+   three decks, shares, a public profile at `/players/demo-duelist`, a
+   wishlist and a Swiss tournament in round 2. The decks:
+   - "Weißer Drache": physical, legal, every card owned, and amber
+     "3 in anderen Decks" (Summoned Skull 2, Mirror Force 1 are held by GOAT).
+   - "Dunkler Magier GOAT": physical, illegal for GOAT, red "3 fehlen im
+     Besitz" (Summoned Skull, Raigeki, Mirror Force) and amber "3 in anderen
+     Decks" (Summoned Skull 2, Mirror Force 1 are held by "Weißer Drache").
+   - "Gier-Test": virtual (no owned counts) and illegal in TCG Advanced.
    Delete `.agent/` while the server is stopped for a fresh database.
 3. Open it with the T3 preview tools: `preview_open` with
    `target: {kind: "environment-port", port: <34xx>}`,
