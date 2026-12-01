@@ -141,7 +141,9 @@ test.describe('responsive layout at 390px', () => {
 
     // The row's Cardmarket link (#185): icon only, touch-sized.
     const cardmarketName = `${CARD.darkMagician} bei Cardmarket (öffnet in neuem Tab)`
-    const rowLinkBox = await page.locator('main li').getByRole('link', { name: cardmarketName }).boundingBox()
+    const rowLink = page.locator('main li').getByRole('link', { name: cardmarketName })
+    await expect(rowLink.getByText('Cardmarket')).toBeHidden()
+    const rowLinkBox = await rowLink.boundingBox()
     expect(rowLinkBox!.width).toBeGreaterThanOrEqual(44)
     expect(rowLinkBox!.height).toBeGreaterThanOrEqual(44)
 
@@ -154,6 +156,7 @@ test.describe('responsive layout at 390px', () => {
     // The tile's Cardmarket link fits inside the tile.
     const tileLink = tile.getByRole('link', { name: cardmarketName })
     await expect(tileLink).toBeVisible()
+    await expect(tileLink.getByText('Cardmarket')).toBeVisible()
     const tileLinkBox = await tileLink.boundingBox()
     expect(tileLinkBox!.height).toBeGreaterThanOrEqual(44)
     expect(tileLinkBox!.x + tileLinkBox!.width).toBeLessThanOrEqual(tileBox!.x + tileBox!.width)

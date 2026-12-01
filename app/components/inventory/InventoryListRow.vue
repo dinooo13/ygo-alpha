@@ -181,7 +181,7 @@ const excerpt = computed(() => {
       </div>
     </div>
 
-    <div class="relative z-10 flex shrink-0 flex-col items-center self-start sm:flex-row sm:self-center">
+    <div class="flex shrink-0 flex-col items-center self-start sm:flex-row sm:self-center">
       <CardMarketLink
         :name="item.cardName"
         :display-name="displayName"
