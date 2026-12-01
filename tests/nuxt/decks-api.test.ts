@@ -544,7 +544,7 @@ describe('deck availability', () => {
     expect(detail.sections.main[0]).not.toHaveProperty('retiredAt')
   })
 
-  it('lets two virtual decks use the same owned copies (#184)', async () => {
+  it('lets a physical deck ignore the copies a virtual deck uses (#184)', async () => {
     await own(db, 'user-a', CARD.darkMagician, 3)
 
     const deckOne = createDeck(db, 'user-a', { name: 'Deck 1', description: null, physical: false })
