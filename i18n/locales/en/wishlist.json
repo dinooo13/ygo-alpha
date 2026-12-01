@@ -23,7 +23,6 @@
     },
     "row": {
       "owned": "Owned: {count}",
-      "cardmarket": "{name} on Cardmarket (opens in a new tab)",
       "notePlaceholder": "Note (optional)",
       "noteFor": "Note for {name}",
       "decrease": "Remove one copy of {name}",

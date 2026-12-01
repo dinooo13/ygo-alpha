@@ -1,8 +1,7 @@
 <script setup lang="ts">
 /**
  * One row of the own wishlist: the card, the note, the quantity stepper and
- * removal, and a link to the card's Cardmarket page (#185, new tab, built
- * from the English name in `shared/cardmarket.ts`). The card name is the
+ * removal, and a link to the card's Cardmarket page (#185, `CardMarketLink`). The card name is the
  * row's button (#114): `stretched-link` makes the whole row open the card
  * overlay (`open`); the retired badge, the note field, the stepper, the
  * Cardmarket link and the remove button sit above it.
@@ -12,7 +11,6 @@
  * out one after another, and only the last answer reaches the page. A failed
  * last write rolls back to the last confirmed item.
  */
-import { cardmarketCardUrl } from '~~/shared/cardmarket'
 import { MAX_WISHLIST_QUANTITY } from '~~/shared/sharing'
 import type { WishlistItemView } from '~~/shared/sharing'
 
@@ -28,7 +26,6 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { cardName, cardValue } = useCardText()
-const { locale } = useUiLocale()
 const apiError = useApiError()
 
 const noteDraft = ref(props.item.note ?? '')
@@ -168,18 +165,9 @@ async function remove() {
       </div>
 
       <div class="flex items-center gap-1">
-        <UButton
-          :to="cardmarketCardUrl(item.name, locale)"
-          external
-          target="_blank"
-          rel="noopener noreferrer"
-          icon="i-lucide-external-link"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          label="Cardmarket"
-          :aria-label="t('wishlist.row.cardmarket', { name: cardName(item) })"
-          class="tap-target relative z-10"
+        <CardMarketLink
+          :name="item.name"
+          :display-name="cardName(item)"
         />
         <UButton
           icon="i-lucide-trash-2"
