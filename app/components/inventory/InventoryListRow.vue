@@ -11,6 +11,7 @@
  * outside a row). The retired badge is a click/tap popover that raises
  * itself above it (`CardRetiredBadge`), so a tap opens its hint instead of
  * the card; it is focusable and must never be inside the button. So are the
+ * Cardmarket link (#185, icon only on phones, above "Verschieben"), the
  * "Verschieben" button and, while the page is selecting, the checkbox.
  */
 import { CARD_TEXT_EXCERPT_LENGTH } from '~~/shared/inventory'
@@ -180,15 +181,22 @@ const excerpt = computed(() => {
       </div>
     </div>
 
-    <UButton
-      icon="i-lucide-folder-input"
-      color="neutral"
-      variant="ghost"
-      size="sm"
-      class="tap-target relative z-10 shrink-0 self-start sm:self-center"
-      :aria-label="t('inventory.move.rowAction', { name: displayName })"
-      :title="t('inventory.move.title')"
-      @click="emit('move')"
-    />
+    <div class="relative z-10 flex shrink-0 flex-col items-center self-start sm:flex-row sm:self-center">
+      <CardMarketLink
+        :name="item.cardName"
+        :display-name="displayName"
+        compact
+      />
+      <UButton
+        icon="i-lucide-folder-input"
+        color="neutral"
+        variant="ghost"
+        size="sm"
+        class="tap-target relative z-10"
+        :aria-label="t('inventory.move.rowAction', { name: displayName })"
+        :title="t('inventory.move.title')"
+        @click="emit('move')"
+      />
+    </div>
   </li>
 </template>

@@ -963,7 +963,14 @@ async function onMoved() {
           :after-write="scheduleRefresh"
         />
       </template>
-      <template #actions>
+      <template #actions="{ card }">
+        <CardMarketLink
+          v-if="card"
+          :name="card.name"
+          :display-name="cardName(card)"
+          size="md"
+          variant="outline"
+        />
         <UButton
           v-if="shownDetail"
           :to="`/catalog?card=${shownDetail.cardId}`"
