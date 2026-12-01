@@ -212,6 +212,8 @@ Tester-Feedback Nov 2026 (#187): the catalog shows how many copies you own.
       number as in the deck builder. Unowned cards show nothing; the line
       keeps its height, so the grid doesn't move, and the count updates right
       after "Zum Inventar".
+- [x] The count is a link: one click opens the card's panel in the inventory
+      (`/inventory?card=`) with every owned row; Back returns to the catalog.
 
 ### Phase 2: Faster Card Entry
 
