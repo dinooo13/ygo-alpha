@@ -231,11 +231,17 @@ Availability is therefore derived on every read:
 
 - `owned` is the sum of `owned_card.quantity` for that catalog card across all
   collections.
-- `usedInDeck` counts the copies used across *all* sections of that deck, and
-  `shortfall = max(0, usedInDeck - owned)` is shown as a red `used/owned`
-  indicator; the deck list shows "Vollständig" or "n fehlen".
-- Owned copies are **not** reserved across decks: the same physical card may
-  appear in any number of saved decks, and each deck reports its own shortfall.
+- `usedInDeck` counts the copies used across *all* sections of that deck.
+- A deck is physical or virtual
+  ([`docs/adr/0036-physical-and-virtual-decks.md`](adr/0036-physical-and-virtual-decks.md)).
+  A physical deck holds its copies: `heldElsewhere` sums the card's copies in
+  the user's *other* physical decks, `heldBy` names them, and
+  `free = max(0, owned - heldElsewhere)`. Each row shows "n im Besitz · m frei"
+  and the copies it needs: red when `owned < usedInDeck`, amber when the owned
+  copies are enough but the free ones are not. The deck list shows "n fehlen im
+  Besitz" and "n in anderen Decks". Nothing is allocated: overlapping physical
+  decks all turn amber.
+- A virtual deck holds no copies and shows no owned or free counts.
 
 Deck sizes (40–60 main, 15 extra, 15 side) and the 3-copies-per-card rule are
 returned as `warnings` rather than enforced. They are only the fallback hints
