@@ -157,10 +157,7 @@ test.describe('inventory detail panel', () => {
     await expectLink(tile.getByRole('link', { name }))
 
     await utopiaButton.click()
-    const panelLink = page.getByRole('dialog', { name: CARD.utopia }).getByRole('link', { name })
-    await expect(panelLink).toBeVisible()
-    await expect(panelLink).toHaveAttribute('href', href)
-    await expect(panelLink).toHaveAttribute('target', '_blank')
+    await expectLink(page.getByRole('dialog', { name: CARD.utopia }).getByRole('link', { name }))
   })
 
   test('adds the card to another collection and removes copies after asking', async ({ page }) => {
