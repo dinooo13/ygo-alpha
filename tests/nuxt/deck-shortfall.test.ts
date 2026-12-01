@@ -60,6 +60,51 @@ describe('missingCards (#178)', () => {
   })
 })
 
+describe('missingCards in physical and virtual decks (#184, ADR 0036)', () => {
+  function heldRow(catalogCardId: number, name: string, quantity: number, owned: number, heldElsewhere: number) {
+    return { ...row(catalogCardId, name, quantity, owned), heldElsewhere }
+  }
+
+  it('counts the copies other physical decks hold as missing: needed minus free', () => {
+    const missing = missingCards({
+      main: [
+        // 6 owned, 6 held by two other decks: all 3 missing.
+        heldRow(DARK_MAGICIAN, 'Dark Magician', 3, 6, 6),
+        // 4 owned, 3 held: 1 free, 2 missing.
+        heldRow(KURIBOH, 'Kuriboh', 3, 4, 3),
+        // 6 owned, 3 held: 3 free, nothing missing.
+        heldRow(1, 'Pot of Greed', 3, 6, 3),
+      ],
+      extra: [heldRow(STARDUST, 'Stardust Dragon', 1, 0, 0)],
+      side: [],
+    })
+
+    expect(missing.map(card => [card.name, card.missing])).toEqual([
+      ['Dark Magician', 3],
+      ['Kuriboh', 2],
+      ['Stardust Dragon', 1],
+    ])
+  })
+
+  it('sums the copies over the sections before taking the free ones off', () => {
+    const missing = missingCards({
+      main: [heldRow(KURIBOH, 'Kuriboh', 2, 4, 3)],
+      extra: [],
+      side: [heldRow(KURIBOH, 'Kuriboh', 1, 4, 3)],
+    })
+
+    expect(missing).toEqual([{ catalogCardId: KURIBOH, name: 'Kuriboh', nameDe: null, missing: 2, wishlisted: false }])
+  })
+
+  it('misses nothing in a virtual deck', () => {
+    expect(missingCards({
+      main: [heldRow(DARK_MAGICIAN, 'Dark Magician', 3, 0, 6)],
+      extra: [],
+      side: [],
+    }, () => false, false)).toEqual([])
+  })
+})
+
 describe('wishlistQuantity', () => {
   it('wishes for the shortfall, at least one and at most the cap', () => {
     expect(wishlistQuantity(0)).toBe(1)

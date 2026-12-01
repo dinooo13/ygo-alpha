@@ -10,6 +10,7 @@ import { CARD } from './helpers/cards'
 
 // Passcode from the seeded E2E catalog fixture (server/db/fixtures/catalog-fixture.ts).
 const DARK_MAGICIAN = 46986414
+const STARDUST_DRAGON = 44508094
 
 const COLOR_MODES = ['dark', 'light'] as const
 
@@ -76,6 +77,20 @@ test.describe('axe: no WCAG A/AA violations', () => {
       })
       expect(deckResponse.ok()).toBe(true)
       const deck = await deckResponse.json() as { id: string }
+      // Physical and virtual decks (#184): a second physical deck holds the
+      // same 3 copies, so both decks' rows and pills turn amber, Stardust is
+      // not owned (red), and a duplicate is virtual (badge and banner).
+      const otherDeckResponse = await page.request.post('/api/decks', {
+        data: { name: 'Axe Zweitdeck', cards: [
+          { catalog_card_id: DARK_MAGICIAN, section: 'main', quantity: 3 },
+          { catalog_card_id: STARDUST_DRAGON, section: 'extra', quantity: 1 },
+        ] },
+      })
+      expect(otherDeckResponse.ok()).toBe(true)
+      const otherDeck = await otherDeckResponse.json() as { id: string }
+      const virtualResponse = await page.request.post(`/api/decks/${deck.id}/duplicate`, { data: {} })
+      expect(virtualResponse.ok()).toBe(true)
+      const virtualDeck = await virtualResponse.json() as { id: string }
       const tournamentResponse = await page.request.post('/api/tournaments', { data: { name: 'Axe Turnier' } })
       expect(tournamentResponse.ok()).toBe(true)
       const tournament = await tournamentResponse.json() as { id: string }
@@ -88,6 +103,8 @@ test.describe('axe: no WCAG A/AA violations', () => {
         `/catalog?card=${DARK_MAGICIAN}`,
         '/decks',
         `/decks/${deck.id}`,
+        `/decks/${otherDeck.id}`,
+        `/decks/${virtualDeck.id}`,
         '/assistant',
         `/tournaments/${tournament.id}`,
         `/players/${profile.handle}`,
