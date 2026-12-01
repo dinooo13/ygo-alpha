@@ -139,12 +139,24 @@ test.describe('responsive layout at 390px', () => {
     }))
     expect(documentOverflow.scrollWidth).toBeLessThanOrEqual(documentOverflow.clientWidth)
 
+    // The row's Cardmarket link (#185): icon only, touch-sized.
+    const cardmarketName = `${CARD.darkMagician} bei Cardmarket (öffnet in neuem Tab)`
+    const rowLinkBox = await page.locator('main li').getByRole('link', { name: cardmarketName }).boundingBox()
+    expect(rowLinkBox!.width).toBeGreaterThanOrEqual(44)
+    expect(rowLinkBox!.height).toBeGreaterThanOrEqual(44)
+
     // Galerie
     await page.getByRole('button', { name: 'Galerie' }).click()
     const tile = page.locator('article').filter({ has: page.getByRole('button', { name: CARD.darkMagician, exact: true }) })
     await expect(tile).toBeVisible()
     const tileBox = await tile.boundingBox()
     expect(tileBox!.width).toBeGreaterThanOrEqual(150)
+    // The tile's Cardmarket link fits inside the tile.
+    const tileLink = tile.getByRole('link', { name: cardmarketName })
+    await expect(tileLink).toBeVisible()
+    const tileLinkBox = await tileLink.boundingBox()
+    expect(tileLinkBox!.height).toBeGreaterThanOrEqual(44)
+    expect(tileLinkBox!.x + tileLinkBox!.width).toBeLessThanOrEqual(tileBox!.x + tileBox!.width)
     await expect(page.getByText('×3 ges.')).toBeVisible()
 
     // The detail panel: no horizontal scroll, touch-sized controls.

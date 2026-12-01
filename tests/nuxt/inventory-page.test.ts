@@ -368,3 +368,52 @@ describe('retired card badge (ADR 0019)', () => {
     expect(active.find('[data-testid="card-retired-badge"]').exists()).toBe(false)
   })
 })
+
+describe('Cardmarket link (#185)', () => {
+  // The rows and tiles hold popovers that need the provider UApp gives the real app.
+  function inApp(component: Component, props: Record<string, unknown>) {
+    return mountSuspended(defineComponent({
+      setup: () => () => h(UApp, null, { default: () => h(component, props) }),
+    }))
+  }
+
+  const listItem = { ...ownedDarkMagician().items[0]!, cardNameDe: 'Dunkler Magier' }
+  const listProps = { collectionLabel: '(keine Sammlung)', showCollection: true }
+  const tileItem = {
+    catalogCardId: 46986414,
+    name: 'Dark Magician',
+    nameDe: 'Dunkler Magier',
+    type: 'Normal Monster',
+    attribute: 'DARK',
+    race: 'Spellcaster',
+    level: 7,
+    atk: 2500,
+    def: 2100,
+    imageSmall: null,
+    totalQuantity: 2,
+    collectionBreakdown: [],
+  }
+
+  async function expectCardmarketLink(component: Awaited<ReturnType<typeof inApp>>) {
+    const links = component.findAll('a[href="https://www.cardmarket.com/de/YuGiOh/Cards/Dark-Magician"]')
+    expect(links).toHaveLength(1)
+    const link = links[0]!
+    expect(link.attributes('target')).toBe('_blank')
+    expect(link.attributes('rel')).toContain('noopener')
+    expect(link.attributes('rel')).toContain('noreferrer')
+    expect(link.attributes('aria-label')).toBe('Dunkler Magier bei Cardmarket (öffnet in neuem Tab)')
+
+    // The path language follows the interface language.
+    await setTestLocale('en')
+    await nextTick()
+    expect(component.find('a[href="https://www.cardmarket.com/en/YuGiOh/Cards/Dark-Magician"]').exists()).toBe(true)
+  }
+
+  it('links a list row to the card\'s page, by its English name, in a new tab', async () => {
+    await expectCardmarketLink(await inApp(InventoryListRow, { ...listProps, item: listItem }))
+  })
+
+  it('links a gallery tile to the card\'s page, by its English name, in a new tab', async () => {
+    await expectCardmarketLink(await inApp(InventoryCardTile, { item: tileItem }))
+  })
+})
