@@ -2,7 +2,10 @@
 
 ## Status
 
-Accepted
+Accepted. The paragraph "Availability is per deck, never reserved across
+decks" is superseded by [0036](0036-physical-and-virtual-decks.md): a physical
+deck holds its copies, so other physical decks see fewer free copies; a
+virtual deck ignores the inventory.
 
 ## Context
 
@@ -80,6 +83,8 @@ that user id, so touching another user's deck returns 404 rather than 403 —
 the same ownership boundary as ADR 0002.
 
 ### Availability is per deck, never reserved across decks
+
+*Superseded by [ADR 0036](0036-physical-and-virtual-decks.md).*
 
 Owned copies are not consumed by saving a deck. One physical Dark Magician may
 appear in any number of saved decks, because decks are plans; only the

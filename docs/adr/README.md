@@ -11,7 +11,7 @@ mark the old as superseded.
 | [0001](0001-card-catalog-data-model.md) | Card catalog data model and YGOPRODeck import | Accepted (admin endpoint gate superseded by [0027](0027-invite-code-and-admin-token.md)) |
 | [0002](0002-owned-card-inventory-data-model.md) | Owned-card inventory data model | Accepted (collector parts superseded by [0017](0017-inventory-without-collector-details.md); printing back with [0034](0034-inventory-printings.md)) |
 | [0003](0003-client-side-ocr-and-speech-entry.md) | Client-side OCR and speech entry, server-side matching | Accepted |
-| [0004](0004-deck-data-model.md) | Deck data model | Accepted |
+| [0004](0004-deck-data-model.md) | Deck data model | Accepted (cross-deck availability superseded by [0036](0036-physical-and-virtual-decks.md)) |
 | [0005](0005-rule-format-model.md) | Rule format model | Accepted |
 | [0006](0006-ai-deck-assistant.md) | AI deck assistant | Superseded by [0011](0011-deck-assistance-in-chat.md) |
 | [0007](0007-sharing-and-profile-model.md) | Sharing and profile model | Accepted |
@@ -43,4 +43,5 @@ mark the old as superseded.
 | [0033](0033-deploy-key-forced-command.md) | The deploy key runs one fixed script | Accepted |
 | [0034](0034-inventory-printings.md) | Printings in the inventory | Accepted (images per printing still open, #176) |
 | [0035](0035-published-docker-image.md) | A published Docker image on GHCR | Accepted |
+| [0036](0036-physical-and-virtual-decks.md) | Physical and virtual decks | Accepted |
 | [0037](0037-master-duel-format.md) | Master Duel as a built-in format with a hand-refreshed banlist | Accepted |
