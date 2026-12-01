@@ -15,6 +15,12 @@
  *
  * Cardmarket names some cards differently (about 0.3% of TCG cards, more of
  * the OCG-only ones); those links land on its not-found page.
+ *
+ * The link goes to the card, never to a printing, even where a stack knows
+ * its set code and rarity (ADR 0034): Cardmarket's product URLs carry its own
+ * version counter (`-V<n>-<Rarity>`), which depends on artwork and variant;
+ * its expansion slugs don't follow the set names; and the card page's rarity
+ * filter is a form with internal ids, not a query parameter.
  */
 import type { AppLocale } from './locale'
 
