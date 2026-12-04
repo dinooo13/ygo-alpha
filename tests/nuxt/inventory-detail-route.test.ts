@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, enableAutoUnmount } from '@vue/test-utils'
 import { nextTick, toValue } from 'vue'
-import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import CardDetailModal from '~/components/card/CardDetailModal.vue'
 import InventorySearchPanel from '~/components/inventory/InventorySearchPanel.vue'
 import InventoryPage from '~/pages/inventory/index.vue'
+import { mountInApp } from './fixtures/app'
 
 // The inventory's detail panel follows `?card=` (#145), and "Liste" takes
 // the search panel's filters.
@@ -133,7 +134,7 @@ describe('the detail panel in the URL (#145)', () => {
     state.inventory = { items: [listRow], total: 1 }
     stubOverlayFetch()
 
-    const component = await mountSuspended(InventoryPage, { route: `/inventory?card=${BLUE_EYES}` })
+    const component = await mountInApp(InventoryPage, { route: `/inventory?card=${BLUE_EYES}` })
     const route = useRouter().currentRoute
 
     await vi.waitFor(() => {
@@ -156,7 +157,7 @@ describe('the detail panel in the URL (#145)', () => {
     state.inventory = { items: [], total: 0 }
     stubOverlayFetch()
 
-    await mountSuspended(InventoryPage, { route: `/inventory?card=${BLUE_EYES}` })
+    await mountInApp(InventoryPage, { route: `/inventory?card=${BLUE_EYES}` })
 
     const remove = '[aria-label="Aus (keine Sammlung) entfernen"]'
     await vi.waitFor(() => {
@@ -172,7 +173,7 @@ describe('the detail panel in the URL (#145)', () => {
   it('drops an invalid ?card=', async () => {
     state.inventory = { items: [listRow], total: 1 }
 
-    await mountSuspended(InventoryPage, { route: '/inventory?card=abc&view=gallery' })
+    await mountInApp(InventoryPage, { route: '/inventory?card=abc&view=gallery' })
     const route = useRouter().currentRoute
 
     await vi.waitFor(() => {
@@ -185,7 +186,7 @@ describe('the detail panel in the URL (#145)', () => {
     state.inventory = { items: [listRow], total: 1 }
     stubOverlayFetch()
 
-    const component = await mountSuspended(InventoryPage, { route: '/inventory' })
+    const component = await mountInApp(InventoryPage, { route: '/inventory' })
     const route = useRouter().currentRoute
 
     await component.findAll('li button').find(button => button.text() === 'Blue-Eyes White Dragon')!.trigger('click')
@@ -206,7 +207,7 @@ describe('filters in "Liste" (#145)', () => {
     state.inventory = { items: [listRow], total: 1 }
     state.calls = []
 
-    const component = await mountSuspended(InventoryPage, { route: '/inventory' })
+    const component = await mountInApp(InventoryPage, { route: '/inventory' })
     const route = useRouter().currentRoute
     const panel = component.findComponent(InventorySearchPanel)
     const filters = panel.props('filters') as { type: string[], level: number[] }
@@ -227,12 +228,12 @@ describe('filters in "Liste" (#145)', () => {
   it('shows the sort only in "Galerie"', async () => {
     state.inventory = { items: [listRow], total: 1 }
 
-    const list = await mountSuspended(InventoryPage, { route: '/inventory' })
+    const list = await mountInApp(InventoryPage, { route: '/inventory' })
     expect(list.text()).not.toContain('Sortierung')
     expect(list.findComponent(InventorySearchPanel).props('showSort')).toBe(false)
     list.unmount()
 
-    const gallery = await mountSuspended(InventoryPage, { route: '/inventory?view=gallery' })
+    const gallery = await mountInApp(InventoryPage, { route: '/inventory?view=gallery' })
     expect(gallery.text()).toContain('Sortierung')
   })
 })
@@ -242,7 +243,7 @@ describe('closing the detail panel (#148)', () => {
     state.inventory = { items: [listRow], total: 1 }
     stubOverlayFetch()
 
-    const component = await mountSuspended(InventoryPage, { route: '/inventory?q=Blue' })
+    const component = await mountInApp(InventoryPage, { route: '/inventory?q=Blue' })
     const router = useRouter()
     await component.findAll('li button').find(button => button.text() === 'Blue-Eyes White Dragon')!.trigger('click')
     await vi.waitFor(() => {
@@ -261,7 +262,7 @@ describe('closing the detail panel (#148)', () => {
     state.inventory = { items: [listRow], total: 1 }
     stubOverlayFetch()
 
-    const component = await mountSuspended(InventoryPage, { route: `/inventory?q=Blue&card=${BLUE_EYES}` })
+    const component = await mountInApp(InventoryPage, { route: `/inventory?q=Blue&card=${BLUE_EYES}` })
     const router = useRouter()
     // E.g. the filters changed while the panel was open, or another page.
     vi.spyOn(window.history, 'state', 'get').mockReturnValue({ back: '/inventory?q=Dark' })
@@ -280,7 +281,7 @@ describe('the search in the URL (#148)', () => {
     state.inventory = { items: [listRow], total: 1 }
     state.calls = []
 
-    const component = await mountSuspended(InventoryPage, { route: '/inventory?q=Blue&inText=1&type=Spell%20Card&level=4,7' })
+    const component = await mountInApp(InventoryPage, { route: '/inventory?q=Blue&inText=1&type=Spell%20Card&level=4,7' })
 
     expect(lastQuery('/api/inventory')).toMatchObject({ q: 'Blue', inText: 1, type: 'Spell Card', level: '4,7', page: 1 })
     expect(lastQuery('/api/inventory/search')).toMatchObject({ q: 'Blue', inText: 1, type: 'Spell Card', level: '4,7' })
@@ -294,7 +295,7 @@ describe('the search in the URL (#148)', () => {
   it('writes "Auch im Kartentext suchen" to the URL and removes it again', async () => {
     state.inventory = { items: [listRow], total: 1 }
 
-    const component = await mountSuspended(InventoryPage, { route: '/inventory' })
+    const component = await mountInApp(InventoryPage, { route: '/inventory' })
     const route = useRouter().currentRoute
 
     await component.find('[role="checkbox"]').trigger('click')
@@ -311,7 +312,7 @@ describe('the search in the URL (#148)', () => {
   it('writes a facet change as a comma list, the sort and the debounced search text', async () => {
     state.inventory = { items: [listRow], total: 1 }
 
-    const component = await mountSuspended(InventoryPage, { route: '/inventory?view=gallery' })
+    const component = await mountInApp(InventoryPage, { route: '/inventory?view=gallery' })
     const route = useRouter().currentRoute
     const panel = component.findComponent(InventorySearchPanel)
     const filters = panel.props('filters') as unknown as Record<string, unknown>
@@ -331,7 +332,7 @@ describe('the search in the URL (#148)', () => {
     state.inventory = { items: [listRow], total: 45 }
     state.calls = []
 
-    const component = await mountSuspended(InventoryPage, { route: '/inventory?page=2' })
+    const component = await mountInApp(InventoryPage, { route: '/inventory?page=2' })
     const route = useRouter().currentRoute
     expect(lastQuery('/api/inventory')).toMatchObject({ page: 2 })
 
@@ -354,7 +355,7 @@ describe('the search in the URL (#148)', () => {
     state.searchTotal = 100
     state.calls = []
 
-    await mountSuspended(InventoryPage, { route: '/inventory?view=gallery&page=3' })
+    await mountInApp(InventoryPage, { route: '/inventory?view=gallery&page=3' })
 
     expect(lastQuery('/api/inventory/search')).toMatchObject({ page: 3 })
     expect(lastQuery('/api/inventory')).toMatchObject({ page: 1 })
@@ -365,7 +366,7 @@ describe('the search in the URL (#148)', () => {
     state.inventory = { items: [listRow], total: 45 }
     state.calls = []
 
-    await mountSuspended(InventoryPage, { route: '/inventory?page=9' })
+    await mountInApp(InventoryPage, { route: '/inventory?page=9' })
     const route = useRouter().currentRoute
 
     await vi.waitFor(() => {

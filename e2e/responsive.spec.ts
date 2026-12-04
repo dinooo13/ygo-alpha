@@ -120,7 +120,9 @@ test.describe('responsive layout at 390px', () => {
     expect(nameBox!.width).toBeGreaterThanOrEqual(100)
 
     await expect(page.getByTestId('card-text-excerpt')).toBeVisible()
-    await expect(page.locator('main li').getByText('(keine Sammlung)')).toBeVisible()
+    // The quantity; no "(keine Sammlung)" on a row without one (#197).
+    await expect(page.locator('main li')).toContainText('×3')
+    await expect(page.locator('main li')).not.toContainText('keine Sammlung')
 
     const thumbnailBox = await page.getByRole('img', { name: CARD.darkMagician }).first().boundingBox()
     expect(thumbnailBox).not.toBeNull()
@@ -153,11 +155,12 @@ test.describe('responsive layout at 390px', () => {
     await expect(tile).toBeVisible()
     const tileBox = await tile.boundingBox()
     expect(tileBox!.width).toBeGreaterThanOrEqual(150)
-    // The tile's Cardmarket link fits inside the tile.
+    // The tile's Cardmarket link fits inside the tile: icon only, touch-sized (#197).
     const tileLink = tile.getByRole('link', { name: cardmarketName })
     await expect(tileLink).toBeVisible()
-    await expect(tileLink.getByText('Cardmarket')).toBeVisible()
+    await expect(tileLink.getByText('Cardmarket')).toBeHidden()
     const tileLinkBox = await tileLink.boundingBox()
+    expect(tileLinkBox!.width).toBeGreaterThanOrEqual(44)
     expect(tileLinkBox!.height).toBeGreaterThanOrEqual(44)
     expect(tileLinkBox!.x + tileLinkBox!.width).toBeLessThanOrEqual(tileBox!.x + tileBox!.width)
     await expect(page.getByText('×3 ges.')).toBeVisible()

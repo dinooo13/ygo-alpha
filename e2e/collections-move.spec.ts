@@ -111,7 +111,9 @@ test.describe('collections built from the inventory', () => {
     // The stack was split: one copy stays, two are in Box A (a row per stack).
     const rows = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: CARD.darkMagician, exact: true }) })
     await expect(rows).toHaveCount(2)
-    await expect(rows.filter({ hasText: '×1' })).toContainText('(keine Sammlung)')
+    // A row without a collection names none (#197).
+    await expect(rows.filter({ hasText: '×1' })).not.toContainText('Box A')
+    await expect(rows.filter({ hasText: '×1' })).not.toContainText('keine Sammlung')
     await expect(rows.filter({ hasText: '×2' })).toContainText('Box A')
     let owned = await ownedRows(page)
     expect(quantityIn(owned, DARK_MAGICIAN, null)).toBe(1)
@@ -119,7 +121,7 @@ test.describe('collections built from the inventory', () => {
 
     // --- A selection of whole stacks into a collection created on the way ----
     await page.getByRole('button', { name: 'Auswählen', exact: true }).click()
-    const looseRow = (name: string) => page.getByRole('listitem').filter({ hasText: name }).filter({ hasText: '(keine Sammlung)' })
+    const looseRow = (name: string) => page.getByRole('listitem').filter({ hasText: name }).filter({ hasNotText: 'Box A' })
     await looseRow(CARD.potOfGreed).getByRole('checkbox').click()
     await looseRow(CARD.darkMagician).getByRole('checkbox').click()
     await expect(page.getByText('2 Einträge ausgewählt')).toBeVisible()

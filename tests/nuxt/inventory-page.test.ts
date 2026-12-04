@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, enableAutoUnmount } from '@vue/test-utils'
-import { nextTick, type Component } from 'vue'
+import { nextTick } from 'vue'
 import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
 import CollectionActions from '~/components/collections/CollectionActions.vue'
 import AddToInventoryModal from '~/components/inventory/AddToInventoryModal.vue'
 import InventoryCardTile from '~/components/inventory/InventoryCardTile.vue'
 import InventoryListRow from '~/components/inventory/InventoryListRow.vue'
-import { UApp } from '#components'
+import { UTooltip } from '#components'
 import InventoryPage from '~/pages/inventory/index.vue'
 import { setTestLocale } from './fixtures/locale'
+import { mountInApp } from './fixtures/app'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -45,7 +46,7 @@ describe('inventory page', () => {
     inventoryState.response = { items: [], total: 0 }
     inventoryState.pending = false
 
-    const component = await mountSuspended(InventoryPage)
+    const component = await mountInApp(InventoryPage)
 
     expect(component.text()).toContain('Keine Karten im Inventar')
     expect(component.text()).toContain('Karte hinzufügen')
@@ -55,7 +56,7 @@ describe('inventory page', () => {
     inventoryState.pending = false
     inventoryState.response = ownedDarkMagician()
 
-    const component = await mountSuspended(InventoryPage)
+    const component = await mountInApp(InventoryPage)
 
     // The card name is the row's one button; it opens the detail panel.
     const nameButton = component.findAll('li button').filter(button => button.text() === 'Dark Magician')
@@ -68,7 +69,8 @@ describe('inventory page', () => {
     expect(text).toContain('FINSTERNIS')
     expect(component.find('[data-testid="card-text-excerpt"]').text()).toBe('Kartentext: Der ultimative Hexer in Bezug auf Angriff und Verteidigung.')
     expect(text).toContain('×3')
-    expect(text).toContain('(keine Sammlung)')
+    // A row without a collection names none (#197).
+    expect(component.find('li').text()).not.toMatch(/keine Sammlung|Ohne Sammlung|Sammlung:/)
     expect(text).toContain('Binder 2')
 
     // Reading only: no collection select, no edit or delete buttons.
@@ -89,16 +91,22 @@ describe('inventory page', () => {
     inventoryState.pending = false
     inventoryState.response = ownedDarkMagician({ collectionId: 'box-1' })
 
-    const component = await mountSuspended(InventoryPage)
+    const component = await mountInApp(InventoryPage)
     // The collections come from the same mocked `useFetch` here: an unknown
     // id falls back to the "unnamed" label.
     expect(component.text()).toContain('Sammlung: Unbenannte Sammlung')
 
-    const item = ownedDarkMagician().items[0] as never
-    const scoped = await mountSuspended(InventoryListRow, { props: { item, collectionLabel: 'Box 1', showCollection: false } })
+    const item = ownedDarkMagician({ collectionId: 'box-1' }).items[0] as never
+    const scoped = await mountInApp(InventoryListRow, { props: { item, collectionLabel: 'Box 1', showCollection: false } })
     expect(scoped.text()).not.toContain('Box 1')
-    const shown = await mountSuspended(InventoryListRow, { props: { item, collectionLabel: 'Box 1', showCollection: true } })
+    const shown = await mountInApp(InventoryListRow, { props: { item, collectionLabel: 'Box 1', showCollection: true } })
     expect(shown.text()).toContain('Sammlung: Box 1')
+
+    // A row without a collection shows nothing, not "(keine Sammlung)" (#197).
+    const loose = ownedDarkMagician({ collectionId: null }).items[0] as never
+    const looseRow = await mountInApp(InventoryListRow, { props: { item: loose, collectionLabel: '(keine Sammlung)', showCollection: true } })
+    expect(looseRow.find('li').text()).not.toMatch(/keine Sammlung|Sammlung:/)
+    expect(looseRow.find('li').text()).toContain('×3')
   })
 
   function twoOwnedCards() {
@@ -115,7 +123,7 @@ describe('inventory page', () => {
     inventoryState.pending = false
     inventoryState.response = twoOwnedCards()
 
-    const component = await mountSuspended(InventoryPage)
+    const component = await mountInApp(InventoryPage)
 
     // A row's own button opens the dialog for just that stack.
     await component.find('button[aria-label="Dark Magician verschieben"]').trigger('click')
@@ -129,7 +137,7 @@ describe('inventory page', () => {
     inventoryState.pending = false
     inventoryState.response = twoOwnedCards()
 
-    const component = await mountSuspended(InventoryPage)
+    const component = await mountInApp(InventoryPage)
 
     // "Auswählen" turns the rows into a selection.
     expect(component.find('[aria-label="Dark Magician auswählen"]').exists()).toBe(false)
@@ -159,7 +167,7 @@ describe('inventory page', () => {
       ],
     }
 
-    const component = await mountSuspended(InventoryPage)
+    const component = await mountInApp(InventoryPage)
 
     const excerpts = component.findAll('[data-testid="card-text-excerpt"]').map(p => p.text())
     expect(excerpts[0]).toBe('Kartentext: The ultimate wizard in terms of attack and defense.')
@@ -171,7 +179,7 @@ describe('inventory page', () => {
     inventoryState.pending = false
     inventoryState.response = ownedDarkMagician()
 
-    const component = await mountSuspended(InventoryPage)
+    const component = await mountInApp(InventoryPage)
 
     const text = component.text()
     expect(component.find('h1').text()).toBe('All cards')
@@ -186,7 +194,7 @@ describe('inventory page', () => {
     expect(component.find('input[aria-label="Search inventory"]').exists()).toBe(true)
     expect(text).toContain('Note: Binder 2')
     expect(text).toContain('Quantity: ×3')
-    expect(text).toContain('Collection: (no collection)')
+    expect(component.find('li').text()).not.toMatch(/no collection|Collection:/)
     expect(text).toContain('DARK')
     expect(text).toContain('Card text: The ultimate wizard')
     expect(text).not.toMatch(/Printing language|Condition|Near Mint/)
@@ -197,7 +205,7 @@ describe('inventory page', () => {
     inventoryState.pending = false
     inventoryState.response = ownedDarkMagician()
 
-    const component = await mountSuspended(InventoryPage)
+    const component = await mountInApp(InventoryPage)
 
     const note = component.find('li p[title="Binder 2"]')
     expect(note.exists()).toBe(true)
@@ -209,7 +217,7 @@ describe('inventory page', () => {
     inventoryState.pending = false
     inventoryState.response = ownedDarkMagician({ quantity: 1234 })
 
-    const component = await mountSuspended(InventoryPage)
+    const component = await mountInApp(InventoryPage)
 
     expect(component.text()).toContain('×1.234')
   })
@@ -218,7 +226,7 @@ describe('inventory page', () => {
     inventoryState.response = { items: [], total: 0 }
     inventoryState.pending = true
 
-    const component = await mountSuspended(InventoryPage)
+    const component = await mountInApp(InventoryPage)
 
     expect(component.text()).not.toContain('Inventar wird geladen...')
     expect(component.find('ul[aria-busy="true"]').exists()).toBe(true)
@@ -329,13 +337,6 @@ describe('add to inventory modal', () => {
 })
 
 describe('retired card badge (ADR 0019)', () => {
-  // The badge's tooltip needs the provider UApp gives the real app.
-  function inApp(component: Component, props: Record<string, unknown>) {
-    return mountSuspended(defineComponent({
-      setup: () => () => h(UApp, null, { default: () => h(component, props) }),
-    }))
-  }
-
   const listItem = ownedDarkMagician().items[0]!
   const listProps = { collectionLabel: '(keine Sammlung)', showCollection: true }
   const tileItem = {
@@ -353,30 +354,23 @@ describe('retired card badge (ADR 0019)', () => {
   }
 
   it('shows on a list row only when the card is retired', async () => {
-    const retired = await inApp(InventoryListRow, { ...listProps, item: { ...listItem, cardRetired: true } })
+    const retired = await mountInApp(InventoryListRow, { props: { ...listProps, item: { ...listItem, cardRetired: true } } })
     expect(retired.find('[data-testid="card-retired-badge"]').text()).toBe('Nicht mehr im Katalog')
 
-    const active = await inApp(InventoryListRow, { ...listProps, item: { ...listItem, cardRetired: false } })
+    const active = await mountInApp(InventoryListRow, { props: { ...listProps, item: { ...listItem, cardRetired: false } } })
     expect(active.find('[data-testid="card-retired-badge"]').exists()).toBe(false)
   })
 
   it('shows on a gallery tile only when the card is retired', async () => {
-    const retired = await inApp(InventoryCardTile, { item: { ...tileItem, retired: true } })
+    const retired = await mountInApp(InventoryCardTile, { props: { item: { ...tileItem, retired: true } } })
     expect(retired.find('[data-testid="card-retired-badge"]').text()).toBe('Nicht mehr im Katalog')
 
-    const active = await inApp(InventoryCardTile, { item: { ...tileItem, retired: false } })
+    const active = await mountInApp(InventoryCardTile, { props: { item: { ...tileItem, retired: false } } })
     expect(active.find('[data-testid="card-retired-badge"]').exists()).toBe(false)
   })
 })
 
 describe('Cardmarket link (#185)', () => {
-  // The rows and tiles hold popovers that need the provider UApp gives the real app.
-  function inApp(component: Component, props: Record<string, unknown>) {
-    return mountSuspended(defineComponent({
-      setup: () => () => h(UApp, null, { default: () => h(component, props) }),
-    }))
-  }
-
   const listItem = { ...ownedDarkMagician().items[0]!, cardNameDe: 'Dunkler Magier' }
   const listProps = { collectionLabel: '(keine Sammlung)', showCollection: true }
   const tileItem = {
@@ -394,7 +388,7 @@ describe('Cardmarket link (#185)', () => {
     collectionBreakdown: [],
   }
 
-  async function expectCardmarketLink(component: Awaited<ReturnType<typeof inApp>>) {
+  async function expectCardmarketLink(component: Awaited<ReturnType<typeof mountInApp>>) {
     const links = component.findAll('a[href="https://www.cardmarket.com/de/YuGiOh/Cards/Dark-Magician"]')
     expect(links).toHaveLength(1)
     const link = links[0]!
@@ -402,6 +396,9 @@ describe('Cardmarket link (#185)', () => {
     expect(link.attributes('rel')).toContain('noopener')
     expect(link.attributes('rel')).toContain('noreferrer')
     expect(link.attributes('aria-label')).toBe('Dunkler Magier bei Cardmarket (öffnet in neuem Tab)')
+    // Icon only, with a tooltip (#197): no visible label.
+    expect(link.text()).toBe('')
+    expect(component.findComponent(UTooltip).props('text')).toBe('Auf Cardmarket ansehen')
 
     // The path language follows the interface language.
     await setTestLocale('en')
@@ -410,10 +407,20 @@ describe('Cardmarket link (#185)', () => {
   }
 
   it('links a list row to the card\'s page, by its English name, in a new tab', async () => {
-    await expectCardmarketLink(await inApp(InventoryListRow, { ...listProps, item: listItem }))
+    await expectCardmarketLink(await mountInApp(InventoryListRow, { props: { ...listProps, item: listItem } }))
   })
 
   it('links a gallery tile to the card\'s page, by its English name, in a new tab', async () => {
-    await expectCardmarketLink(await inApp(InventoryCardTile, { item: tileItem }))
+    await expectCardmarketLink(await mountInApp(InventoryCardTile, { props: { item: tileItem } }))
+  })
+
+  it('puts the tile\'s total and link on one line, without a lone "no collection" badge (#197)', async () => {
+    const loose = await mountInApp(InventoryCardTile, {
+      props: { item: { ...tileItem, collectionBreakdown: [{ collectionId: null, collectionName: null, quantity: 2 }] } },
+    })
+    expect(loose.text()).not.toContain('keine Sammlung')
+    expect(loose.findComponent({ name: 'UBadge' }).exists()).toBe(false)
+    const bottom = loose.find('a[href*="cardmarket.com"]').element.parentElement!
+    expect(bottom.textContent).toContain('×2 ges.')
   })
 })

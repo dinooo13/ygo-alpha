@@ -12,7 +12,12 @@ const emit = defineEmits<{
   open: []
 }>()
 
-const breakdown = computed(() => props.item.collectionBreakdown ?? [])
+// A breakdown whose only entry is "no collection" says nothing the total
+// doesn't (#197, like the list rows); a mixed one stays.
+const breakdown = computed(() => {
+  const entries = props.item.collectionBreakdown ?? []
+  return entries.length === 1 && !entries[0]!.collectionId ? [] : entries
+})
 const showInline = computed(() => breakdown.value.length <= 2)
 const { t, n } = useI18n()
 const { cardName, cardValue } = useCardText()
@@ -30,8 +35,9 @@ const printingLine = computed(() => (props.item.printingBreakdown ?? [])
        tile open the detail panel (#135, like the catalog tiles). The
        breakdown sits above it, and so does the retired badge (a click/tap
        popover that raises itself), so their own popovers stay usable. The
-       Cardmarket link (#185) sits above it too, at the bottom (`mt-auto`),
-       so the links line up across a grid row. -->
+       total and the icon-only Cardmarket link (#185, #197) share the bottom
+       line (`mt-auto`), so they line up across a grid row, like the list
+       row's quantity and actions. -->
   <article class="group panel relative flex min-w-0 flex-col transition-[translate,box-shadow,border-color] duration-200 ease-out-expo hover:border-primary/40 hover:shadow-lift motion-safe:hover:-translate-y-0.5">
     <!-- Plain thumbnail, not `enlargeable`: the tile already opens the card. -->
     <CardThumb
@@ -88,11 +94,10 @@ const printingLine = computed(() => (props.item.printingBreakdown ?? [])
         <span class="sr-only">{{ t('inventory.printing.label') }}: </span>{{ printingLine }}
       </p>
 
-      <p class="font-numeric text-sm font-semibold tracking-[0.04em] text-highlighted tabular-nums">
-        {{ t('card.totalQuantity', { count: n(item.totalQuantity, 'integer') }) }}
-      </p>
-
-      <div class="relative z-10 flex min-w-0 flex-wrap items-center gap-1">
+      <div
+        v-if="breakdown.length > 0"
+        class="relative z-10 flex min-w-0 flex-wrap items-center gap-1"
+      >
         <template v-if="showInline">
           <UBadge
             v-for="entry in breakdown"
@@ -128,11 +133,16 @@ const printingLine = computed(() => (props.item.printingBreakdown ?? [])
         </UPopover>
       </div>
 
-      <div class="mt-auto flex">
+      <div class="mt-auto flex items-center justify-between gap-2">
+        <p class="font-numeric text-sm font-semibold tracking-[0.04em] text-highlighted tabular-nums">
+          {{ t('card.totalQuantity', { count: n(item.totalQuantity, 'integer') }) }}
+        </p>
         <CardMarketLink
           :name="item.name"
           :display-name="cardName(item)"
-          class="-ms-2"
+          size="sm"
+          icon-only
+          class="-me-1.5 max-lg:-me-3 max-lg:-my-1.5"
         />
       </div>
     </div>

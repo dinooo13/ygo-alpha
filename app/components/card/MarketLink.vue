@@ -9,6 +9,10 @@
 import { cardmarketCardUrl } from '~~/shared/cardmarket'
 import { DEFAULT_APP_LOCALE, isAppLocale } from '~~/shared/locale'
 
+// The tooltip renders no element of its own: a parent's class (e.g. the
+// tile's `-ms-2`) goes to the button either way.
+defineOptions({ inheritAttrs: false })
+
 const props = withDefaults(defineProps<{
   /** The English catalog name; the URL is built from it. */
   name: string
@@ -18,10 +22,16 @@ const props = withDefaults(defineProps<{
   variant?: 'ghost' | 'outline'
   /** Icon only below `sm` (the label stays in the aria-label). */
   compact?: boolean
+  /**
+   * Icon only at every width, a square button with a tooltip (#197): the
+   * inventory's list rows and tiles, next to the other icon actions.
+   */
+  iconOnly?: boolean
 }>(), {
   size: 'xs',
   variant: 'ghost',
   compact: false,
+  iconOnly: false,
 })
 
 // The interface language as `useUiLocale` reads it, without its cookie and
@@ -31,7 +41,26 @@ const href = computed(() => cardmarketCardUrl(props.name, isAppLocale(locale.val
 </script>
 
 <template>
+  <UTooltip
+    v-if="iconOnly"
+    :text="t('card.cardmarketTooltip')"
+  >
+    <UButton
+      :to="href"
+      external
+      target="_blank"
+      rel="noopener noreferrer"
+      icon="i-lucide-external-link"
+      color="neutral"
+      :variant="variant"
+      :size="size"
+      :aria-label="t('card.cardmarket', { name: displayName })"
+      v-bind="$attrs"
+      class="tap-target relative z-10"
+    />
+  </UTooltip>
   <UButton
+    v-else
     :to="href"
     external
     target="_blank"
@@ -43,6 +72,7 @@ const href = computed(() => cardmarketCardUrl(props.name, isAppLocale(locale.val
     label="Cardmarket"
     :aria-label="t('card.cardmarket', { name: displayName })"
     :ui="compact ? { label: 'max-sm:hidden' } : undefined"
+    v-bind="$attrs"
     class="tap-target relative z-10"
   />
 </template>

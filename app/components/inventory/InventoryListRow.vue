@@ -11,8 +11,9 @@
  * outside a row). The retired badge is a click/tap popover that raises
  * itself above it (`CardRetiredBadge`), so a tap opens its hint instead of
  * the card; it is focusable and must never be inside the button. So are the
- * Cardmarket link (#185, icon only on phones, above "Verschieben"), the
- * "Verschieben" button and, while the page is selecting, the checkbox.
+ * Cardmarket link (#185) and the "Verschieben" button (icon only, with
+ * tooltips, #197) and, while the page is selecting, the checkbox. A row
+ * without a collection shows none: the "Ohne Sammlung" filter covers that.
  */
 import { CARD_TEXT_EXCERPT_LENGTH } from '~~/shared/inventory'
 import { cardFrame } from '~~/shared/card-frame'
@@ -79,8 +80,8 @@ const excerpt = computed(() => {
 </script>
 
 <template>
-  <!-- One markup for every width: stacked on phones, the quantity and
-       collection in a column on the right from `sm` up. -->
+  <!-- One markup for every width: stacked on phones; from `sm` up the
+       quantity and collection sit on the name's line, next to the actions. -->
   <li class="group relative flex gap-3 px-4 py-3 transition-colors hover:bg-elevated/40 focus-within:bg-elevated/40">
     <UCheckbox
       v-if="selectable"
@@ -159,15 +160,18 @@ const excerpt = computed(() => {
         </div>
       </div>
 
+      <!-- Facts on the name's line: the quantity, and the collection under
+           it from `sm` up (next to it on phones), only when the row has one
+           and the page isn't scoped to one already. -->
       <div
         :id="metaId"
-        class="flex min-w-0 shrink-0 items-baseline gap-2 sm:w-40 sm:flex-col sm:items-end sm:gap-1"
+        class="flex min-w-0 shrink-0 items-baseline gap-2 sm:max-w-40 sm:flex-col sm:items-end sm:gap-1"
       >
         <span class="font-numeric text-sm font-semibold tracking-[0.04em] text-highlighted tabular-nums">
           <span class="sr-only">{{ t('card.field.quantity') }}: </span>×{{ n(item.quantity, 'integer') }}
         </span>
         <span
-          v-if="showCollection"
+          v-if="showCollection && item.collectionId"
           class="inline-flex min-w-0 max-w-full items-center gap-1 text-xs text-muted"
         >
           <UIcon
@@ -181,22 +185,27 @@ const excerpt = computed(() => {
       </div>
     </div>
 
-    <div class="flex shrink-0 flex-col items-center self-start sm:flex-row sm:self-center">
+    <!-- Two icon-only ghost buttons of one size (32px, 44px below `lg`),
+         centred on the name's first line by the negative margins (a 20px
+         line); stacked on phones. -->
+    <div class="-me-3 -mt-3 flex shrink-0 flex-col items-center self-start sm:flex-row lg:-me-1.5 lg:-mt-1.5">
       <CardMarketLink
         :name="item.cardName"
         :display-name="displayName"
-        compact
-      />
-      <UButton
-        icon="i-lucide-folder-input"
-        color="neutral"
-        variant="ghost"
         size="sm"
-        class="tap-target relative z-10"
-        :aria-label="t('inventory.move.rowAction', { name: displayName })"
-        :title="t('inventory.move.title')"
-        @click="emit('move')"
+        icon-only
       />
+      <UTooltip :text="t('inventory.move.submit')">
+        <UButton
+          icon="i-lucide-folder-input"
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          class="tap-target relative z-10"
+          :aria-label="t('inventory.move.rowAction', { name: displayName })"
+          @click="emit('move')"
+        />
+      </UTooltip>
     </div>
   </li>
 </template>

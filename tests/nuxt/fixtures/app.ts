@@ -1,0 +1,27 @@
+import { defineComponent, h, nextTick, reactive, type Component } from 'vue'
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import type { VueWrapper } from '@vue/test-utils'
+import { UApp } from '#components'
+
+type MountOptions = NonNullable<Parameters<typeof mountSuspended>[1]>
+
+/**
+ * `mountSuspended` inside `UApp`, as the real app renders: Nuxt UI's tooltips
+ * (the inventory rows' and tiles' icon buttons, #197) throw without the
+ * provider it gives. `props` go to `component`, and so does the returned
+ * wrapper's `setProps`; read its emits from `wrapper.findComponent(component)`.
+ */
+export async function mountInApp(component: Component, options: MountOptions = {}): Promise<VueWrapper> {
+  const { props, ...rest } = options as MountOptions & { props?: Record<string, unknown> }
+  const state = reactive<Record<string, unknown>>({ ...props })
+  const InApp = defineComponent({
+    name: 'MountInApp',
+    setup: () => () => h(UApp, null, { default: () => h(component, state) }),
+  })
+  const wrapper = await mountSuspended(InApp, rest) as unknown as VueWrapper
+  wrapper.setProps = async (next: Record<string, unknown>) => {
+    Object.assign(state, next)
+    await nextTick()
+  }
+  return wrapper
+}
