@@ -19,6 +19,8 @@
  *   order and the last value wins. A failed write shows the translated error
  *   and reloads the rows. Controls stay enabled while a write is in flight:
  *   disabling a focused button would drop keyboard focus to the page.
+ *   `LayoutSaveStatus` in the heading shows "Speichert…", then "Gespeichert"
+ *   for a moment (#197).
  */
 import { printingLabel } from '~~/shared/printing'
 import type { StackPrinting } from '~~/shared/printing'
@@ -364,12 +366,21 @@ function retry() {
       >
         {{ t('inventory.preview.owned') }}
       </h3>
-      <p
-        v-if="loadState === 'ready' && rows.length > 0"
-        class="font-numeric text-sm font-semibold tracking-[0.04em] text-highlighted tabular-nums"
-      >
-        {{ t('card.totalQuantity', { count: n(total, 'integer') }) }}
-      </p>
+      <!-- "Speichert…" / "Gespeichert" before the total: every change saves
+           at once, this says so (#197). Screen readers hear the `aria-live`
+           text below instead. -->
+      <div class="flex items-baseline gap-3">
+        <LayoutSaveStatus
+          :pending="writes.pending.value"
+          :error="Boolean(errorMessage)"
+        />
+        <p
+          v-if="loadState === 'ready' && rows.length > 0"
+          class="font-numeric text-sm font-semibold tracking-[0.04em] text-highlighted tabular-nums"
+        >
+          {{ t('card.totalQuantity', { count: n(total, 'integer') }) }}
+        </p>
+      </div>
     </div>
 
     <p
@@ -384,20 +395,27 @@ function retry() {
       aria-live="polite"
     >{{ liveMessage }}</span>
 
+    <!-- Skeletons in the shape of the flat rows: the selects' line and the
+         printing's line, divided by a hairline. -->
     <div
       v-if="loadState === 'loading'"
-      class="space-y-2"
+      class="divide-y divide-default"
     >
-      <USkeleton
+      <div
         v-for="i in 2"
         :key="i"
-        class="h-20 w-full rounded-lg"
-      />
+        class="grid gap-2 py-3 first:pt-0 sm:grid-cols-2"
+      >
+        <USkeleton class="h-8 max-lg:h-11" />
+        <USkeleton class="h-8 max-lg:h-11" />
+        <USkeleton class="h-8" />
+        <USkeleton class="h-8" />
+      </div>
     </div>
 
     <div
       v-else-if="loadState === 'error'"
-      class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default p-3"
+      class="flex flex-wrap items-center justify-between gap-2"
     >
       <p class="text-sm text-toned">
         {{ t('inventory.editor.loadFailed') }}
@@ -421,31 +439,35 @@ function retry() {
         {{ t('inventory.editor.notOwned') }}
       </p>
 
+      <!-- Flat rows divided by a hairline: the panel is the surface, so a
+           stack is no card of its own. The row the panel was opened from
+           ("Liste") gets a 2px gold bar in the gutter, like the sidebar's
+           active item (ADR 0016: gold marks "where you are"). -->
       <ul
         v-else
-        class="space-y-2"
+        class="divide-y divide-default"
       >
         <li
           v-for="row in rows"
           :key="row.id"
           :data-row-id="row.id"
           :data-focused="row.id === focusRowId ? '' : undefined"
-          class="rounded-lg border border-default bg-elevated/40 p-3"
-          :class="{ 'ring-1 ring-primary/50': row.id === focusRowId }"
+          class="relative py-3 first:pt-0 data-focused:before:absolute data-focused:before:-start-3 data-focused:before:inset-y-3 data-focused:before:w-0.5 data-focused:before:rounded-full data-focused:before:bg-secondary data-focused:first:before:top-0"
         >
-          <!-- The select takes the whole line on phones; the stepper and
-               the remove button wrap below it. -->
-          <div class="flex flex-wrap items-center gap-2">
+          <!-- Collection | stepper and remove; the printing below on the
+               same grid, so collection and set code share a left edge. On
+               phones each takes the whole line. -->
+          <div class="grid gap-2 sm:grid-cols-2">
             <USelect
               data-collection-select
               :model-value="row.collectionId ?? NONE"
               :items="collectionItems"
               :aria-label="t('inventory.editor.collection', { collection: collectionLabel(row) })"
               size="sm"
-              class="min-w-0 flex-1 basis-40 max-lg:min-h-11"
+              class="w-full min-w-0 max-lg:min-h-11"
               @update:model-value="(value: string) => moveRow(row, value)"
             />
-            <div class="flex items-center gap-1">
+            <div class="flex flex-wrap items-center justify-between gap-1">
               <CardQuantityStepper
                 :model-value="row.quantity"
                 :min="0"

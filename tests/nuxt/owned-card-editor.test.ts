@@ -1,11 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, enableAutoUnmount, flushPromises, type VueWrapper } from '@vue/test-utils'
-import { defineComponent, h, type Component } from 'vue'
-import { mountSuspended } from '@nuxt/test-utils/runtime'
-import { UApp, UDropdownMenu, USelect } from '#components'
+import { defineComponent, h, nextTick, type Component } from 'vue'
+import { UDropdownMenu, USelect } from '#components'
 import OwnedCardEditor from '~/components/inventory/OwnedCardEditor.vue'
 import ConfirmDialog from '~/components/layout/ConfirmDialog.vue'
+import { mountInApp } from './fixtures/app'
 import { setTestLocale } from './fixtures/locale'
+
+// The editor and the dialog its removal question opens in.
+const EditorWithDialog = defineComponent({
+  inheritAttrs: false,
+  setup: (_, { attrs }) => () => [h(OwnedCardEditor, attrs as never), h(ConfirmDialog)],
+})
 
 // The inventory's detail panel editor (#135): the card's rows, edited in
 // place, every write saved at once and one after another.
@@ -115,14 +121,10 @@ async function mountEditor(initial: Row[], props: Record<string, unknown> = {}) 
   const server = fakeServer(initial)
   vi.stubGlobal('$fetch', server.fetch)
   const afterWrite = vi.fn()
-  const component: VueWrapper = await mountSuspended(defineComponent({
-    setup: () => () => h(UApp, null, {
-      default: () => [
-        h(OwnedCardEditor, { catalogCardId: CARD_ID, cardLabel: 'Dunkler Magier', collections, afterWrite, ...props }),
-        h(ConfirmDialog),
-      ],
-    }),
-  }), { attachTo: document.body })
+  const component: VueWrapper = await mountInApp(EditorWithDialog, {
+    props: { catalogCardId: CARD_ID, cardLabel: 'Dunkler Magier', collections, afterWrite, ...props },
+    attachTo: document.body,
+  })
   await flushPromises()
   return { component, server, afterWrite }
 }
@@ -397,7 +399,66 @@ describe('InventoryOwnedCardEditor', () => {
   it('highlights the row it was opened from', async () => {
     const { component } = await mountEditor(threeRows, { focusRowId: 'r-binder' })
 
-    expect(component.find('[data-focused]').attributes('data-row-id')).toBe('r-binder')
+    const focused = component.find('[data-focused]')
+    expect(focused.attributes('data-row-id')).toBe('r-binder')
+    // A bar in the gutter, no ring around a box (#197).
+    expect(focused.classes()).not.toContain('ring-1')
+    expect(component.findAll('[data-focused]')).toHaveLength(1)
+  })
+
+  describe('save status (#197)', () => {
+    const status = () => body().find('[data-testid="save-status"]')
+
+    it('says "Speichert…" while a write is out and "Gespeichert" once it is saved', async () => {
+      const { server } = await mountEditor(threeRows)
+      expect(status().exists()).toBe(false)
+      server.state.hold = true
+
+      await button('Eine Kopie mehr in Binder').trigger('click')
+      await flushPromises()
+      expect(status().text()).toBe('Speichert…')
+      expect(status().attributes('data-state')).toBe('saving')
+
+      server.release()
+      await flushPromises()
+      expect(status().text()).toBe('Gespeichert')
+      expect(status().attributes('aria-hidden')).toBe('true')
+    })
+
+    it('shows the error, and no "Gespeichert", when a write fails', async () => {
+      const { component, server } = await mountEditor(threeRows)
+      server.state.fail = new Error('offline')
+
+      await button('Eine Kopie mehr in Binder').trigger('click')
+      await flushPromises()
+
+      expect(component.find('p[role="alert"]').text()).toBe('Die Änderung konnte nicht gespeichert werden.')
+      expect(status().exists()).toBe(false)
+      expect(body().text()).not.toContain('Gespeichert')
+    })
+
+    it('leaves the announcement to the one existing live region', async () => {
+      const { component } = await mountEditor(threeRows)
+
+      await button('Eine Kopie mehr in Binder').trigger('click')
+      await flushPromises()
+
+      // The editor's own live region (UApp's toaster has another one).
+      const editor = component.findComponent(OwnedCardEditor)
+      expect(editor.findAll('[aria-live]')).toHaveLength(1)
+      expect(editor.find('[aria-live]').text()).toBe('Binder: 4 Kopien')
+    })
+  })
+
+  it('names the empty collection option "Ohne Sammlung" (#197)', async () => {
+    const { component } = await mountEditor(threeRows)
+
+    const firstItem = () => ((collectionSelects(component)[0]!.props() as { items: Array<{ label: string }> }).items[0]!.label)
+    expect(firstItem()).toBe('Ohne Sammlung')
+
+    await setTestLocale('en')
+    await nextTick()
+    expect(firstItem()).toBe('No collection')
   })
 
   it('renders in English', async () => {
