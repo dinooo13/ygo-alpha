@@ -447,12 +447,15 @@ function retry() {
         v-else
         class="divide-y divide-default"
       >
+        <!-- The focused row's 2px bar: its colour is the background; the
+             transparent border of the same width paints it in forced
+             colors, which drop backgrounds. -->
         <li
           v-for="row in rows"
           :key="row.id"
           :data-row-id="row.id"
           :data-focused="row.id === focusRowId ? '' : undefined"
-          class="relative py-3 first:pt-0 data-focused:before:absolute data-focused:before:-start-3 data-focused:before:inset-y-3 data-focused:before:w-0.5 data-focused:before:rounded-full data-focused:before:bg-secondary data-focused:first:before:top-0"
+          class="relative py-3 first:pt-0 data-focused:before:absolute data-focused:before:-start-3 data-focused:before:inset-y-3 data-focused:before:w-0.5 data-focused:before:rounded-full data-focused:before:bg-secondary data-focused:before:border-s-2 data-focused:before:border-transparent data-focused:first:before:top-0"
         >
           <!-- Collection | stepper and remove; the printing below on the
                same grid, so collection and set code share a left edge. On

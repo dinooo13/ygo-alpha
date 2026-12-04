@@ -2,6 +2,7 @@ import { defineComponent, h, nextTick, reactive, type Component } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import type { VueWrapper } from '@vue/test-utils'
 import { UApp } from '#components'
+import { expectRouteKept } from './route'
 
 type MountOptions = NonNullable<Parameters<typeof mountSuspended>[1]>
 
@@ -10,6 +11,7 @@ type MountOptions = NonNullable<Parameters<typeof mountSuspended>[1]>
  * (the inventory rows' and tiles' icon buttons, #197) throw without the
  * provider it gives. `props` go to `component`, and so does the returned
  * wrapper's `setProps`; read its emits from `wrapper.findComponent(component)`.
+ * With a `route`, it checks the page stayed there, as `mountAtRoute` does.
  */
 export async function mountInApp(component: Component, options: MountOptions = {}): Promise<VueWrapper> {
   const { props, ...rest } = options as MountOptions & { props?: Record<string, unknown> }
@@ -19,6 +21,7 @@ export async function mountInApp(component: Component, options: MountOptions = {
     setup: () => () => h(UApp, null, { default: () => h(component, state) }),
   })
   const wrapper = await mountSuspended(InApp, rest) as unknown as VueWrapper
+  if (typeof rest.route === 'string') expectRouteKept(rest.route)
   wrapper.setProps = async (next: Record<string, unknown>) => {
     Object.assign(state, next)
     await nextTick()

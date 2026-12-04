@@ -29,6 +29,26 @@ describe('LayoutSaveStatus', () => {
     expect(status().exists()).toBe(false)
   })
 
+  it('says "Speichert…" when mounted with writes already queued', async () => {
+    const { component, status } = await mountStatus({ pending: 2 })
+    expect(status().text()).toBe('Speichert…')
+
+    await component.setProps({ pending: 0 })
+    expect(status().text()).toBe('Gespeichert')
+  })
+
+  it('hides "Speichert…" as soon as the write fails, before its queue settles', async () => {
+    const { component, status } = await mountStatus()
+    await component.setProps({ pending: 1 })
+    expect(status().text()).toBe('Speichert…')
+
+    await component.setProps({ error: true })
+    expect(status().exists()).toBe(false)
+
+    await component.setProps({ pending: 0 })
+    expect(status().exists()).toBe(false)
+  })
+
   it('says "Speichert…" while writes are queued, then "Gespeichert" for 2 s, then nothing', async () => {
     const { component, status } = await mountStatus()
 
