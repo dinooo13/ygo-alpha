@@ -8,8 +8,8 @@
  * - `pending` back to 0: "Gespeichert" for 2 s, then nothing. A failed write
  *   (`error`) shows nothing here; the editor's own `role="alert"` text says
  *   what went wrong, and an error arriving while the status shows hides it.
- * - Nothing on mount unless writes are already queued: it reports writes,
- *   not that the page loaded.
+ * - Nothing on mount unless writes are already queued and none has failed:
+ *   it reports writes, not that the page loaded.
  * - `aria-hidden`: the editors already announce each change through their own
  *   `aria-live` text, so screen readers don't hear "Gespeichert" twice.
  */

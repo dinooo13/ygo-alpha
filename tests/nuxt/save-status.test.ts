@@ -113,6 +113,10 @@ describe('LayoutSaveStatus', () => {
     await component.setProps({ pending: 0, error: true })
 
     expect(status().exists()).toBe(false)
+
+    // Clearing the error with nothing queued is no "Gespeichert" either.
+    await component.setProps({ error: false })
+    expect(status().exists()).toBe(false)
   })
 
   it('hides "Gespeichert" at once when an error comes in later', async () => {
