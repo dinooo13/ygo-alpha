@@ -185,10 +185,10 @@ const excerpt = computed(() => {
       </div>
     </div>
 
-    <!-- Two icon-only ghost buttons of one size (32px, 44px below `lg`),
-         centred on the name's first line by the negative margins (a 20px
-         line); stacked on phones. -->
-    <div class="-me-3 -mt-3 flex shrink-0 flex-col items-center self-start sm:flex-row lg:-me-1.5 lg:-mt-1.5">
+    <!-- Two icon-only ghost buttons of one size (28px, 44px below `lg`),
+         centred on the name's first line (20px) by the negative margins;
+         stacked on phones. -->
+    <div class="-me-3 -mt-3 flex shrink-0 flex-col items-center self-start sm:flex-row lg:-me-1.5 lg:-mt-1">
       <CardMarketLink
         :name="item.cardName"
         :display-name="displayName"
