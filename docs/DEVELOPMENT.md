@@ -444,7 +444,10 @@ tile of the inventory and its detail panel link to the card's Cardmarket page in
 (#185, `CardMarketLink`), in the interface language, built from the English card name in `shared/cardmarket.ts` with
 a slug rule derived from Cardmarket's own URLs; the cards Cardmarket names differently (about 0.3%
 of TCG and 17% of OCG-only cards) land on its not-found page. The link goes to the card, never to
-a printing: Cardmarket's per-printing URLs can't be derived from set code and rarity. Trading against a wishlist is
+a printing: Cardmarket's per-printing URLs can't be derived from set code and rarity. Bought cards
+go into the inventory from the row's "Zum Inventar" (#196): the inventory's add dialog starts at
+the wished copies and, unless "Von der Wunschliste abziehen" is unticked, takes the added ones off
+the wish (a met wish leaves the list). Trading against a wishlist is
 explicitly out of scope for this phase; see
 [`docs/adr/0007-sharing-and-profile-model.md`](adr/0007-sharing-and-profile-model.md).
 

@@ -96,4 +96,44 @@ test.describe('wishlist', () => {
     await expect(link).toHaveAttribute('rel', /noopener/)
     await expect(link).toHaveAttribute('rel', /noreferrer/)
   })
+
+  // #196: bought cards go from the wishlist into the inventory and come off the wish.
+  test('adds bought cards to the inventory and takes them off the wish', async ({ page }) => {
+    await registerAndLogin(page)
+    const KURIBOH = 40640057
+    const added = await page.request.post('/api/wishlist', { data: { catalog_card_id: KURIBOH, quantity: 3 } })
+    expect(added.ok()).toBe(true)
+
+    await page.goto('/wishlist')
+    await waitForHydration(page)
+    const row = page.locator('main li').filter({ hasText: CARD.kuriboh })
+    const dialog = page.getByRole('dialog', { name: 'Karte hinzufügen' })
+
+    // Two of the three arrived: the wish keeps one.
+    await row.getByRole('button', { name: 'Zum Inventar' }).click()
+    await expect(dialog).toBeVisible()
+    const quantity = dialog.getByRole('spinbutton', { name: 'Anzahl' })
+    await expect(quantity).toHaveValue('3')
+    const settle = dialog.getByRole('checkbox', { name: 'Von der Wunschliste abziehen' })
+    await expect(settle).toBeChecked()
+    await expect(dialog).toContainText('Danach ist die Karte nicht mehr auf der Wunschliste.')
+    await dialog.getByRole('button', { name: 'Eine weniger' }).click()
+    await expect(quantity).toHaveValue('2')
+    await expect(dialog).toContainText('Danach bleibt 1 Exemplar auf der Wunschliste.')
+    await dialog.getByRole('button', { name: 'Hinzufügen', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByText(`${CARD.kuriboh} ins Inventar übernommen (2 Exemplare)`, { exact: true })).toBeVisible()
+    await expect(page.getByLabel(`Anzahl von ${CARD.kuriboh}`)).toHaveValue('1')
+    await expect(row).toContainText('Besitz: 2')
+
+    // The last one: the wish is met and leaves the list.
+    await row.getByRole('button', { name: 'Zum Inventar' }).click()
+    await expect(quantity).toHaveValue('1')
+    await dialog.getByRole('button', { name: 'Hinzufügen', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByText('Noch keine Karten auf der Wunschliste.')).toBeVisible()
+
+    const owned = await (await page.request.get(`/api/inventory/owned-quantities?ids=${KURIBOH}`)).json()
+    expect(owned).toEqual({ [KURIBOH]: 3 })
+  })
 })

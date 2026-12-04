@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
  * One row of the own wishlist: the card, the note, the quantity stepper and
- * removal, and a link to the card's Cardmarket page (#185, `CardMarketLink`). The card name is the
- * row's button (#114): `stretched-link` makes the whole row open the card
- * overlay (`open`); the retired badge, the note field, the stepper, the
- * Cardmarket link and the remove button sit above it.
+ * removal, "Zum Inventar" for bought copies (#196, `addToInventory`: the page
+ * opens the add dialog), and a link to the card's Cardmarket page (#185,
+ * `CardMarketLink`). The card name is the row's button (#114):
+ * `stretched-link` makes the whole row open the card overlay (`open`); the
+ * retired badge, the note field, the stepper and the buttons sit above it.
  *
  * Writes are queued (`useQueuedWrites`, #148): the stepper shows the new
  * quantity at once and stays enabled (focus stays on − / +), the PATCHes go
@@ -22,6 +23,7 @@ const emit = defineEmits<{
   updated: [item: WishlistItemView]
   removed: [id: string]
   open: []
+  addToInventory: []
 }>()
 
 const { t } = useI18n()
@@ -165,9 +167,20 @@ async function remove() {
       </div>
 
       <div class="flex items-center gap-1">
+        <UButton
+          icon="i-lucide-archive-restore"
+          color="primary"
+          variant="soft"
+          size="xs"
+          :label="t('wishlist.row.addToInventory')"
+          class="tap-target relative z-10"
+          @click="emit('addToInventory')"
+        />
+        <!-- Icon only on phones, so the three actions fit one line. -->
         <CardMarketLink
           :name="item.name"
           :display-name="cardName(item)"
+          compact
         />
         <UButton
           icon="i-lucide-trash-2"

@@ -6,6 +6,10 @@
  * into it (ADR 0017).
  * Owned copies are edited in the card's detail panel
  * (`InventoryOwnedCardEditor`, #135), not here.
+ *
+ * From the wishlist (#196, `wishedQuantity`) it starts at the wished copies
+ * and offers to take the added ones off the wish; `saved` says how many were
+ * added and whether to, and the wishlist page does the rest.
  */
 import type { StackPrinting } from '~~/shared/printing'
 
@@ -28,14 +32,17 @@ const props = defineProps<{
   presetCollectionId?: string | null
   /** The copies to start with (the deck editor's shortfall, #178); 1 without it. */
   presetQuantity?: number
+  /** Opened from the wishlist (#196): the copies wished for. */
+  wishedQuantity?: number
 }>()
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
-  saved: []
+  saved: [result: { quantity: number, settleWish: boolean }]
 }>()
 
 const { t } = useI18n()
+const count = useCount()
 const { cardName, cardValue } = useCardText()
 const apiError = useApiError()
 
@@ -46,7 +53,12 @@ const form = reactive({
   collectionId: noCollectionValue,
   printing: { setCode: null, rarity: null } as StackPrinting,
   note: '',
+  settleWish: true,
 })
+
+const fromWishlist = computed(() => (props.wishedQuantity ?? 0) > 0)
+/** The copies left on the wish after this add, when it is settled. */
+const wishLeft = computed(() => Math.max(0, (props.wishedQuantity ?? 0) - form.quantity))
 
 const { setCodes, loading: printingsLoading } = useCardPrintings(() => props.open ? props.card?.id ?? null : null)
 
@@ -77,6 +89,7 @@ watch(
     form.collectionId = props.presetCollectionId ?? noCollectionValue
     form.printing = { setCode: null, rarity: null }
     form.note = ''
+    form.settleWish = true
     errorMessage.value = ''
   },
   { immediate: true },
@@ -107,7 +120,7 @@ async function save() {
       body: payload,
     })
 
-    emit('saved')
+    emit('saved', { quantity: form.quantity, settleWish: fromWishlist.value && form.settleWish })
     openProxy.value = false
   }
   catch (error) {
@@ -181,6 +194,14 @@ async function save() {
             class="w-full"
           />
         </UFormField>
+
+        <UCheckbox
+          v-if="fromWishlist"
+          v-model="form.settleWish"
+          name="settleWish"
+          :label="t('inventory.addModal.settleWish')"
+          :description="wishLeft > 0 ? count('inventory.addModal.wishLeft', wishLeft) : t('inventory.addModal.wishDone')"
+        />
 
         <!-- Form-level: the card is picked before this modal opens, so there is
              no card field a "Bitte zuerst eine Karte auswählen." could describe. -->

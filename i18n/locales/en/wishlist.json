@@ -14,7 +14,10 @@
     },
     "toast": {
       "removed": "Removed from your wishlist",
-      "added": "Added {name} to your wishlist ({count} copy) | Added {name} to your wishlist ({count} copies)"
+      "added": "Added {name} to your wishlist ({count} copy) | Added {name} to your wishlist ({count} copies)",
+      "addedToInventory": "Added {name} to your inventory ({count} copy) | Added {name} to your inventory ({count} copies)",
+      "wishDone": "Taken off your wishlist.",
+      "wishLeft": "{count} copy left on your wishlist. | {count} copies left on your wishlist."
     },
     "button": {
       "add": "Add to wishlist",
@@ -27,11 +30,13 @@
       "noteFor": "Note for {name}",
       "decrease": "Remove one copy of {name}",
       "increase": "Add one copy of {name}",
-      "quantityOf": "Quantity of {name}"
+      "quantityOf": "Quantity of {name}",
+      "addToInventory": "Add to inventory"
     },
     "errors": {
       "updateFailed": "Couldn't update the wishlist.",
-      "removeFailed": "Couldn't remove the entry."
+      "removeFailed": "Couldn't remove the entry.",
+      "settleFailed": "The cards are in your inventory, but the wishlist couldn't be updated."
     }
   }
 }

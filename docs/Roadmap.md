@@ -416,6 +416,12 @@ Tester-Feedback Nov 2026 (#185):
 - [ ] Wishlist prices: need rarity, language and condition per wish (see
       "Prices per printing" in Phase 1).
 
+Tester-Feedback Dec 2026 (#196):
+
+- [x] "Zum Inventar" on every wishlist row: the inventory's add dialog starts at the
+      wished copies, and "Von der Wunschliste abziehen" (ticked) takes the added ones off
+      the wish; a met wish leaves the list, a bigger one keeps the rest.
+
 ### Phase 7: Tournament Mode
 
 Goal: Track tournaments and match results inside the app.

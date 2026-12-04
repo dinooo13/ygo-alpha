@@ -84,7 +84,10 @@
       "noCard": "Please pick a card first.",
       "saveFailed": "Couldn't save the card.",
       "decrease": "One fewer",
-      "increase": "One more"
+      "increase": "One more",
+      "settleWish": "Take them off the wishlist",
+      "wishLeft": "{count} copy stays on the wishlist. | {count} copies stay on the wishlist.",
+      "wishDone": "The card leaves the wishlist."
     },
     "confirm": {
       "removeRow": {
