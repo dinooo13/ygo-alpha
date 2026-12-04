@@ -3,7 +3,7 @@
     "title": "Inventar",
     "cardCount": "{count} Karte | {count} Karten",
     "emptyDescription": "Suche eine Karte im Katalog und füge deine ersten Exemplare hinzu.",
-    "noCollectionOption": "— (keine)",
+    "noCollectionOption": "Ohne Sammlung",
     "scope": {
       "all": "Alle Karten",
       "unassigned": "Ohne Sammlung"

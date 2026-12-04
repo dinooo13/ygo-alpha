@@ -3,7 +3,7 @@
     "title": "Inventory",
     "cardCount": "{count} card | {count} cards",
     "emptyDescription": "Find a card in the catalog and add your first copies.",
-    "noCollectionOption": "— (none)",
+    "noCollectionOption": "No collection",
     "scope": {
       "all": "All cards",
       "unassigned": "No collection"

@@ -60,6 +60,10 @@ test.describe('inventory detail panel', () => {
     await panel.getByRole('button', { name: 'Eine Kopie mehr in (keine Sammlung)' }).click()
     expect((await saved).ok()).toBe(true)
     await expect(quantity).toHaveValue('3')
+    // A quiet "Gespeichert" says so, then goes away (#197).
+    const status = panel.getByTestId('save-status')
+    await expect(status).toHaveText('Gespeichert')
+    await expect(status).toHaveCount(0)
 
     saved = inventoryWrite(page, 'PATCH')
     await quantity.fill('5')
@@ -93,7 +97,10 @@ test.describe('inventory detail panel', () => {
     // Two rows, each with its collection, the attribute and the German text.
     await expect(cardButton(page)).toHaveCount(2)
     const boxRow = page.locator('main li').filter({ hasText: 'Box 1' })
-    const looseRow = page.locator('main li').filter({ hasText: '(keine Sammlung)' })
+    // A row without a collection names none (#197).
+    const looseRow = page.locator('main li').filter({ has: cardButton(page) }).filter({ hasNotText: 'Box 1' })
+    await expect(looseRow).toHaveCount(1)
+    await expect(looseRow).not.toContainText('keine Sammlung')
     for (const row of [boxRow, looseRow]) {
       await expect(row.getByText('FINSTERNIS')).toBeVisible()
       await expect(row.getByTestId('card-text-excerpt')).toContainText('Der ultimative Hexer')
@@ -107,7 +114,7 @@ test.describe('inventory detail panel', () => {
 
     const saved = inventoryWrite(page, 'PATCH')
     await focused.getByRole('combobox', { name: 'Sammlung ändern (jetzt: Box 1)' }).click()
-    await page.getByRole('option', { name: '— (keine)', exact: true }).click()
+    await page.getByRole('option', { name: 'Ohne Sammlung', exact: true }).click()
     expect((await saved).ok()).toBe(true)
     await expect(page.getByText('Mit den Kopien in (keine Sammlung) zusammengelegt.').first()).toBeVisible()
     await expect(panel.getByRole('spinbutton')).toHaveCount(1)
@@ -149,7 +156,29 @@ test.describe('inventory detail panel', () => {
 
     await page.goto('/inventory')
     await waitForHydration(page)
-    await expectLink(page.locator('main li').getByRole('link', { name }))
+    const row = page.locator('main li')
+    const rowLink = row.getByRole('link', { name })
+    await expectLink(rowLink)
+
+    // Two icon-only buttons of one size, on the quantity's line, each with a
+    // tooltip (#197; desktop width).
+    const moveButton = row.getByRole('button', { name: `${CARD.utopia} verschieben` })
+    const [linkBox, moveBox, quantityBox] = await Promise.all([
+      rowLink.boundingBox(),
+      moveButton.boundingBox(),
+      row.getByText('×1', { exact: true }).boundingBox(),
+    ])
+    expect(moveBox!.width).toBeCloseTo(linkBox!.width, 0)
+    expect(moveBox!.height).toBeCloseTo(linkBox!.height, 0)
+    expect(moveBox!.y).toBeCloseTo(linkBox!.y, 0)
+    expect(moveBox!.width).toBeCloseTo(moveBox!.height, 0)
+    const quantityMiddle = quantityBox!.y + quantityBox!.height / 2
+    expect(quantityMiddle).toBeGreaterThan(linkBox!.y)
+    expect(quantityMiddle).toBeLessThan(linkBox!.y + linkBox!.height)
+    await rowLink.hover()
+    await expect(page.getByRole('tooltip')).toHaveText('Auf Cardmarket ansehen')
+    await moveButton.hover()
+    await expect(page.getByRole('tooltip')).toHaveText('Verschieben')
 
     await page.goto('/inventory?view=gallery')
     await waitForHydration(page)
@@ -158,6 +187,52 @@ test.describe('inventory detail panel', () => {
 
     await utopiaButton.click()
     await expectLink(page.getByRole('dialog', { name: CARD.utopia }).getByRole('link', { name }))
+  })
+
+  test('says "Speichert…" while a change is saved and "Gespeichert" after; a failed one shows its error (#197)', async ({ page }) => {
+    await registerAndLogin(page)
+    await addCopies(page, { quantity: 1 })
+
+    // Hold the PATCH until the test lets it through.
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let mode: 'hold' | 'fail' = 'hold'
+    await page.route('**/api/inventory/*', async (route) => {
+      if (route.request().method() !== 'PATCH') {
+        return route.fallback()
+      }
+      if (mode === 'fail') {
+        return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ statusCode: 500, message: 'Server Error' }) })
+      }
+      await held
+      return route.continue()
+    })
+
+    await page.goto('/inventory')
+    await waitForHydration(page)
+    await cardButton(page).click()
+    const panel = page.getByRole('dialog', { name: CARD.darkMagician })
+    const status = panel.getByTestId('save-status')
+    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in (keine Sammlung)' })).toHaveValue('1')
+    await expect(status).toHaveCount(0)
+
+    await panel.getByRole('button', { name: 'Eine Kopie mehr in (keine Sammlung)' }).click()
+    await expect(status).toHaveText('Speichert…')
+    const saved = inventoryWrite(page, 'PATCH')
+    release()
+    expect((await saved).ok()).toBe(true)
+    await expect(status).toHaveText('Gespeichert')
+    await expect(status).toHaveCount(0)
+
+    mode = 'fail'
+    await panel.getByRole('button', { name: 'Eine Kopie mehr in (keine Sammlung)' }).click()
+    await expect(panel.locator('p[role="alert"]')).toHaveText('Die Änderung konnte nicht gespeichert werden.')
+    await expect(status).toHaveCount(0)
+    await expect(panel.getByText('Gespeichert', { exact: true })).toHaveCount(0)
+    // The reload after the failure shows what the server has.
+    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in (keine Sammlung)' })).toHaveValue('2')
   })
 
   test('adds the card to another collection and removes copies after asking', async ({ page }) => {
