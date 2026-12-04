@@ -277,17 +277,20 @@ test.describe('deckbuilder at 1024px', () => {
     await expect(page.getByRole('combobox', { name: 'Format' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Karten hinzufügen', exact: true })).toBeHidden()
 
-    // Settings on the left, the overflow menu at the right end (#198). The
-    // actions may wrap below the settings here, so only the edges are fixed.
+    // Settings on the left, the overflow menu last at the right end of its
+    // row (#198). The actions may wrap below the settings here, so the right
+    // edge is only compared within the overflow menu's row.
     const toolbar = page.getByTestId('deck-toolbar')
     const edges = await toolbar.locator('button:visible').evaluateAll(buttons => buttons.map((button) => {
       const box = button.getBoundingClientRect()
-      return { name: button.getAttribute('aria-label') ?? button.textContent?.trim() ?? '', left: box.left, right: box.right }
+      return { name: button.getAttribute('aria-label') ?? button.textContent?.trim() ?? '', top: box.top, left: box.left, right: box.right }
     }))
     const format = edges.find(edge => edge.name === 'Format')!
     const more = edges.find(edge => edge.name === 'Weitere Aktionen')!
     expect(Math.min(...edges.map(edge => edge.left))).toBe(format.left)
-    expect(Math.max(...edges.map(edge => edge.right))).toBe(more.right)
+    expect(edges.at(-1)!.name).toBe('Weitere Aktionen')
+    const moreRow = edges.filter(edge => Math.abs(edge.top - more.top) < 1)
+    expect(Math.max(...moreRow.map(edge => edge.right))).toBe(more.right)
 
     // --- "Mehr laden" in the add panel (#31) ----------------------------------
     await page.getByRole('checkbox', { name: 'Auch Katalogkarten anzeigen' }).click()

@@ -81,6 +81,7 @@ useHead({
             icon="i-lucide-pencil"
             :label="t('decks.menu.edit')"
             :to="`/decks/${route.params.id}`"
+            class="tap-target"
           />
         </template>
       </LayoutPageHeader>
