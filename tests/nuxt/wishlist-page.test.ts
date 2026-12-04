@@ -353,6 +353,28 @@ describe('wishlist row to the inventory', () => {
     expect(wishlistCalls()).toEqual([])
   })
 
+  it('starts at the quantity the row shows while its stepper write is still out', async () => {
+    // The stepper's PATCH never answers; the page's own wishlist write does.
+    const calls: Array<[string, unknown]> = []
+    vi.stubGlobal('$fetch', vi.fn((url: string, options?: unknown) => {
+      calls.push([url, options])
+      return calls.length === 1 ? new Promise(() => {}) : Promise.resolve(null)
+    }))
+    state.wishlist = { items: [item({ quantity: 1 })], total: 1, page: 1, pageSize: 24 }
+    const component = await mountSuspended(WishlistPage)
+
+    await component.find('button[aria-label="Ein Exemplar von Kuriboh hinzufügen"]').trigger('click')
+    await component.findAll('button').find(btn => btn.text() === 'Zum Inventar')!.trigger('click')
+    const modal = component.findComponent(InventoryAddToInventoryModal)
+    expect(modal.props('presetQuantity')).toBe(2)
+    expect(modal.props('wishedQuantity')).toBe(2)
+
+    modal.vm.$emit('saved', { quantity: 1, settleWish: true })
+    await flushPromises()
+    expect(calls).toContainEqual(['/api/wishlist/wish-1', { method: 'PATCH', body: { quantity: 1 } }])
+    expect(calls.filter(([, options]) => (options as { method?: string } | undefined)?.method === 'DELETE')).toEqual([])
+  })
+
   it('says the cards are in when only the wishlist update fails', async () => {
     const { wishlistCalls } = stubFetch(true)
     const { modal } = await openFor(2)
@@ -418,11 +440,13 @@ describe('AddToInventoryModal from the wishlist (#196)', () => {
     expect(component.emitted('saved')).toEqual([[{ quantity: 1, settleWish: true }]])
   })
 
-  it('reports an unticked box', async () => {
+  it('reports an unticked box and no longer says what becomes of the wish', async () => {
     const component = await mountModal({ wishedQuantity: 2, presetQuantity: 2 })
 
     checkbox()!.click()
     await flushPromises()
+    expect(document.body.textContent).toContain('Von der Wunschliste abziehen')
+    expect(document.body.textContent).not.toContain('Danach ist die Karte nicht mehr auf der Wunschliste.')
     await submit()
     expect(component.emitted('saved')).toEqual([[{ quantity: 2, settleWish: false }]])
   })
