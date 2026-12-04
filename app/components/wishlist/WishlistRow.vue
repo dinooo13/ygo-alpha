@@ -23,7 +23,8 @@ const emit = defineEmits<{
   updated: [item: WishlistItemView]
   removed: [id: string]
   open: []
-  addToInventory: []
+  /** The quantity the row shows, a queued stepper write included. */
+  addToInventory: [quantity: number]
 }>()
 
 const { t } = useI18n()
@@ -147,50 +148,55 @@ async function remove() {
           v-model="noteDraft"
           :placeholder="t('wishlist.row.notePlaceholder')"
           :aria-label="t('wishlist.row.noteFor', { name: cardName(item) })"
-          class="relative z-10 mt-1.5 max-w-xs"
+          class="relative z-10 mt-1.5 w-full max-w-xs"
           maxlength="200"
           @blur="onNoteBlur"
         />
       </div>
 
-      <div class="relative z-10 shrink-0">
-        <CardQuantityStepper
-          :model-value="shownQuantity"
-          :min="1"
-          :max="MAX_WISHLIST_QUANTITY"
-          size="xs"
-          :input-label="t('wishlist.row.quantityOf', { name: cardName(item) })"
-          :decrease-label="t('wishlist.row.decrease', { name: cardName(item) })"
-          :increase-label="t('wishlist.row.increase', { name: cardName(item) })"
-          @update:model-value="setQuantity"
-        />
-      </div>
+      <!-- The stepper sits above the actions below `xl`, so the card column
+           keeps its width next to them; no z-index here, its free space
+           still opens the card. -->
+      <div class="flex shrink-0 flex-col items-start gap-3 sm:items-end xl:flex-row xl:items-center">
+        <div class="relative z-10">
+          <CardQuantityStepper
+            :model-value="shownQuantity"
+            :min="1"
+            :max="MAX_WISHLIST_QUANTITY"
+            size="xs"
+            :input-label="t('wishlist.row.quantityOf', { name: cardName(item) })"
+            :decrease-label="t('wishlist.row.decrease', { name: cardName(item) })"
+            :increase-label="t('wishlist.row.increase', { name: cardName(item) })"
+            @update:model-value="setQuantity"
+          />
+        </div>
 
-      <div class="flex items-center gap-1">
-        <UButton
-          icon="i-lucide-archive-restore"
-          color="primary"
-          variant="soft"
-          size="xs"
-          :label="t('wishlist.row.addToInventory')"
-          class="tap-target relative z-10"
-          @click="emit('addToInventory')"
-        />
-        <!-- Icon only on phones, so the three actions fit one line. -->
-        <CardMarketLink
-          :name="item.name"
-          :display-name="cardName(item)"
-          compact
-        />
-        <UButton
-          icon="i-lucide-trash-2"
-          color="error"
-          variant="ghost"
-          size="xs"
-          :label="t('common.remove')"
-          class="tap-target relative z-10"
-          @click="remove"
-        />
+        <div class="flex items-center gap-1">
+          <UButton
+            icon="i-lucide-archive-restore"
+            color="primary"
+            variant="soft"
+            size="xs"
+            :label="t('wishlist.row.addToInventory')"
+            class="tap-target relative z-10"
+            @click="emit('addToInventory', shownQuantity)"
+          />
+          <!-- Icon only on phones, so the three actions fit one line. -->
+          <CardMarketLink
+            :name="item.name"
+            :display-name="cardName(item)"
+            compact
+          />
+          <UButton
+            icon="i-lucide-trash-2"
+            color="error"
+            variant="ghost"
+            size="xs"
+            :label="t('common.remove')"
+            class="tap-target relative z-10"
+            @click="remove"
+          />
+        </div>
       </div>
     </div>
 

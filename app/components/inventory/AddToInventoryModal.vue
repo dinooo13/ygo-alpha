@@ -59,6 +59,13 @@ const form = reactive({
 const fromWishlist = computed(() => (props.wishedQuantity ?? 0) > 0)
 /** The copies left on the wish after this add, when it is settled. */
 const wishLeft = computed(() => Math.max(0, (props.wishedQuantity ?? 0) - form.quantity))
+/** What ticking the box does; nothing to say while it is unticked. */
+const settleDescription = computed(() => {
+  if (!form.settleWish) {
+    return undefined
+  }
+  return wishLeft.value > 0 ? count('inventory.addModal.wishLeft', wishLeft.value) : t('inventory.addModal.wishDone')
+})
 
 const { setCodes, loading: printingsLoading } = useCardPrintings(() => props.open ? props.card?.id ?? null : null)
 
@@ -200,7 +207,7 @@ async function save() {
           v-model="form.settleWish"
           name="settleWish"
           :label="t('inventory.addModal.settleWish')"
-          :description="wishLeft > 0 ? count('inventory.addModal.wishLeft', wishLeft) : t('inventory.addModal.wishDone')"
+          :description="settleDescription"
         />
 
         <!-- Form-level: the card is picked before this modal opens, so there is

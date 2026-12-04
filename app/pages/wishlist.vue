@@ -99,19 +99,23 @@ function openCardOverlay(item: WishlistItemView) {
 // at the wished quantity, and come off the wish unless the box is unticked:
 // a wish that is met leaves the list, a bigger one keeps the rest.
 const addingItem = ref<WishlistItemView | null>(null)
+// The row's shown quantity: a stepper write still queued counts (the
+// item here only changes once it lands).
+const addingWished = ref(1)
 const isAddToInventoryOpen = ref(false)
 const addingCard = computed(() => {
   const item = addingItem.value
   return item ? { id: item.catalogCardId, name: item.name, nameDe: item.nameDe, type: item.type } : null
 })
 
-function openAddToInventory(item: WishlistItemView) {
+function openAddToInventory(item: WishlistItemView, wished: number) {
   addingItem.value = item
+  addingWished.value = wished
   isAddToInventoryOpen.value = true
 }
 
-async function settleWish(item: WishlistItemView, added: number): Promise<number> {
-  const left = Math.max(0, item.quantity - added)
+async function settleWish(item: WishlistItemView, wished: number, added: number): Promise<number> {
+  const left = Math.max(0, wished - added)
   if (left === 0) {
     await $fetch(`/api/wishlist/${item.id}`, { method: 'DELETE' })
   }
@@ -132,7 +136,7 @@ async function onAddedToInventory(result: { quantity: number, settleWish: boolea
   let description: string | undefined
   if (result.settleWish) {
     try {
-      const left = await settleWish(item, result.quantity)
+      const left = await settleWish(item, addingWished.value, result.quantity)
       description = left === 0 ? t('wishlist.toast.wishDone') : count('wishlist.toast.wishLeft', left)
     }
     catch {
@@ -220,7 +224,7 @@ function nextPage() {
         @updated="onUpdated"
         @removed="onRemoved"
         @open="openCardOverlay(item)"
-        @add-to-inventory="openAddToInventory(item)"
+        @add-to-inventory="wished => openAddToInventory(item, wished)"
       />
     </ul>
 
@@ -228,8 +232,8 @@ function nextPage() {
       v-model:open="isAddToInventoryOpen"
       :card="addingCard"
       :collections="collectionsData?.items ?? []"
-      :preset-quantity="addingItem?.quantity ?? 1"
-      :wished-quantity="addingItem?.quantity ?? 0"
+      :preset-quantity="addingWished"
+      :wished-quantity="addingItem ? addingWished : 0"
       @saved="onAddedToInventory"
     />
 
