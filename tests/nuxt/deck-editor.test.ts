@@ -3,7 +3,7 @@ import { DOMWrapper as BodyWrapper, enableAutoUnmount, flushPromises } from '@vu
 import type { DOMWrapper } from '@vue/test-utils'
 import type { Ref } from 'vue'
 import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
-import { DecksDeckAddMissingToWishlistModal, DecksDeckFormModal, InventoryAddToInventoryModal, UApp, UDropdownMenu, USelect } from '#components'
+import { DecksDeckAddMissingToWishlistModal, DecksDeckFormModal, InventoryAddToInventoryModal, SharingShareButton, SharingShareModal, SharingVisibilityBadge, UApp, UButton, UDropdownMenu, USelect } from '#components'
 import DeckEditorPage from '~/pages/decks/[id].vue'
 import { optionLabels, selectWithOption } from './fixtures/select-wrapper'
 import type { DeckValidation } from '~~/shared/rule-formats'
@@ -60,6 +60,8 @@ const state = vi.hoisted(() => ({
   /** `GET /api/wishlist/ids` on load; later reloads go through `$fetch`. */
   wishlistIds: [] as number[],
   collections: { items: [] as Array<{ id: string, name: string }>, allCount: 0 },
+  /** `GET /api/profile`: a handle enables "Teilen". */
+  profile: { handle: 'duelist' } as Record<string, unknown>,
   /** The add panel's `query` option (a computed), as passed to `useFetch`. */
   sourceQuery: null as unknown,
   formats: {
@@ -89,6 +91,9 @@ mockNuxtImport('useFetch', () => {
     }
     if (resolvedUrl === '/api/collections') {
       return { data: ref(state.collections), pending: ref(false), error: ref(null), refresh: vi.fn() }
+    }
+    if (resolvedUrl === '/api/profile') {
+      return { data: ref(state.profile), pending: ref(false), error: ref(null), refresh: vi.fn() }
     }
     if (resolvedUrl === '/api/formats') {
       return { data: ref(state.formats), pending: ref(false), error: ref(null), refresh: vi.fn() }
@@ -1376,6 +1381,91 @@ describe('deck editor rule validation', () => {
 
     expect(component.find('[aria-label="Regelprüfung Status"]').text()).toBe('Nicht legal – 1 Problem')
     vi.unstubAllGlobals()
+  })
+})
+
+describe('deck editor header toolbar (#198)', () => {
+  /** A control's name: its aria-label, else its text. */
+  function controlNames(component: { find: (selector: string) => DOMWrapper<Element> }) {
+    return component.find('[data-testid="deck-toolbar"]').findAll('button')
+      .map(button => button.attributes('aria-label') ?? button.text())
+  }
+
+  it('puts the settings first and the actions after them, the overflow menu last', async () => {
+    state.source = { items: [], total: 0 }
+    state.deck = { ...deckDetail({ main: [row({ name: 'Dark Magician', section: 'main' })] }), visibility: 'public' }
+
+    const component = await mountSuspended(DeckEditorPage)
+
+    expect(controlNames(component)).toEqual([
+      'Format',
+      'Physisches oder virtuelles Deck',
+      'Karten hinzufügen',
+      'Teilen · Öffentlich',
+      'Exportieren',
+      'Weitere Aktionen',
+    ])
+  })
+
+  it('keeps "Karten hinzufügen" the one primary button', async () => {
+    state.source = { items: [], total: 0 }
+    state.deck = deckDetail({ main: [row({ name: 'Dark Magician', section: 'main' })] })
+
+    const component = await mountSuspended(DeckEditorPage)
+    const toolbar = component.find('[data-testid="deck-toolbar"]')
+    const buttons = component.findAllComponents(UButton)
+      .filter(button => toolbar.element.contains(button.element))
+    const loud = buttons.filter(button => button.props('color') !== 'neutral')
+
+    expect(buttons.length).toBeGreaterThanOrEqual(4)
+    expect(loud.map(button => button.text())).toEqual(['Karten hinzufügen'])
+  })
+
+  it('shows the visibility on "Teilen" instead of a badge, and follows the share dialog', async () => {
+    state.source = { items: [], total: 0 }
+    state.deck = { ...deckDetail({ main: [row({ name: 'Dark Magician', section: 'main' })] }), visibility: 'public' }
+    vi.stubGlobal('$fetch', vi.fn(() => Promise.resolve({
+      resourceType: 'deck',
+      resourceId: 'deck-1',
+      visibility: 'public',
+      shareToken: null,
+      grants: [],
+    })))
+
+    const component = await mountSuspended(DeckEditorPage)
+    const share = () => component.findComponent(SharingShareButton)
+
+    expect(component.findComponent(SharingVisibilityBadge).exists()).toBe(false)
+    expect(share().text()).toBe('Teilen · Öffentlich')
+    expect(share().attributes('disabled')).toBeUndefined()
+    expect(share().classes()).toContain('tap-target')
+
+    const modal = component.findComponent(SharingShareModal)
+    expect(modal.props('open')).toBe(false)
+    await share().trigger('click')
+    expect(modal.props('open')).toBe(true)
+
+    modal.vm.$emit('updated', 'link')
+    await component.vm.$nextTick()
+    expect(share().text()).toBe('Teilen · Nur über Link')
+  })
+
+  it('gives the format select an icon and both selects and the add shortcut 44px below lg', async () => {
+    state.source = { items: [], total: 0 }
+    state.deck = deckDetail({ main: [row({ name: 'Dark Magician', section: 'main' })] })
+
+    const component = await mountSuspended(DeckEditorPage)
+    const selects = component.findAllComponents(USelect)
+    const format = selectWithOption(selects, 'tcg-advanced')
+    const kind = selectWithOption(selects, 'physical')
+
+    expect(format?.props('icon')).toBe('i-lucide-scale')
+    expect(kind?.props('icon')).toBe('i-lucide-layers')
+    for (const label of ['Format', 'Physisches oder virtuelles Deck']) {
+      expect(component.find(`[role="combobox"][aria-label="${label}"]`).classes()).toContain('max-lg:min-h-11')
+    }
+    const shortcut = component.findAll('button').find(button => button.text() === 'Karten hinzufügen')
+    expect(shortcut?.classes()).toContain('tap-target')
   })
 })
 

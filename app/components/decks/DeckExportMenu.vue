@@ -92,6 +92,7 @@ const items = computed(() => [
       color="neutral"
       variant="outline"
       :label="t('decks.export.menu')"
+      class="tap-target"
       :disabled="isEmpty"
       :title="isEmpty ? t('decks.export.empty') : undefined"
     />

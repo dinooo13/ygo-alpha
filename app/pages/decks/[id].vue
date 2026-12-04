@@ -1214,20 +1214,42 @@ const loadErrorDescription = computed(() => (error.value ? apiError(error.value,
           class="mt-2"
         />
 
-        <div class="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-          <div class="flex flex-wrap items-center gap-2">
+        <!-- Settings that describe the deck on the left, actions on it on the
+             right with the overflow menu last (#198). When both groups don't
+             fit in one row, the actions wrap below, left-aligned. -->
+        <div
+          class="mt-4 flex flex-wrap items-center justify-between gap-2"
+          data-testid="deck-toolbar"
+        >
+          <div class="flex w-full min-w-0 items-center gap-2 sm:w-auto">
+            <USelect
+              v-model="formatSelection"
+              :items="formatItems"
+              icon="i-lucide-scale"
+              class="min-w-0 flex-1 max-lg:min-h-11 sm:w-56 sm:flex-none"
+              :aria-label="t('decks.editor.formatLabel')"
+            />
+            <USelect
+              v-model="deckTypeSelection"
+              :items="deckTypeItems"
+              :icon="deckTypeSelection === 'physical' ? 'i-lucide-layers' : 'i-lucide-cloud'"
+              class="w-36 shrink-0 max-lg:min-h-11"
+              :aria-label="t('decks.kind.label')"
+              data-testid="deck-kind"
+            />
+          </div>
+
+          <div class="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">
             <!-- Mobile shortcut: the add panel lives below the deck sections. -->
             <UButton
               icon="i-lucide-plus"
               :label="t('decks.editor.addCards')"
-              class="lg:hidden"
+              class="tap-target max-sm:w-full lg:hidden"
               @click="openAddPanel"
             />
-            <UButton
-              icon="i-lucide-share-2"
-              color="neutral"
-              variant="outline"
+            <SharingShareButton
               :label="t('decks.editor.share')"
+              :visibility="deck.visibility ?? null"
               :disabled="!ownProfile?.handle"
               @click="() => { isShareOpen = true }"
             />
@@ -1240,29 +1262,11 @@ const loadErrorDescription = computed(() => (error.value ? apiError(error.value,
               <UButton
                 icon="i-lucide-ellipsis"
                 color="neutral"
-                variant="ghost"
+                variant="outline"
                 :aria-label="t('decks.editor.moreActions')"
                 class="tap-target"
               />
             </UDropdownMenu>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-2 sm:ml-auto">
-            <SharingVisibilityBadge :visibility="deck.visibility" />
-            <USelect
-              v-model="deckTypeSelection"
-              :items="deckTypeItems"
-              :icon="deckTypeSelection === 'physical' ? 'i-lucide-layers' : 'i-lucide-cloud'"
-              class="w-36 shrink-0"
-              :aria-label="t('decks.kind.label')"
-              data-testid="deck-kind"
-            />
-            <USelect
-              v-model="formatSelection"
-              :items="formatItems"
-              class="min-w-0 flex-1 basis-40 sm:w-56 sm:flex-none"
-              :aria-label="t('decks.editor.formatLabel')"
-            />
           </div>
         </div>
       </LayoutPageHeader>
