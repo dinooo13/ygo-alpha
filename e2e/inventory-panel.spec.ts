@@ -166,7 +166,7 @@ test.describe('inventory detail panel', () => {
     const [linkBox, moveBox, quantityBox] = await Promise.all([
       rowLink.boundingBox(),
       moveButton.boundingBox(),
-      row.getByText('×1', { exact: true }).boundingBox(),
+      row.getByText(/×1$/).boundingBox(),
     ])
     expect(moveBox!.width).toBeCloseTo(linkBox!.width, 0)
     expect(moveBox!.height).toBeCloseTo(linkBox!.height, 0)
@@ -177,6 +177,10 @@ test.describe('inventory detail panel', () => {
     expect(quantityMiddle).toBeLessThan(linkBox!.y + linkBox!.height)
     await rowLink.hover()
     await expect(page.getByRole('tooltip')).toHaveText('Auf Cardmarket ansehen')
+    // Away first: a jump straight onto the neighbour lands in the open
+    // tooltip's grace area, where Reka waits for the pointer to leave.
+    await page.mouse.move(0, 0)
+    await expect(page.getByRole('tooltip')).toHaveCount(0)
     await moveButton.hover()
     await expect(page.getByRole('tooltip')).toHaveText('Verschieben')
 
