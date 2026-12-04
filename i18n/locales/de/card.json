@@ -15,6 +15,7 @@
     "owned": "Besitz: {count}",
     "ownedLink": "Besitz: {count}. {name} im Inventar öffnen",
     "cardmarket": "{name} bei Cardmarket (öffnet in neuem Tab)",
+    "cardmarketTooltip": "Auf Cardmarket ansehen",
     "retired": {
       "badge": "Nicht mehr im Katalog",
       "hint": "YGOPRODeck führt diese Karte nicht mehr. Deine Einträge bleiben erhalten, in der Suche taucht sie aber nicht mehr auf.",

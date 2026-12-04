@@ -15,6 +15,7 @@ import RaritySelect from '~/components/inventory/RaritySelect.vue'
 import type { InventorySearchFilters } from '~/components/inventory/InventorySearchPanel.vue'
 import { RARITIES } from '~~/shared/rarity'
 import { setTestLocale } from './fixtures/locale'
+import { mountInApp } from './fixtures/app'
 
 const setCodes = [
   { setCode: 'LC01-EN004', setName: 'Legendary Collection', rarities: ['ur', 'qcscr'] },
@@ -189,7 +190,7 @@ describe('InventoryListRow printing', () => {
   }
 
   async function rowPrinting(printing: Record<string, unknown>) {
-    const component = await mountSuspended(InventoryListRow, {
+    const component = await mountInApp(InventoryListRow, {
       props: { item: { ...base, ...printing }, collectionLabel: '(keine Sammlung)', showCollection: true },
     })
     return component.find('[data-testid="row-printing"]')
@@ -221,7 +222,7 @@ describe('InventoryCardTile printings', () => {
   }
 
   it('lists the known printings with their copies', async () => {
-    const component = await mountSuspended(InventoryCardTile, {
+    const component = await mountInApp(InventoryCardTile, {
       props: {
         item: {
           ...tile,
@@ -238,7 +239,7 @@ describe('InventoryCardTile printings', () => {
   })
 
   it('shows no printing line without known printings', async () => {
-    const component = await mountSuspended(InventoryCardTile, { props: { item: { ...tile, printingBreakdown: [] } } })
+    const component = await mountInApp(InventoryCardTile, { props: { item: { ...tile, printingBreakdown: [] } } })
     expect(component.find('[data-testid="tile-printings"]').exists()).toBe(false)
   })
 })

@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, enableAutoUnmount } from '@vue/test-utils'
 import { nextTick } from 'vue'
-import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import InventoryPage from '~/pages/inventory/index.vue'
+import { mountInApp } from './fixtures/app'
 
 // The global auth middleware would bounce `route: '/inventory?…'` to /login
 // without a session — stub it so the page sees its own query.
@@ -127,7 +128,7 @@ mockNuxtImport('useFetch', () => {
   }
 })
 
-async function openGalerie(component: Awaited<ReturnType<typeof mountSuspended>>) {
+async function openGalerie(component: Awaited<ReturnType<typeof mountInApp>>) {
   const toggle = component.findAll('button').find((btn: { text: () => string }) => btn.text().includes('Galerie'))
   expect(toggle).toBeTruthy()
   await toggle!.trigger('click')
@@ -139,7 +140,7 @@ async function openGalerie(component: Awaited<ReturnType<typeof mountSuspended>>
 }
 
 // A gallery tile opens through its name button (the whole tile is its target).
-function tileButton(component: Awaited<ReturnType<typeof mountSuspended>>, name: string) {
+function tileButton(component: Awaited<ReturnType<typeof mountInApp>>, name: string) {
   const button = component.findAll('article button').find((btn: { text: () => string }) => btn.text() === name)
   expect(button).toBeTruthy()
   return button!
@@ -179,7 +180,7 @@ describe('inventory search panel (Galerie)', () => {
       pageSize: 24,
     }
 
-    const component = await mountSuspended(InventoryPage, { route: '/inventory' })
+    const component = await mountInApp(InventoryPage, { route: '/inventory' })
     await openGalerie(component)
 
     const text = component.text()
@@ -242,7 +243,7 @@ describe('inventory search panel (Galerie)', () => {
     state.search = { items: [], total: 0, page: 1, pageSize: 24 }
     state.searchPending = true
 
-    const component = await mountSuspended(InventoryPage, { route: '/inventory' })
+    const component = await mountInApp(InventoryPage, { route: '/inventory' })
     await openGalerie(component)
 
     expect(component.findAll('.aspect-\\[59\\/86\\].rounded-lg')).toHaveLength(12)
@@ -256,7 +257,7 @@ describe('inventory search panel (Galerie)', () => {
     state.facets = { ...emptyFacets }
     state.search = { items: [], total: 0, page: 1, pageSize: 24 }
 
-    const component = await mountSuspended(InventoryPage, { route: '/inventory' })
+    const component = await mountInApp(InventoryPage, { route: '/inventory' })
     await openGalerie(component)
 
     expect(component.text()).toContain('Inventar ist leer')
@@ -270,7 +271,7 @@ describe('inventory search panel (Galerie)', () => {
     state.facets = { ...emptyFacets }
     state.search = { items: [], total: 0, page: 1, pageSize: 24 }
 
-    const component = await mountSuspended(InventoryPage, { route: '/inventory?collectionId=box-1' })
+    const component = await mountInApp(InventoryPage, { route: '/inventory?collectionId=box-1' })
     await openGalerie(component)
 
     expect(component.text()).toContain('Keine Treffer für diese Filter')
@@ -293,7 +294,7 @@ const blueEyes: SearchResultItem = {
   collectionBreakdown: [{ collectionId: 'box-1', collectionName: 'Box 1', quantity: 3 }],
 }
 
-function toggleButton(component: Awaited<ReturnType<typeof mountSuspended>>, label: string) {
+function toggleButton(component: Awaited<ReturnType<typeof mountInApp>>, label: string) {
   const button = component.findAll('button').find((btn: { text: () => string }) => btn.text() === label)
   expect(button).toBeTruthy()
   return button!
@@ -305,7 +306,7 @@ describe('view in the URL', () => {
     state.facets = { ...emptyFacets }
     state.search = { items: [blueEyes], total: 1, page: 1, pageSize: 24 }
 
-    const component = await mountSuspended(InventoryPage, { route: '/inventory?view=gallery' })
+    const component = await mountInApp(InventoryPage, { route: '/inventory?view=gallery' })
 
     tileButton(component, 'Blue-Eyes White Dragon')
     expect(toggleButton(component, 'Galerie').attributes('aria-pressed')).toBe('true')
@@ -317,7 +318,7 @@ describe('view in the URL', () => {
     state.facets = { ...emptyFacets }
     state.search = { items: [blueEyes], total: 1, page: 1, pageSize: 24 }
 
-    const component = await mountSuspended(InventoryPage, { route: '/inventory?view=overview&collectionId=box-1' })
+    const component = await mountInApp(InventoryPage, { route: '/inventory?view=overview&collectionId=box-1' })
     const route = useRouter().currentRoute
 
     tileButton(component, 'Blue-Eyes White Dragon')
@@ -332,7 +333,7 @@ describe('view in the URL', () => {
     state.facets = { ...emptyFacets }
     state.search = { items: [blueEyes], total: 1, page: 1, pageSize: 24 }
 
-    const component = await mountSuspended(InventoryPage, { route: '/inventory' })
+    const component = await mountInApp(InventoryPage, { route: '/inventory' })
     const route = useRouter().currentRoute
 
     await toggleButton(component, 'Galerie').trigger('click')
@@ -350,7 +351,7 @@ describe('view in the URL', () => {
     state.facets = { ...emptyFacets }
     state.search = { items: [blueEyes], total: 1, page: 1, pageSize: 24 }
 
-    const component = await mountSuspended(InventoryPage, { route: '/inventory?sort=quantity&view=gallery' })
+    const component = await mountInApp(InventoryPage, { route: '/inventory?sort=quantity&view=gallery' })
 
     expect(component.find('[aria-label="Sortierung"]').text()).toContain('Anzahl')
     expect(useRouter().currentRoute.value.query).toEqual({ sort: 'quantity', view: 'gallery' })

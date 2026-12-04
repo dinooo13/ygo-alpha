@@ -10,6 +10,7 @@ import CollectionsTargetSelect from '~/components/collections/TargetSelect.vue'
 import type { SavedCopy } from '~/utils/saved-copies'
 import { setTestLocale } from './fixtures/locale'
 import { selectWithOption } from './fixtures/select-wrapper'
+import { mountInApp } from './fixtures/app'
 
 const toastAdd = vi.hoisted(() => vi.fn())
 mockNuxtImport('useToast', () => () => ({ add: toastAdd }))
@@ -296,16 +297,17 @@ describe('InventoryListRow: Verschieben and selection', () => {
   const item = { id: 'row-1', collectionId: 'box-1', quantity: 2, cardName: 'Dark Magician', cardType: 'Normal Monster', imageUrlSmall: null }
 
   it('has a move button that does not open the card', async () => {
-    const component = await mountSuspended(InventoryListRow, { props: { item, collectionLabel: 'Box 1', showCollection: true } })
+    const component = await mountInApp(InventoryListRow, { props: { item, collectionLabel: 'Box 1', showCollection: true } })
 
     await component.find('button[aria-label="Dark Magician verschieben"]').trigger('click')
 
-    expect(component.emitted('move')).toHaveLength(1)
-    expect(component.emitted('open')).toBeUndefined()
+    const row = component.findComponent(InventoryListRow)
+    expect(row.emitted('move')).toHaveLength(1)
+    expect(row.emitted('open')).toBeUndefined()
   })
 
   it('shows a checkbox only while selecting', async () => {
-    const component = await mountSuspended(InventoryListRow, { props: { item, collectionLabel: 'Box 1', showCollection: true } })
+    const component = await mountInApp(InventoryListRow, { props: { item, collectionLabel: 'Box 1', showCollection: true } })
     expect(component.find('[aria-label="Dark Magician auswählen"]').exists()).toBe(false)
 
     await component.setProps({ selectable: true, selected: false })
@@ -313,7 +315,8 @@ describe('InventoryListRow: Verschieben and selection', () => {
     expect(box.exists()).toBe(true)
 
     await box.trigger('click')
-    expect(component.emitted('toggle')).toHaveLength(1)
-    expect(component.emitted('open')).toBeUndefined()
+    const row = component.findComponent(InventoryListRow)
+    expect(row.emitted('toggle')).toHaveLength(1)
+    expect(row.emitted('open')).toBeUndefined()
   })
 })
