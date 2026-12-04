@@ -35,7 +35,6 @@ const name = computed(() => (state.value ? `${props.label} · ${state.value}` : 
     variant="outline"
     class="tap-target"
     :title="name"
-    :data-visibility="visibility ?? undefined"
   >
     <!-- One inline run: "Teilen" and " · Öffentlich" on separate lines would
          lose the space between them. -->

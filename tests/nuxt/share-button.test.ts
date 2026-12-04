@@ -51,7 +51,6 @@ describe('sharing share button (#198)', () => {
 
     expect(component.text()).toBe('Teilen')
     expect(stateIcon(component)).toBeUndefined()
-    expect(component.find('button').attributes('data-visibility')).toBeUndefined()
   })
 
   it('passes disabled and click through, with a 44px target below lg', async () => {
