@@ -79,9 +79,19 @@ test.describe('accessibility basics', () => {
       `Eine Kopie von ${CARD.darkMagician} zum Main Deck hinzufügen`,
       `Optionen für ${CARD.darkMagician}`,
       `${CARD.darkMagician} aus dem Main Deck entfernen`,
+      'Karten hinzufügen',
+      'Teilen · Privat',
+      'Exportieren',
       'Weitere Aktionen',
     ]) {
       await expectTapTarget(name)
+    }
+
+    // The header's settings selects (#198).
+    for (const name of ['Format', 'Physisches oder virtuelles Deck']) {
+      const box = await page.getByRole('combobox', { name }).boundingBox()
+      expect(box, name).not.toBeNull()
+      expect(box!.height, `${name} height`).toBeGreaterThanOrEqual(44)
     }
 
     await page.getByRole('button', { name: 'Karten hinzufügen', exact: true }).click()

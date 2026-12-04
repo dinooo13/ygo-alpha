@@ -39,6 +39,8 @@ test.describe('sharing', () => {
 
     // Close the modal before logging out — it still covers the sidebar.
     await page.keyboard.press('Escape')
+    // "Teilen" carries the new state; no separate badge (#198).
+    await expect(page.getByRole('button', { name: 'Teilen · Nur über Link', exact: true })).toBeVisible()
     await logout(page)
 
     await page.goto(shareUrl)
@@ -82,6 +84,7 @@ test.describe('sharing', () => {
     // A opens the deck's share modal, keeps it private, and grants access to B.
     await page.goto(`/decks/${deck.id}`)
     await waitForHydration(page)
+    await expect(page.getByRole('button', { name: 'Teilen · Privat', exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Teilen' }).click()
     await expect(page.getByRole('radio', { name: 'Privat' })).toBeChecked()
 
