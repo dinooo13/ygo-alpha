@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
-import { UApp } from '#components'
+import { InventoryAddToInventoryModal, UApp } from '#components'
 import WishlistPage from '~/pages/wishlist.vue'
+import AddToInventoryModal from '~/components/inventory/AddToInventoryModal.vue'
 import AddToWishlistButton from '~/components/wishlist/AddToWishlistButton.vue'
 import type { OwnProfile, WishlistItemView, WishlistResponse } from '~~/shared/sharing'
 import { setTestLocale } from './fixtures/locale'
@@ -20,6 +21,7 @@ const state = vi.hoisted(() => ({
     createdAt: '2025-01-01T00:00:00.000Z',
     updatedAt: '2025-01-01T00:00:00.000Z',
   } as OwnProfile,
+  collections: { items: [{ id: 'col-1', name: 'Binder', description: null, cardCount: 0, visibility: 'private' }], allCount: 0 },
 }))
 
 // `useOwnProfile()` shares its `/api/profile` fetch across every page that
@@ -30,6 +32,9 @@ mockNuxtImport('useFetch', () => {
     const resolvedUrl = typeof url === 'function' ? url() : url
     if (resolvedUrl === '/api/profile') {
       return { data: ref(state.profile), pending: ref(false), error: ref(null), refresh: vi.fn() }
+    }
+    if (resolvedUrl === '/api/collections') {
+      return { data: ref(state.collections), pending: ref(false), error: ref(null), refresh: vi.fn() }
     }
     return { data: ref(state.wishlist), pending: ref(false), error: ref(null), refresh: vi.fn() }
   }
@@ -279,5 +284,155 @@ describe('add to wishlist button', () => {
 
     expect(component.find('button').attributes('aria-busy') ?? component.find('button').attributes('disabled')).toBeDefined()
     expect(component.find('p.text-error').text()).toBe('Wunschliste konnte nicht aktualisiert werden.')
+  })
+})
+
+// "Zum Inventar" (#196): bought cards go from the wishlist into the
+// inventory, and come off the wish.
+describe('wishlist row to the inventory', () => {
+  function stubFetch(failWishlist = false) {
+    const fetchMock = vi.fn((url: string, _options?: unknown) => {
+      if (failWishlist && url.startsWith('/api/wishlist/')) {
+        return Promise.reject(new Error('offline'))
+      }
+      return Promise.resolve(null)
+    })
+    vi.stubGlobal('$fetch', fetchMock)
+    const wishlistCalls = () => fetchMock.mock.calls.filter(([url]) => url.startsWith('/api/wishlist/'))
+    return { fetchMock, wishlistCalls }
+  }
+
+  async function openFor(quantity: number) {
+    state.wishlist = { items: [item({ quantity, name: 'Blue-Eyes White Dragon', nameDe: 'Blauäugiger w. Drache' })], total: 1, page: 1, pageSize: 24 }
+    const component = await mountSuspended(WishlistPage)
+    const button = component.findAll('button').find(btn => btn.text() === 'Zum Inventar')
+    expect(button).toBeTruthy()
+    await button!.trigger('click')
+    const modal = component.findComponent(InventoryAddToInventoryModal)
+    return { component, modal }
+  }
+
+  it('opens the add dialog for the card, at the wished quantity, with the collections', async () => {
+    stubFetch()
+    const { modal } = await openFor(3)
+
+    expect(modal.props('open')).toBe(true)
+    expect(modal.props('card')).toEqual({ id: 1, name: 'Blue-Eyes White Dragon', nameDe: 'Blauäugiger w. Drache', type: 'Effect Monster' })
+    expect(modal.props('presetQuantity')).toBe(3)
+    expect(modal.props('wishedQuantity')).toBe(3)
+    expect(modal.props('collections')).toEqual([expect.objectContaining({ id: 'col-1', name: 'Binder' })])
+  })
+
+  it('takes a met wish off the list', async () => {
+    const { wishlistCalls } = stubFetch()
+    const { modal } = await openFor(3)
+
+    modal.vm.$emit('saved', { quantity: 3, settleWish: true })
+    await flushPromises()
+
+    expect(wishlistCalls()).toEqual([['/api/wishlist/wish-1', { method: 'DELETE' }]])
+  })
+
+  it('keeps the rest of a bigger wish', async () => {
+    const { wishlistCalls } = stubFetch()
+    const { modal } = await openFor(3)
+
+    modal.vm.$emit('saved', { quantity: 1, settleWish: true })
+    await flushPromises()
+
+    expect(wishlistCalls()).toEqual([['/api/wishlist/wish-1', { method: 'PATCH', body: { quantity: 2 } }]])
+  })
+
+  it('leaves the wish alone when the box is unticked', async () => {
+    const { wishlistCalls } = stubFetch()
+    const { modal } = await openFor(3)
+
+    modal.vm.$emit('saved', { quantity: 3, settleWish: false })
+    await flushPromises()
+
+    expect(wishlistCalls()).toEqual([])
+  })
+
+  it('says the cards are in when only the wishlist update fails', async () => {
+    const { wishlistCalls } = stubFetch(true)
+    const { modal } = await openFor(2)
+
+    modal.vm.$emit('saved', { quantity: 2, settleWish: true })
+    await flushPromises()
+
+    expect(wishlistCalls()).toHaveLength(1)
+    expect(useToast().toasts.value).toContainEqual(expect.objectContaining({
+      title: 'Blauäugiger w. Drache ins Inventar übernommen (2 Exemplare)',
+      description: 'Die Karten sind im Inventar, aber die Wunschliste konnte nicht angepasst werden.',
+      color: 'warning',
+    }))
+  })
+
+  it('says what became of the wish', async () => {
+    stubFetch()
+    const { modal } = await openFor(3)
+
+    modal.vm.$emit('saved', { quantity: 1, settleWish: true })
+    await flushPromises()
+
+    expect(useToast().toasts.value).toContainEqual(expect.objectContaining({
+      title: 'Blauäugiger w. Drache ins Inventar übernommen (1 Exemplar)',
+      description: 'Noch 2 Exemplare auf der Wunschliste.',
+      color: 'success',
+    }))
+  })
+})
+
+describe('AddToInventoryModal from the wishlist (#196)', () => {
+  async function mountModal(props: { wishedQuantity?: number, presetQuantity?: number }) {
+    const fetchMock = vi.fn(async (url: string) => url.endsWith('/printings') ? { items: [] } : { id: 'stack-1' })
+    vi.stubGlobal('$fetch', fetchMock)
+    const component = await mountSuspended(AddToInventoryModal, {
+      props: { open: true, card: { id: 1, name: 'Kuriboh', type: 'Effect Monster' }, collections: [], ...props },
+    })
+    await flushPromises()
+    return component
+  }
+
+  function checkbox() {
+    return document.querySelector<HTMLButtonElement>('button[role="checkbox"]')
+  }
+
+  async function submit() {
+    [...document.querySelectorAll('button')].find(entry => entry.textContent?.trim() === 'Hinzufügen')!.click()
+    await flushPromises()
+  }
+
+  it('offers to take the copies off the wish, ticked, and says what stays', async () => {
+    const component = await mountModal({ wishedQuantity: 3, presetQuantity: 3 })
+
+    expect(checkbox()?.getAttribute('aria-checked')).toBe('true')
+    expect(document.body.textContent).toContain('Von der Wunschliste abziehen')
+    expect(document.body.textContent).toContain('Danach ist die Karte nicht mehr auf der Wunschliste.')
+
+    component.findComponent({ name: 'CardQuantityStepper' }).vm.$emit('update:modelValue', 1)
+    await flushPromises()
+    expect(document.body.textContent).toContain('Danach bleiben 2 Exemplare auf der Wunschliste.')
+
+    await submit()
+    expect(component.emitted('saved')).toEqual([[{ quantity: 1, settleWish: true }]])
+  })
+
+  it('reports an unticked box', async () => {
+    const component = await mountModal({ wishedQuantity: 2, presetQuantity: 2 })
+
+    checkbox()!.click()
+    await flushPromises()
+    await submit()
+    expect(component.emitted('saved')).toEqual([[{ quantity: 2, settleWish: false }]])
+  })
+
+  it('has no wishlist box outside the wishlist', async () => {
+    const component = await mountModal({})
+
+    expect(checkbox()).toBeNull()
+    expect(document.body.textContent).not.toContain('Von der Wunschliste abziehen')
+    await submit()
+    expect(component.emitted('saved')).toEqual([[{ quantity: 1, settleWish: false }]])
   })
 })

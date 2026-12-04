@@ -6,9 +6,10 @@ const PAGE_SIZE = 24
 
 usePageTitle('wishlist.title')
 
-const { t } = useI18n()
+const { t, n: formatNumber } = useI18n()
 const count = useCount()
 const toast = useToast()
+const { cardName } = useCardText()
 
 const searchInput = ref('')
 const debouncedSearch = ref('')
@@ -37,6 +38,7 @@ const { data, pending, refresh } = await useFetch<WishlistResponse>('/api/wishli
 })
 
 const { data: ownProfile } = await useOwnProfile()
+const { data: collectionsData, refresh: refreshCollections } = await useCollections()
 
 const items = computed(() => data.value?.items ?? [])
 const total = computed(() => data.value?.total ?? 0)
@@ -91,6 +93,61 @@ function openCardOverlay(item: WishlistItemView) {
     },
   }
   isOverlayOpen.value = true
+}
+
+// "Zum Inventar" (#196): the bought copies go into the inventory, starting
+// at the wished quantity, and come off the wish unless the box is unticked:
+// a wish that is met leaves the list, a bigger one keeps the rest.
+const addingItem = ref<WishlistItemView | null>(null)
+const isAddToInventoryOpen = ref(false)
+const addingCard = computed(() => {
+  const item = addingItem.value
+  return item ? { id: item.catalogCardId, name: item.name, nameDe: item.nameDe, type: item.type } : null
+})
+
+function openAddToInventory(item: WishlistItemView) {
+  addingItem.value = item
+  isAddToInventoryOpen.value = true
+}
+
+async function settleWish(item: WishlistItemView, added: number): Promise<number> {
+  const left = Math.max(0, item.quantity - added)
+  if (left === 0) {
+    await $fetch(`/api/wishlist/${item.id}`, { method: 'DELETE' })
+  }
+  else {
+    await $fetch(`/api/wishlist/${item.id}`, { method: 'PATCH', body: { quantity: left } })
+  }
+  return left
+}
+
+async function onAddedToInventory(result: { quantity: number, settleWish: boolean }) {
+  const item = addingItem.value
+  if (!item) {
+    return
+  }
+  // The collections' copy counts, shared with the other pages.
+  void refreshCollections()
+  const title = t('wishlist.toast.addedToInventory', { name: cardName(item), count: formatNumber(result.quantity, 'integer') }, result.quantity)
+  let description: string | undefined
+  if (result.settleWish) {
+    try {
+      const left = await settleWish(item, result.quantity)
+      description = left === 0 ? t('wishlist.toast.wishDone') : count('wishlist.toast.wishLeft', left)
+    }
+    catch {
+      // The copies are in; only the wish is stale. Say so, keep the wish.
+      toast.add({ title, description: t('wishlist.errors.settleFailed'), color: 'warning' })
+      await refresh()
+      return
+    }
+  }
+  toast.add({ title, description, color: 'success' })
+  // Owned counts changed; a removed wish may have emptied the last page.
+  await refresh()
+  if (data.value && data.value.items.length === 0 && page.value > 1) {
+    page.value -= 1
+  }
 }
 
 function previousPage() {
@@ -163,8 +220,18 @@ function nextPage() {
         @updated="onUpdated"
         @removed="onRemoved"
         @open="openCardOverlay(item)"
+        @add-to-inventory="openAddToInventory(item)"
       />
     </ul>
+
+    <InventoryAddToInventoryModal
+      v-model:open="isAddToInventoryOpen"
+      :card="addingCard"
+      :collections="collectionsData?.items ?? []"
+      :preset-quantity="addingItem?.quantity ?? 1"
+      :wished-quantity="addingItem?.quantity ?? 0"
+      @saved="onAddedToInventory"
+    />
 
     <CardDetailModal
       v-model:open="isOverlayOpen"

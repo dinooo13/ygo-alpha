@@ -14,7 +14,10 @@
     },
     "toast": {
       "removed": "Von der Wunschliste entfernt",
-      "added": "{name} auf die Wunschliste gesetzt ({count} Exemplar) | {name} auf die Wunschliste gesetzt ({count} Exemplare)"
+      "added": "{name} auf die Wunschliste gesetzt ({count} Exemplar) | {name} auf die Wunschliste gesetzt ({count} Exemplare)",
+      "addedToInventory": "{name} ins Inventar übernommen ({count} Exemplar) | {name} ins Inventar übernommen ({count} Exemplare)",
+      "wishDone": "Von der Wunschliste genommen.",
+      "wishLeft": "Noch {count} Exemplar auf der Wunschliste. | Noch {count} Exemplare auf der Wunschliste."
     },
     "button": {
       "add": "Zur Wunschliste",
@@ -27,11 +30,13 @@
       "noteFor": "Notiz für {name}",
       "decrease": "Ein Exemplar von {name} entfernen",
       "increase": "Ein Exemplar von {name} hinzufügen",
-      "quantityOf": "Anzahl von {name}"
+      "quantityOf": "Anzahl von {name}",
+      "addToInventory": "Zum Inventar"
     },
     "errors": {
       "updateFailed": "Die Wunschliste konnte nicht aktualisiert werden.",
-      "removeFailed": "Der Eintrag konnte nicht entfernt werden."
+      "removeFailed": "Der Eintrag konnte nicht entfernt werden.",
+      "settleFailed": "Die Karten sind im Inventar, aber die Wunschliste konnte nicht angepasst werden."
     }
   }
 }

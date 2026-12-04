@@ -84,7 +84,10 @@
       "noCard": "Bitte zuerst eine Karte auswählen.",
       "saveFailed": "Die Karte konnte nicht gespeichert werden.",
       "decrease": "Eine weniger",
-      "increase": "Eine mehr"
+      "increase": "Eine mehr",
+      "settleWish": "Von der Wunschliste abziehen",
+      "wishLeft": "Danach bleibt {count} Exemplar auf der Wunschliste. | Danach bleiben {count} Exemplare auf der Wunschliste.",
+      "wishDone": "Danach ist die Karte nicht mehr auf der Wunschliste."
     },
     "confirm": {
       "removeRow": {

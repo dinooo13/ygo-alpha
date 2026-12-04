@@ -186,6 +186,31 @@ test.describe('responsive layout at 390px', () => {
     expect(panelOverflow.scrollWidth).toBeLessThanOrEqual(panelOverflow.clientWidth)
   })
 
+  // #196: "Zum Inventar", the Cardmarket link (icon only) and "Entfernen" share one line.
+  test('a wishlist row keeps its actions on one line at 390px', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await registerAndLogin(page)
+    const added = await page.request.post('/api/wishlist', { data: { catalog_card_id: DARK_MAGICIAN } })
+    expect(added.ok()).toBe(true)
+
+    await page.goto('/wishlist')
+    await waitForHydration(page)
+    const row = page.locator('main li').filter({ hasText: CARD.darkMagician })
+    const actions = [
+      row.getByRole('button', { name: 'Zum Inventar' }),
+      row.getByRole('link', { name: `${CARD.darkMagician} bei Cardmarket (öffnet in neuem Tab)` }),
+      row.getByRole('button', { name: 'Entfernen', exact: true }),
+    ]
+    await expect(actions[1]!.getByText('Cardmarket')).toBeHidden()
+    const boxes = await Promise.all(actions.map(action => action.boundingBox()))
+    for (const box of boxes) {
+      expect(box!.height).toBeGreaterThanOrEqual(44)
+      expect(box!.y).toBe(boxes[0]!.y)
+    }
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(overflow).toBeLessThanOrEqual(0)
+  })
+
   test('hamburger opens a drawer with navigation and the user block', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await registerAndLogin(page)
