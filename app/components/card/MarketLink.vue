@@ -9,8 +9,8 @@
 import { cardmarketCardUrl } from '~~/shared/cardmarket'
 import { DEFAULT_APP_LOCALE, isAppLocale } from '~~/shared/locale'
 
-// The tooltip renders no element of its own: a parent's class (e.g. the
-// tile's `-ms-2`) goes to the button either way.
+// The tooltip renders no element of its own: a parent's class goes to the
+// button either way.
 defineOptions({ inheritAttrs: false })
 
 const props = withDefaults(defineProps<{
