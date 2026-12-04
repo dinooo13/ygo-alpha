@@ -49,6 +49,24 @@ describe('LayoutSaveStatus', () => {
     expect(status().exists()).toBe(false)
   })
 
+  it('shows nothing when mounted with a failed write still queued', async () => {
+    const { status } = await mountStatus({ pending: 1, error: true })
+    expect(status().exists()).toBe(false)
+  })
+
+  it('says "Speichert…" again when a retry clears the error while the queue is busy', async () => {
+    const { component, status } = await mountStatus()
+    await component.setProps({ pending: 1 })
+    await component.setProps({ error: true })
+    expect(status().exists()).toBe(false)
+
+    await component.setProps({ pending: 2, error: false })
+    expect(status().text()).toBe('Speichert…')
+
+    await component.setProps({ pending: 0 })
+    expect(status().text()).toBe('Gespeichert')
+  })
+
   it('says "Speichert…" while writes are queued, then "Gespeichert" for 2 s, then nothing', async () => {
     const { component, status } = await mountStatus()
 

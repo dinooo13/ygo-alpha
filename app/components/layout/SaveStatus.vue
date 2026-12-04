@@ -25,8 +25,7 @@ const props = withDefaults(defineProps<{
 const SAVED_FOR_MS = 2000
 
 const { t } = useI18n()
-// Writes already queued when it mounts show as "Speichert…" too.
-const state = ref<'idle' | 'saving' | 'saved'>(props.pending ? 'saving' : 'idle')
+type State = 'idle' | 'saving' | 'saved'
 let timer: ReturnType<typeof setTimeout> | undefined
 
 function clearTimer() {
@@ -36,29 +35,30 @@ function clearTimer() {
   }
 }
 
-watch(() => Boolean(props.pending), (busy) => {
-  clearTimer()
-  if (busy) {
-    state.value = 'saving'
-    return
-  }
-  if (props.error) {
-    state.value = 'idle'
-    return
-  }
-  state.value = 'saved'
-  timer = setTimeout(() => {
-    timer = undefined
-    state.value = 'idle'
-  }, SAVED_FOR_MS)
-})
+// A failure wins: it hides the status at once, even while its write is still
+// queued (the inventory editor reloads its rows inside the failed task).
+// Otherwise queued writes say "Speichert…", also when they were queued before
+// it mounted or when a retry clears the error while the queue is busy; and
+// only a queue that drains from "Speichert…" without an error says
+// "Gespeichert".
+function next(busy: boolean, failed: boolean, current: State): State {
+  if (failed) return 'idle'
+  if (busy) return 'saving'
+  return current === 'saving' ? 'saved' : current
+}
 
-// A failure hides the status at once, even while its write is still queued
-// (the inventory editor reloads its rows inside the failed task).
-watch(() => props.error, (failed) => {
-  if (failed) {
-    clearTimer()
-    state.value = 'idle'
+const state = ref<State>(next(Boolean(props.pending), props.error, 'idle'))
+
+watch([() => Boolean(props.pending), () => props.error], ([busy, failed]) => {
+  const to = next(busy, failed, state.value)
+  if (to === state.value) return
+  clearTimer()
+  state.value = to
+  if (to === 'saved') {
+    timer = setTimeout(() => {
+      timer = undefined
+      state.value = 'idle'
+    }, SAVED_FOR_MS)
   }
 })
 

@@ -4,7 +4,8 @@ import type { VueWrapper } from '@vue/test-utils'
 import { UApp } from '#components'
 import { expectRouteKept } from './route'
 
-type MountOptions = NonNullable<Parameters<typeof mountSuspended>[1]>
+/** As `mountSuspended`'s options, with `route` as a path only, so it can be checked. */
+type MountOptions = Omit<NonNullable<Parameters<typeof mountSuspended>[1]>, 'route'> & { route?: string }
 
 /**
  * `mountSuspended` inside `UApp`, as the real app renders: Nuxt UI's tooltips
@@ -21,7 +22,7 @@ export async function mountInApp(component: Component, options: MountOptions = {
     setup: () => () => h(UApp, null, { default: () => h(component, state) }),
   })
   const wrapper = await mountSuspended(InApp, rest) as unknown as VueWrapper
-  if (typeof rest.route === 'string') expectRouteKept(rest.route)
+  if (rest.route !== undefined) expectRouteKept(rest.route)
   wrapper.setProps = async (next: Record<string, unknown>) => {
     Object.assign(state, next)
     await nextTick()
