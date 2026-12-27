@@ -45,7 +45,7 @@ export default defineEventHandler(async (event) => {
 
   // Before `readBody`, so a refused turn stores nothing. Every exit path
   // from here on releases the lock once.
-  claimTurn(db, user.id)
+  claimTurn(db, user.id, id)
   let released = false
   const release = () => {
     if (!released) {

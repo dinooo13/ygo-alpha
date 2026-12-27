@@ -853,6 +853,68 @@ describe('startAssistantTurn: history, images and regenerate', () => {
     expect(storedMessages(conversationId)).toHaveLength(2)
   })
 
+  it('refuses to regenerate from a stale view: nothing is deleted, no model call (#203)', async () => {
+    const conversationId = newConversation()
+    const { model, calls } = scriptedModel([
+      call('add_to_inventory', { items: [{ catalogCardId: CARD.darkMagician, quantity: 1 }] }, { text: 'Vorschlag:' }),
+      text('Neue Antwort.'),
+    ])
+    const { turn } = await runTurn(conversationId, model, { body: userText('füge Dark Magician hinzu') })
+    const before = storedMessages(conversationId)
+
+    // A page that only knows the question: the answer came while it was elsewhere.
+    await expect(runTurn(conversationId, model, { body: { trigger: 'regenerate-message', lastMessageId: turn.userMessageId } }))
+      .rejects.toMatchObject({ statusCode: 409, data: { code: 'conversation_changed' } })
+    expect(storedMessages(conversationId)).toEqual(before)
+    expect(db.select().from(schema.assistantAction).all()).toHaveLength(1)
+    expect(calls).toHaveLength(1)
+
+    await runTurn(conversationId, model, { body: { trigger: 'regenerate-message', lastMessageId: turn.assistantMessageId } })
+    expect(storedMessages(conversationId).map(row => row.content)).toEqual(['füge Dark Magician hinzu', 'Neue Antwort.'])
+  })
+
+  it('compares with the last message a client is shown, not with an answer that never got a part (#203)', async () => {
+    const conversationId = newConversation()
+    const { model } = scriptedModel([text('Antwort.')])
+    const { turn } = await runTurn(conversationId, model, { body: userText('Hallo') })
+    // As a server that stopped midway leaves it.
+    db.update(schema.assistantMessage).set({ parts: [], content: '' }).where(eq(schema.assistantMessage.id, turn.assistantMessageId)).run()
+
+    await runTurn(conversationId, model, { body: { trigger: 'regenerate-message', lastMessageId: turn.userMessageId } })
+    expect(storedMessages(conversationId).map(row => row.content)).toEqual(['Hallo', 'Antwort.'])
+  })
+
+  it('never stores a message twice when it is sent again with its id (#203)', async () => {
+    const conversationId = newConversation()
+    const { model } = scriptedModel([text('Antwort.')])
+    const id = '0b6c3a3e-8a0c-4f0e-9d8f-2a1b3c4d5e6f'
+    const body = { trigger: 'submit-message', message: { id, role: 'user', parts: [{ type: 'text', text: 'Hallo' }] } }
+    await runTurn(conversationId, model, { body })
+    await expect(runTurn(conversationId, model, { body })).rejects.toMatchObject({ statusCode: 409, data: { code: 'conversation_changed' } })
+    expect(storedMessages(conversationId).map(row => row.content)).toEqual(['Hallo', 'Antwort.'])
+    // In another conversation it is only an id that is taken.
+    const other = newConversation()
+    await runTurn(other, model, { body })
+    expect(storedMessages(other)[0]!.id).not.toBe(id)
+  })
+
+  it('answers a question with photos again with the photos the client still has; they must be as many (#203)', async () => {
+    const conversationId = newConversation()
+    const { model, calls } = scriptedModel([text('Das ist Dark Magician.')])
+    const photo = { type: 'file', mediaType: 'image/png', url: 'data:image/png;base64,iVBORw0KGgo=' }
+    await runTurn(conversationId, model, { body: { trigger: 'submit-message', message: { role: 'user', parts: [{ type: 'text', text: 'Was ist das?' }, photo] } } })
+    const before = storedMessages(conversationId)
+
+    await expect(runTurn(conversationId, model, { body: { trigger: 'regenerate-message', files: [photo, photo] } }))
+      .rejects.toMatchObject({ statusCode: 400 })
+    expect(storedMessages(conversationId)).toEqual(before)
+
+    await runTurn(conversationId, model, { body: { trigger: 'regenerate-message', files: [photo] } })
+    expect(calls[1]!.prompt.at(-1)).toMatchObject({ role: 'user', content: [{ type: 'text', text: 'Was ist das?' }, { type: 'file', mediaType: 'image/png' }] })
+    expect(systemOf(calls[1]!)).toContain('This message contains one or more images')
+    expect(JSON.stringify(storedMessages(conversationId))).not.toContain('iVBORw0KGgo')
+  })
+
   it('shows the model an applied proposal as applied in the next turn, while the stored part stays as it was (#116)', async () => {
     const conversationId = newConversation()
     const { model, calls } = scriptedModel([

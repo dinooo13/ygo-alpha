@@ -78,4 +78,6 @@ export type AssistantTurnTrigger = 'submit-message' | 'regenerate-message'
 export interface AssistantUIConversation {
   conversation: AssistantConversationSummary
   messages: AssistantUIMessage[]
+  /** A turn of this conversation is still under way on the server. */
+  running: boolean
 }

@@ -184,7 +184,7 @@ describe('claimTurn', () => {
     configure({ '5h': 1 })
     const createdAt = Date.now() - HOUR
     addUsage(1_000_000, createdAt)
-    expect(refusal(() => claimTurn(db, 'user-a'))).toEqual({
+    expect(refusal(() => claimTurn(db, 'user-a', 'conv-1'))).toEqual({
       statusCode: 429,
       data: { code: 'budget_exhausted', params: { resetsAt: new Date(createdAt + 5 * HOUR).toISOString() } },
     })
@@ -193,14 +193,14 @@ describe('claimTurn', () => {
 
   it('answers 409 while a turn runs, also when that turn has used up the budget', () => {
     configure({ '5h': 0 })
-    claimTurnLock('user-a')
-    expect(refusal(() => claimTurn(db, 'user-a'))).toEqual({ statusCode: 409, data: { code: 'turn_in_progress' } })
+    claimTurnLock('user-a', 'conv-1')
+    expect(refusal(() => claimTurn(db, 'user-a', 'conv-1'))).toEqual({ statusCode: 409, data: { code: 'turn_in_progress' } })
   })
 
   it('claims the lock within the budget', () => {
     configure({ '5h': 1 })
     addUsage(999_999, Date.now())
-    claimTurn(db, 'user-a')
+    claimTurn(db, 'user-a', 'conv-1')
     expect(isTurnInFlight('user-a')).toBe(true)
   })
 })

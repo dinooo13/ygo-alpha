@@ -334,7 +334,8 @@ export interface AssistantTurn {
 /**
  * Starts one turn. Everything that can fail with an HTTP error runs before
  * the stream exists and throws: 404 for a foreign conversation, 400 for a
- * regenerate without a user message, 409 `regenerate_not_allowed`. Then:
+ * regenerate without a user message or with other photos than the question's,
+ * 409 `regenerate_not_allowed`, 409 `conversation_changed`. Then:
  * the user message is stored (submit; the title comes from the first
  * message, also when the turn fails later) or the answer to regenerate is
  * deleted, the empty assistant message is inserted, and the returned stream
@@ -355,7 +356,7 @@ export function startAssistantTurn(options: AssistantTurnOptions): AssistantTurn
       .where(eq(assistantMessage.conversationId, conversationId)).limit(1).get()
     userRow = persistUserMessage(db, {
       conversationId,
-      id: chooseUserMessageId(db, request.clientMessageId),
+      id: chooseUserMessageId(db, conversationId, request.clientMessageId),
       text: request.text,
       imageCount: request.images.length,
     })
@@ -370,7 +371,7 @@ export function startAssistantTurn(options: AssistantTurnOptions): AssistantTurn
     }
   }
   else {
-    userRow = deleteRegeneratableTail(db, conversationId)
+    userRow = deleteRegeneratableTail(db, conversationId, request)
   }
 
   // The model's history: the stored messages (the current one included),
@@ -381,7 +382,7 @@ export function startAssistantTurn(options: AssistantTurnOptions): AssistantTurn
       ? {
           ...message,
           parts: [
-            ...(request.text !== '' ? [{ type: 'text' as const, text: request.text }] : []),
+            ...message.parts.filter(part => part.type === 'text'),
             ...request.images.map(image => ({ type: 'file' as const, mediaType: image.mediaType, url: image.url })),
           ],
         }

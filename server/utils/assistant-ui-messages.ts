@@ -38,6 +38,11 @@ function badRequest(message: string): never {
   throw createError({ statusCode: 400, statusMessage: message })
 }
 
+/** The client acts on a thread that isn't the stored one any more: it has to load it again. */
+function conversationChanged(): never {
+  throw createError({ statusCode: 409, statusMessage: 'The conversation has changed', data: { code: 'conversation_changed' } })
+}
+
 /** A tool part as built here (the SDK's type is keyed by our tool names; legacy rows may name any tool). */
 function toolPart(fields: {
   name: string
@@ -231,6 +236,11 @@ export function hydrateUiParts(
   })
 }
 
+/** A turn still running has an empty answer until its first step ends; a cancelled one may stay empty. */
+function isShownMessage(message: AssistantUIMessage): boolean {
+  return message.role !== 'assistant' || message.metadata?.cancelled === true || !isEmptyAssistantParts(message.parts)
+}
+
 /** Every message of a conversation (the caller checks ownership) as UIMessages, hydrated for display; the still-empty answer of a running turn is left out. */
 export function loadUiMessages(db: Db, userId: string, conversationId: string): AssistantUIMessage[] {
   const rows = loadRows(db, conversationId)
@@ -254,8 +264,7 @@ export function loadUiMessages(db: Db, userId: string, conversationId: string): 
   const cardNames = resolveCardNames(db, parts.map(toolPartCardId))
 
   return messages
-    // A turn still running has an empty answer until its first step ends; a cancelled one may stay empty.
-    .filter(message => message.role !== 'assistant' || message.metadata?.cancelled === true || !isEmptyAssistantParts(message.parts))
+    .filter(isShownMessage)
     .map(message => ({ ...message, parts: hydrateUiParts(message.parts, viewsById, deckNames, cardNames) }))
 }
 
@@ -394,11 +403,6 @@ function bumpConversation(db: Db, conversationId: string, now: Date): void {
   db.update(assistantConversation).set({ updatedAt: now }).where(eq(assistantConversation.id, conversationId)).run()
 }
 
-/** Whether a message id is free to use for a new row. */
-export function isMessageIdFree(db: Db, id: string): boolean {
-  return !db.select({ id: assistantMessage.id }).from(assistantMessage).where(eq(assistantMessage.id, id)).get()
-}
-
 /**
  * Stores the user's message: its text and one `data-image` placeholder per
  * photo — the image bytes are never stored (ADR 0010). The legacy
@@ -482,9 +486,18 @@ export function touchConversation(db: Db, conversationId: string): void {
  * `regenerate_not_allowed`). Nothing after the last user message (a turn
  * that failed) is fine: the turn simply runs again. Returns the last user
  * message's row.
+ *
+ * Checked before anything is deleted: the client's `lastMessageId` must still
+ * be the thread's last message (else 409 `conversation_changed`: it would
+ * replace an answer its user never saw), and photos sent again must be as many
+ * as the question had (else 400).
  */
-export function deleteRegeneratableTail(db: Db, conversationId: string): MessageRow {
+export function deleteRegeneratableTail(db: Db, conversationId: string, client: Pick<AssistantTurnRequest, 'lastMessageId' | 'images'>): MessageRow {
   const rows = loadRows(db, conversationId)
+  const messages = legacyRowsToUIMessages(rows, new Map()).filter(isShownMessage)
+  if (client.lastMessageId !== undefined && messages.at(-1)?.id !== client.lastMessageId) {
+    conversationChanged()
+  }
   let lastUserIndex = -1
   for (let i = rows.length - 1; i >= 0; i--) {
     if (rows[i]!.role === 'user') {
@@ -494,6 +507,10 @@ export function deleteRegeneratableTail(db: Db, conversationId: string): Message
   }
   if (lastUserIndex < 0) {
     badRequest('There is no message to regenerate an answer for')
+  }
+  const photos = messages.find(message => message.id === rows[lastUserIndex]!.id)!.parts.filter(part => part.type === 'data-image')
+  if (client.images.length > 0 && client.images.length !== photos.length) {
+    badRequest('files must be the photos of the message to answer again')
   }
   const tail = rows.slice(lastUserIndex + 1)
   if (tail.length > 0) {
@@ -529,9 +546,14 @@ export interface AssistantTurnRequest {
   clientMessageId?: string
   /** submit: the message's trimmed text ('' when it only carries photos). */
   text: string
-  /** submit: the photos, sent to the model in this turn only. */
+  /** The photos, sent to the model in this turn only; for a regenerate those of the question, if the client still has them. */
   images: AssistantTurnImage[]
+  /** regenerate: the last message the client knows of (missing from a tab opened before #203). */
+  lastMessageId?: string
 }
+
+/** Far above a UUID; rows of the former engine may have other ids. */
+const MESSAGE_ID_MAX = 200
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -553,11 +575,12 @@ export function decodedByteSizeOfDataUrl(dataUrl: string): number {
  * Validates a turn request as the AI SDK's chat transport sends it (only the
  * newest message; the server reads the history from the database and never
  * trusts client history): `{ trigger, message }`, where a submitted message
- * is a user UIMessage of text and `file` parts. The limits: text ≤ 20,000
- * characters, ≤ 6 images, jpeg/png/webp data URLs, ≤ 12 MB decoded in
- * total (the decoded size, not the data URL's length). Nothing of the
- * client's JSON is passed on; the turn builds its own message from the
- * result.
+ * is a user UIMessage of text and `file` parts; or `{ trigger, lastMessageId?,
+ * files? }` for a regenerate, whose `files` are the question's photos once
+ * more (they are never stored). The limits: text ≤ 20,000 characters, ≤ 6
+ * images, jpeg/png/webp data URLs, ≤ 12 MB decoded in total (the decoded
+ * size, not the data URL's length). Nothing of the client's JSON is passed
+ * on; the turn builds its own message from the result.
  */
 export function validateAssistantTurnRequest(body: unknown): AssistantTurnRequest {
   if (!isRecord(body)) {
@@ -568,7 +591,15 @@ export function validateAssistantTurnRequest(body: unknown): AssistantTurnReques
     badRequest('trigger must be "submit-message" or "regenerate-message"')
   }
   if (trigger === 'regenerate-message') {
-    return { trigger, text: '', images: [] }
+    const { lastMessageId, files } = body
+    if (lastMessageId !== undefined && (typeof lastMessageId !== 'string' || lastMessageId === '' || lastMessageId.length > MESSAGE_ID_MAX)) {
+      badRequest('lastMessageId must be a message id')
+    }
+    const { text, images } = files === undefined ? { text: '', images: [] } : validateMessageParts(files)
+    if (text !== '') {
+      badRequest('files may only contain file parts')
+    }
+    return { trigger, ...(lastMessageId ? { lastMessageId } : {}), text: '', images }
   }
 
   const message = body.message
@@ -578,15 +609,25 @@ export function validateAssistantTurnRequest(body: unknown): AssistantTurnReques
   if (message.role !== 'user') {
     badRequest('message.role must be "user"')
   }
-  if (!Array.isArray(message.parts)) {
-    badRequest('message.parts must be an array')
+  const { text, images } = validateMessageParts(message.parts)
+  if (text === '' && images.length === 0) {
+    badRequest('text or images is required')
   }
 
+  const clientMessageId = typeof message.id === 'string' && UUID_PATTERN.test(message.id) ? message.id : undefined
+  return { trigger, ...(clientMessageId ? { clientMessageId } : {}), text, images }
+}
+
+/** The trimmed text and the photos of a list of text and `file` parts, within the limits. */
+function validateMessageParts(parts: unknown): { text: string, images: AssistantTurnImage[] } {
+  if (!Array.isArray(parts)) {
+    badRequest('message parts must be an array')
+  }
   const texts: string[] = []
   const images: AssistantTurnImage[] = []
-  for (const part of message.parts) {
+  for (const part of parts) {
     if (!isRecord(part)) {
-      badRequest('message.parts must contain objects')
+      badRequest('message parts must be objects')
     }
     if (part.type === 'text') {
       if (typeof part.text !== 'string') {
@@ -604,7 +645,7 @@ export function validateAssistantTurnRequest(body: unknown): AssistantTurnReques
       images.push({ mediaType, url: part.url })
     }
     else {
-      badRequest('message.parts may only contain text and file parts')
+      badRequest('message parts may only be text and file parts')
     }
   }
 
@@ -619,15 +660,20 @@ export function validateAssistantTurnRequest(body: unknown): AssistantTurnReques
   if (totalBytes > ASSISTANT_MESSAGE_TOTAL_BYTES_MAX) {
     badRequest('images are too large in total')
   }
-  if (text === '' && images.length === 0) {
-    badRequest('text or images is required')
-  }
-
-  const clientMessageId = typeof message.id === 'string' && UUID_PATTERN.test(message.id) ? message.id : undefined
-  return { trigger, ...(clientMessageId ? { clientMessageId } : {}), text, images }
+  return { text, images }
 }
 
-/** A new message id: the client's when it is a free UUID, else a server one. */
-export function chooseUserMessageId(db: Db, clientMessageId: string | undefined): string {
-  return clientMessageId && isMessageIdFree(db, clientMessageId) ? clientMessageId : randomUUID()
+/**
+ * A new message id: the client's when it is a free UUID, else a server one.
+ * One this conversation already has is a message sent twice (its first
+ * response got lost): 409 `conversation_changed`, nothing is stored again.
+ */
+export function chooseUserMessageId(db: Db, conversationId: string, clientMessageId: string | undefined): string {
+  const taken = clientMessageId === undefined
+    ? undefined
+    : db.select({ conversationId: assistantMessage.conversationId }).from(assistantMessage).where(eq(assistantMessage.id, clientMessageId)).get()
+  if (taken?.conversationId === conversationId) {
+    conversationChanged()
+  }
+  return clientMessageId !== undefined && !taken ? clientMessageId : randomUUID()
 }
