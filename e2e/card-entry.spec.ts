@@ -132,6 +132,8 @@ test.describe('Schnellerfassung', () => {
     for (const [index, rarity] of ['Ultra Rare (UR)', 'Quarter Century Secret Rare (QCScR)', 'Ultra Rare (UR)'].entries()) {
       await rarities.nth(index).click()
       await page.getByRole('option', { name: rarity, exact: true }).click()
+      // The menu fades out; the next one has the same options.
+      await expect(page.getByRole('option')).toHaveCount(0)
     }
 
     await page.getByRole('button', { name: 'Alle speichern' }).click()
