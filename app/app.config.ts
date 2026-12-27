@@ -87,12 +87,14 @@ export default defineAppConfig({
     // messages. Answers are plain text over its full width, without avatar or
     // bubble; ChatThread.vue draws the user's muted bubble, since photos stand
     // above it. The actions are a row of their own under the message, there
-    // on hover, on keyboard focus and always on touch.
+    // on hover, on keyboard focus and always on touch. Under a question the
+    // row reaches into the gap (`-mb-5`), so the answer stands close to it.
     chatMessages: {
       slots: {
         root: 'gap-5 lg:gap-6 px-0',
         viewport: 'sticky top-auto bottom-2 h-0 z-10',
-        autoScroll: 'bottom-2 bg-default shadow-lift',
+        // 32px to look at, 44px to hit below `lg`.
+        autoScroll: 'bottom-2 bg-default shadow-lift max-lg:after:absolute max-lg:after:-inset-1.5',
       },
     },
     chatMessage: {
@@ -104,7 +106,7 @@ export default defineAppConfig({
         side: {
           right: {
             container: 'max-w-[85%]',
-            actions: 'justify-end ms-0 lg:ms-0 -me-3.5 lg:-me-1.5',
+            actions: 'justify-end ms-0 lg:ms-0 -me-3.5 lg:-me-1.5 -mb-5',
           },
         },
         compact: {
