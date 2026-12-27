@@ -138,6 +138,9 @@ interface ChangeRow {
   amount: string
 }
 
+/** Some rows go to a collection and others don't: then the latter say so. */
+const hasMixedCollections = computed(() => rows.value.some(row => typeof row.collectionId === 'string') && rows.value.some(row => row.collectionId === null))
+
 function rowDetails(row: Record<string, unknown>): string {
   const details: string[] = []
   if (typeof row.printing === 'string') {
@@ -150,6 +153,9 @@ function rowDetails(row: Record<string, unknown>): string {
   // gone or the server couldn't resolve it.
   if (typeof row.collectionId === 'string') {
     details.push(props.action.display?.collectionNames?.[row.collectionId] ?? t('assistant.action.unknownCollection'))
+  }
+  else if (row.collectionId === null && hasMixedCollections.value) {
+    details.push(t('inventory.noCollection'))
   }
   return details.join(' · ')
 }
