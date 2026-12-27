@@ -45,4 +45,5 @@ mark the old as superseded.
 | [0035](0035-published-docker-image.md) | A published Docker image on GHCR | Accepted |
 | [0036](0036-physical-and-virtual-decks.md) | Physical and virtual decks | Accepted |
 | [0037](0037-master-duel-format.md) | Master Duel as a built-in format with a hand-refreshed banlist | Accepted |
+| [0038](0038-drawn-printing-cards.md) | Drawn printing cards in the card language | Accepted (assets, type line and mapping done; artwork route and drawing follow) |
 | [0039](0039-assistant-usage-budget.md) | One assistant model and a usage budget per user | Accepted |
