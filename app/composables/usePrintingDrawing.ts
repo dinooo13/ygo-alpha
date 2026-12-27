@@ -8,10 +8,11 @@ export interface PrintingDrawingRequest {
 }
 
 // Without this the frame is empty for a moment when the picture changes.
+// Rejects when the picture is broken.
 async function decodeImage(url: string) {
   const image = new Image()
   image.src = url
-  await image.decode().catch(() => {})
+  await image.decode()
 }
 
 /**
@@ -32,7 +33,7 @@ export function usePrintingDrawing(request: MaybeRefOrGetter<PrintingDrawingRequ
     drawing.value = next
   }
 
-  async function draw() {
+  async function draw(retry = false) {
     controller?.abort()
     const current = toValue(request)
     if (!current) {
@@ -43,21 +44,27 @@ export function usePrintingDrawing(request: MaybeRefOrGetter<PrintingDrawingRequ
     const { signal } = controller = new AbortController()
     state.value = 'drawing'
     try {
-      let blob = await readDrawing(current.key)
+      // The cached drawing may be what failed.
+      let blob = retry ? null : await readDrawing(current.key)
       // The condition keeps the library out of the server bundle.
       if (!blob && import.meta.client) {
         const { renderPrintingCard } = await import('~/utils/printing-card/renderer')
-        blob = await renderPrintingCard(current.data, signal)
+        // A hung artwork request would be reused under the same URL.
+        const data = retry ? { ...current.data, artwork: `${current.data.artwork}?retry=${Date.now()}` } : current.data
+        blob = await renderPrintingCard(data, signal)
         void storeDrawing(current.key, blob)
       }
       if (!blob || signal.aborted) {
         return
       }
       const url = URL.createObjectURL(blob)
-      await decodeImage(url)
-      if (signal.aborted) {
+      try {
+        await decodeImage(url)
+        signal.throwIfAborted()
+      }
+      catch (error) {
         URL.revokeObjectURL(url)
-        return
+        throw error
       }
       show({ url, setCode: current.data.cardNumber })
       state.value = 'drawn'
@@ -70,12 +77,12 @@ export function usePrintingDrawing(request: MaybeRefOrGetter<PrintingDrawingRequ
     }
   }
 
-  watch(() => toValue(request)?.key, draw, { immediate: true })
+  watch(() => toValue(request)?.key, () => draw(), { immediate: true })
 
   onScopeDispose(() => {
     controller?.abort()
     show(null)
   })
 
-  return { drawing, state, retry: draw }
+  return { drawing, state, retry: () => draw(true) }
 }
