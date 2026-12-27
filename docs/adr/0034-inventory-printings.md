@@ -103,7 +103,8 @@ and codes never contradict each other.
    without usable data for it, the full list shows at once. A set code with
    a single listed rarity picks it. Quick entry does the same under a typed
    set code: a single rarity is preselected, several ask for a pick, none
-   leave it open. "Liste" rows show "LC01-EN004 (QCScR)" (the set name on
+   leave it open. Since #208 every quick entry row with a card selected has
+   both pickers, also without a typed set code. "Liste" rows show "LC01-EN004 (QCScR)" (the set name on
    hover), "Galerie" tiles the known printings with their copies, and the
    inventory filter has "Set / Printing" (the sets of the owned set codes
    and "Printing unbekannt", as a row filter). The assistant's tool takes an

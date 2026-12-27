@@ -106,6 +106,14 @@ describe('parseEntryLine', () => {
     expect(parseEntryLine(`Dark Magician (${setCode})`)).toMatchObject({ query: 'Dark Magician', setCode })
   })
 
+  it('reads an X in a set code as part of it, not as a quantity (#208)', () => {
+    expect(parseEntryLine('L26D-ENX43')).toMatchObject({ quantity: 1, query: 'L26D-ENX43', setCode: 'L26D-ENX43' })
+    expect(parseEntryLine('3 L26D-ENX01')).toMatchObject({ quantity: 3, setCode: 'L26D-ENX01' })
+    expect(parseEntryLine('L26D-ENX43 x2')).toMatchObject({ quantity: 2, setCode: 'L26D-ENX43' })
+    expect(parseEntryLine('LEDD-ENA13x2')).toMatchObject({ quantity: 2, setCode: 'LEDD-ENA13' })
+    expect(parseEntryLine('3xSDY-006')).toMatchObject({ quantity: 3, setCode: 'SDY-006' })
+  })
+
   it.each(['TG-SX1', 'TG1-EM1', 'TGX3-DX2'])('reads the card name %s as a name', (name) => {
     expect(parseEntryLine(name)).not.toHaveProperty('setCode')
   })

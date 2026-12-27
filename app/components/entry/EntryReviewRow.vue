@@ -93,6 +93,14 @@ const setCodesWanted = ref(false)
 const { setCodes: loadedSetCodes, loading: setCodesLoading } = useCardPrintings(
   () => setCodesWanted.value ? props.row.selectedCardId : null,
 )
+async function loadSetCodes() {
+  // A failed load leaves the list empty: opening the menu tries again.
+  if (setCodesWanted.value && !setCodesLoading.value && loadedSetCodes.value.length === 0) {
+    setCodesWanted.value = false
+    await nextTick()
+  }
+  setCodesWanted.value = true
+}
 // The row's own set code is always listed, also while (or if never) loaded.
 const setCodes = computed(() => {
   const own = props.row.printing
@@ -272,7 +280,7 @@ function onPicked(card: PickedCatalogCard) {
         :loading="setCodesLoading"
         :ask-rarity="askRarity"
         :label="row.raw"
-        @open-set-codes="() => { setCodesWanted = true }"
+        @open-set-codes="loadSetCodes"
       />
       <p
         v-if="row.printing && askRarity"
