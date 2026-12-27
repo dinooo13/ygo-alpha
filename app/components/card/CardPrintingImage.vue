@@ -159,9 +159,10 @@ function onRetry() {
           data-testid="card-printing"
         />
       </UFormField>
+      <!-- Keeps its line, so what is below doesn't jump while it draws. -->
       <p
         role="status"
-        class="text-xs text-muted"
+        class="min-h-4 text-xs text-muted"
       >
         <template v-if="state === 'drawing'">
           {{ t('card.printing.drawing') }}
