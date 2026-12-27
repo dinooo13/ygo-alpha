@@ -191,7 +191,7 @@ function onSaved(result: { created: number, merged: number }) {
           v-else-if="tooManyRows"
           class="text-xs text-warning"
         >
-          {{ t('quickEntry.list.tooManyRows', { count: n(listRowCount, 'integer'), free: n(freeRows, 'integer') }) }}
+          {{ t('quickEntry.list.tooManyRows', { count: n(listRowCount, 'integer'), free: n(freeRows, 'integer') }, listRowCount) }}
         </p>
 
         <UButton
