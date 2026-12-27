@@ -22,7 +22,7 @@
     "confirm": {
       "delete": {
         "title": "Delete collection",
-        "description": "Delete \"{name}\"? The cards are kept and move to \"All cards\"."
+        "description": "Delete \"{name}\"? The cards are kept and move to \"No collection\"."
       }
     },
     "errors": {

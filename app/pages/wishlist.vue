@@ -57,6 +57,10 @@ function onUpdated(updated: WishlistItemView) {
   }
 }
 
+// A refresh after a removal keeps the list mounted: the skeleton would unmount
+// the other rows and drop the answers to their queued writes (#199).
+const refreshingQuietly = ref(false)
+
 async function onRemoved(id: string) {
   if (!data.value) {
     return
@@ -72,7 +76,13 @@ async function onRemoved(id: string) {
     page.value -= 1
   }
   else {
-    await refresh()
+    refreshingQuietly.value = true
+    try {
+      await refresh()
+    }
+    finally {
+      refreshingQuietly.value = false
+    }
   }
 }
 
@@ -198,7 +208,7 @@ function nextPage() {
     />
 
     <div
-      v-if="pending"
+      v-if="pending && !refreshingQuietly"
       class="space-y-2"
     >
       <USkeleton
