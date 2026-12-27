@@ -25,6 +25,8 @@ const state = vi.hoisted(() => ({
   collections: { items: [{ id: 'col-1', name: 'Binder', description: null, cardCount: 0, visibility: 'private' }], allCount: 0 },
   /** When set, the wishlist's `refresh()` is pending until this settles. */
   wishlistRefresh: null as null | (() => Promise<void>),
+  /** When set, what the wishlist's `refresh()` loads. */
+  wishlistAfterRefresh: null as null | WishlistResponse,
 }))
 
 // `useOwnProfile()` shares its `/api/profile` fetch across every page that
@@ -39,6 +41,7 @@ mockNuxtImport('useFetch', () => {
     if (resolvedUrl === '/api/collections') {
       return { data: ref(state.collections), pending: ref(false), error: ref(null), refresh: vi.fn() }
     }
+    const data = ref(state.wishlist)
     const pending = ref(false)
     const refresh = vi.fn(async () => {
       if (!state.wishlistRefresh) {
@@ -47,12 +50,15 @@ mockNuxtImport('useFetch', () => {
       pending.value = true
       try {
         await state.wishlistRefresh()
+        if (state.wishlistAfterRefresh) {
+          data.value = state.wishlistAfterRefresh
+        }
       }
       finally {
         pending.value = false
       }
     })
-    return { data: ref(state.wishlist), pending, error: ref(null), refresh }
+    return { data, pending, error: ref(null), refresh }
   }
 })
 
@@ -60,6 +66,7 @@ enableAutoUnmount(afterEach)
 
 afterEach(async () => {
   state.wishlistRefresh = null
+  state.wishlistAfterRefresh = null
   vi.unstubAllGlobals()
   await setTestLocale('de')
 })
@@ -374,6 +381,37 @@ describe('wishlist save status', () => {
     await flushPromises()
     expect(component.find<HTMLInputElement>('input[aria-label="Anzahl von Kuriboh"]').element.value).toBe('2')
     expect(status().text()).toBe('Gespeichert')
+  })
+
+  it('keeps an edit confirmed while a removal refresh runs, even if the refresh loads an older list', async () => {
+    state.wishlist = {
+      items: [item({ quantity: 1 }), item({ id: 'wish-2', catalogCardId: 2, name: 'Mirror Force' })],
+      total: 2,
+      page: 1,
+      pageSize: 24,
+    }
+    // The refresh's list was read before Kuriboh's PATCH landed.
+    state.wishlistAfterRefresh = { items: [item({ quantity: 1 })], total: 1, page: 1, pageSize: 24 }
+    let settleRefresh!: () => void
+    state.wishlistRefresh = () => new Promise<void>((resolve) => {
+      settleRefresh = resolve
+    })
+    vi.stubGlobal('$fetch', vi.fn((url: string, options?: { method?: string }) => (url === '/api/wishlist/wish-1' && options?.method === 'PATCH'
+      ? Promise.resolve(item({ quantity: 2 }))
+      : Promise.resolve(null))))
+    const component = await mountInApp(WishlistPage)
+    const quantity = () => component.find<HTMLInputElement>('input[aria-label="Anzahl von Kuriboh"]').element.value
+
+    await component.find('button[aria-label="Mirror Force von der Wunschliste entfernen"]').trigger('click')
+    await flushPromises()
+    await component.find(plus).trigger('click')
+    await flushPromises()
+    expect(quantity()).toBe('2')
+
+    settleRefresh()
+    await flushPromises()
+    expect(component.findAll('li')).toHaveLength(1)
+    expect(quantity()).toBe('2')
   })
 })
 
