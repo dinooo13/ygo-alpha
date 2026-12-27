@@ -73,8 +73,8 @@ semi-limited cards are badged right in the list.
 
 - **Built in:** TCG Advanced, OCG, Master Duel, GOAT Format, Edison, Classic Plus and No banlist.
 - **Make your own house rules:** clone a format or start from scratch. Combine deck sizes, copy limits,
-  an official banlist, specific banned or limited cards, and filters such as *"only cards released before
-  2006"* or *"effect monsters limited to one copy"*.
+  an official banlist, specific banned or limited cards (paste a whole list at once), and filters such as
+  *"only cards released before 2006"* or *"effect monsters limited to one copy"*.
 - Legality is **never stored**. It is recomputed on every read, so a changed card, format or catalog shows up at once.
 
 ### An assistant that knows your binder

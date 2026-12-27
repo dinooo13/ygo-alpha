@@ -397,6 +397,15 @@ sets, card ids, level/ATK/DEF ranges, a name substring, an effect flag, and a
 release cut-off. All provided fields are ANDed, the values inside one field are
 ORed, and an empty filter matches every card.
 
+"Liste einfügen" beside the card search of a `card_status` rule takes a pasted
+list, one card per line (`app/components/formats/CardListModal.vue`). It is
+matched by quick entry's `POST /api/inventory/entry/suggest`, 50 lines per
+request. A line that names exactly one card by name (German or English), set
+code or passcode goes straight into the rule; similar names and lines without a
+match stay in the dialog until a card is picked or they are skipped. Quantities
+are ignored, cards already in the rule are left out, and a rule holds at most
+200 cards (`MAX_FILTER_ENTRIES`).
+
 ### Validation semantics
 
 - Copies are counted across **main + extra + side**. The effective limit per

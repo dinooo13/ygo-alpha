@@ -533,6 +533,7 @@ async function save() {
               </p>
               <p
                 class="mt-0.5 text-sm text-highlighted"
+                :class="{ 'line-clamp-3': rule.kind === 'card_status' }"
                 :data-testid="`rule-summary-${index}`"
               >
                 {{ summaryFor(rule) }}
@@ -610,6 +611,7 @@ async function save() {
             <FormatsCardStatusPicker
               v-model="rule.cardIds"
               :card-names="cardNames"
+              :status-label="t(`formats.cardStatus.${rule.status}`)"
               :disabled="readonly"
               @resolved="onCardsResolved"
             />

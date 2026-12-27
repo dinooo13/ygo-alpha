@@ -1,9 +1,12 @@
 <script setup lang="ts">
 // Picks individual catalog cards for a `card_status` rule: a debounced search
-// against /api/catalog/cards plus removable chips for the selected cards.
+// against /api/catalog/cards plus removable chips for the selected cards, and
+// "Liste einfügen" for many cards at once (#218).
 // Names of already-selected cards come from the format response
 // (`cardNames`, already in the card language), so editing a saved rule never
 // shows bare passcodes.
+
+import type { EntryCandidate } from '~/utils/card-entry'
 
 interface CatalogSearchItem {
   id: number
@@ -15,6 +18,8 @@ interface CatalogSearchItem {
 const props = defineProps<{
   modelValue: number[]
   cardNames: Record<string, string>
+  /** The rule's status in words; the list dialog says which rule it fills. */
+  statusLabel: string
   disabled?: boolean
   label?: string
 }>()
@@ -71,6 +76,14 @@ function addCard(card: CatalogSearchItem) {
   results.value = []
 }
 
+const isListOpen = ref(false)
+
+/** `cards` are new to the rule (CardListModal). */
+function addListCards(cards: EntryCandidate[]) {
+  emit('resolved', cards.map(card => ({ id: card.cardId, name: cardName(card) })))
+  emit('update:modelValue', [...props.modelValue, ...cards.map(card => card.cardId)])
+}
+
 function removeCard(id: number) {
   emit('update:modelValue', props.modelValue.filter(entry => entry !== id))
 }
@@ -78,9 +91,11 @@ function removeCard(id: number) {
 
 <template>
   <div class="space-y-2">
+    <!-- A pasted banlist is 100 cards and more: it scrolls instead of pushing
+         the rest of the format off the page. -->
     <div
       v-if="modelValue.length > 0"
-      class="flex flex-wrap gap-1.5"
+      class="flex max-h-72 flex-wrap gap-1.5 overflow-y-auto"
     >
       <span
         v-for="id in modelValue"
@@ -107,13 +122,23 @@ function removeCard(id: number) {
       {{ t('formats.cardPicker.none') }}
     </p>
 
-    <UInput
-      v-model="search"
-      icon="i-lucide-search"
-      :disabled="disabled"
-      :placeholder="t('formats.cardPicker.searchPlaceholder')"
-      :aria-label="label ?? t('formats.cardPicker.searchLabel')"
-    />
+    <div class="flex flex-wrap items-center gap-2">
+      <UInput
+        v-model="search"
+        icon="i-lucide-search"
+        :disabled="disabled"
+        :placeholder="t('formats.cardPicker.searchPlaceholder')"
+        :aria-label="label ?? t('formats.cardPicker.searchLabel')"
+      />
+      <UButton
+        v-if="!disabled"
+        icon="i-lucide-clipboard-paste"
+        color="neutral"
+        variant="outline"
+        :label="t('formats.cardList.button')"
+        @click="() => { isListOpen = true }"
+      />
+    </div>
 
     <ul
       v-if="results.length > 0"
@@ -141,5 +166,13 @@ function removeCard(id: number) {
     >
       {{ t('formats.cardPicker.searching') }}
     </p>
+
+    <FormatsCardListModal
+      v-if="!disabled"
+      v-model:open="isListOpen"
+      :status-label="statusLabel"
+      :card-ids="modelValue"
+      @add="addListCards"
+    />
   </div>
 </template>
