@@ -491,8 +491,8 @@ interface FakeToolCall { toolName: string, input: Record<string, unknown> | stri
 interface FakeTurn {
   text: string
   toolCalls: FakeToolCall[]
-  /** Streams the text word by word with a delay (the cancel test needs an answer that takes a while). */
-  slow?: boolean
+  /** Streams everything in small pieces with this pause between them, so a running turn can be seen and stopped. */
+  chunkDelayMs?: number
   /** Streamed as the model's reasoning before the text (#128). */
   reasoning?: string
   /** The output tokens the answer reports; default `FAKE_OUTPUT_TOKENS`. */
@@ -611,13 +611,41 @@ const FAKE_EMPTY_ARGUMENTS_TRIGGER = 'leere argumente'
 const FAKE_TEXT_TOOL_CALL_TRIGGER = 'text-werkzeug'
 /** Test trigger: a long answer streamed slowly, so "Abbrechen" can stop it midway. */
 const FAKE_SLOW_TRIGGER = 'langsame antwort'
-/** Per word of the slow answer. */
 const FAKE_SLOW_CHUNK_DELAY_MS = 250
 const FAKE_SLOW_TEXT = Array.from({ length: 60 }, (_, index) => `Wort${index + 1}`).join(' ')
 /** Test trigger (#128): "zeige karte 46986414" calls get_card with that id. */
 const FAKE_GET_CARD_PATTERN = /\bkarte\s+(\d+)\b/i
 /** Test trigger (#128): an answer with reasoning before its text. */
 const FAKE_REASONING_TRIGGER = 'denk nach'
+
+/** Test trigger (#203): the same, with reasoning that takes a few seconds. */
+const FAKE_SLOW_REASONING_TRIGGER = 'denk lange nach'
+const FAKE_SLOW_REASONING_TEXT = 'Ich gehe die Karten der Reihe nach durch und wäge ab, welche am besten zusammenpassen.'
+
+/** Test trigger (#203): reasoning and three tool calls in a row, then a Markdown answer; "lange recherche" does it slowly. */
+const FAKE_RESEARCH_TRIGGER = 'recherche'
+const FAKE_SLOW_RESEARCH_TRIGGER = 'lange recherche'
+const FAKE_SLOW_RESEARCH_CHUNK_DELAY_MS = 500
+const FAKE_RESEARCH_CALLS: FakeToolCall[] = [
+  { toolName: 'search_catalog', input: { query: 'Blue-Eyes' } },
+  { toolName: 'search_inventory', input: { query: 'Blue-Eyes' } },
+  { toolName: 'list_decks', input: {} },
+]
+const FAKE_RESEARCH_TEXT = [
+  'Die Recherche ist **fertig**. Das habe ich geprüft:',
+  '',
+  '- **Katalog:** alle Karten mit „Blue-Eyes“ im Namen',
+  '- **Inventar:** welche davon du besitzt',
+  '- **Decks:** wo sie schon stecken könnten',
+  '',
+  'Als Nächstes würde ich `Blue-Eyes White Dragon` dreimal einplanen.',
+].join('\n')
+
+/** Test trigger (#203): "baue ein deck" proposes a deck with the cards of the last search. */
+const FAKE_CREATE_DECK_TRIGGER = 'baue ein deck'
+
+/** Test trigger (#203): the provider fails for good, before any answer. */
+const FAKE_PROVIDER_ERROR_TRIGGER = 'anbieter-fehler'
 
 /** Test trigger (#203): an answer that reports a million output tokens, to use up a budget in one turn. */
 const FAKE_EXPENSIVE_TRIGGER = 'teure antwort'
@@ -634,14 +662,15 @@ function fakeToolCall(toolName: string, input: Record<string, unknown> | string,
   return { text, toolCalls: [{ toolName, input }] }
 }
 
-/** What the fake model answers to one call: the ported script of the former engine plus the two #54 triggers. */
+/** What the fake model answers to one call: the ported script of the former engine plus the test triggers above. */
 export function fakeTurn(options: Pick<FakeCallOptions, 'prompt' | 'toolChoice'>): FakeTurn {
   const prompt = options.prompt
   const system = fakeSystemText(prompt)
   const lastUserIndex = findLastIndexByRole(prompt, 'user')
   const lastUser = lastUserIndex >= 0 ? prompt[lastUserIndex] : undefined
   const afterLastUser = lastUserIndex >= 0 ? prompt.slice(lastUserIndex + 1) : []
-  const alreadyRanToolThisTurn = afterLastUser.some(message => message.role === 'tool')
+  const toolRoundsThisTurn = afterLastUser.filter(message => message.role === 'tool').length
+  const alreadyRanToolThisTurn = toolRoundsThisTurn > 0
 
   const text = fakeUserText(lastUser)
   const lower = text.toLowerCase()
@@ -652,7 +681,7 @@ export function fakeTurn(options: Pick<FakeCallOptions, 'prompt' | 'toolChoice'>
       : fakeToolCall('search_catalog', '')
   }
   if (lower.includes(FAKE_SLOW_TRIGGER)) {
-    return { text: FAKE_SLOW_TEXT, toolCalls: [], slow: true }
+    return { text: FAKE_SLOW_TEXT, toolCalls: [], chunkDelayMs: FAKE_SLOW_CHUNK_DELAY_MS }
   }
   if (lower.includes(FAKE_EXPENSIVE_TRIGGER)) {
     return { text: 'Das war teuer.', toolCalls: [], outputTokens: FAKE_EXPENSIVE_OUTPUT_TOKENS }
@@ -671,6 +700,27 @@ export function fakeTurn(options: Pick<FakeCallOptions, 'prompt' | 'toolChoice'>
     return alreadyRanToolThisTurn
       ? fakeText('Kartendetails gelesen.')
       : fakeToolCall('get_card', { id: Number(getCard[1]) })
+  }
+  if (lower.includes(FAKE_PROVIDER_ERROR_TRIGGER)) {
+    throw new APICallError({ message: 'fake provider failure', url: 'https://fake.invalid', requestBodyValues: {}, statusCode: 500, isRetryable: false })
+  }
+  if (lower.includes(FAKE_RESEARCH_TRIGGER)) {
+    const call = FAKE_RESEARCH_CALLS[toolRoundsThisTurn]
+    return {
+      text: call ? '' : FAKE_RESEARCH_TEXT,
+      toolCalls: call ? [call] : [],
+      ...(toolRoundsThisTurn === 0 ? { reasoning: 'Erst der Katalog, dann das Inventar, dann die Decks.' } : {}),
+      ...(call && lower.includes(FAKE_SLOW_RESEARCH_TRIGGER) ? { chunkDelayMs: FAKE_SLOW_RESEARCH_CHUNK_DELAY_MS } : {}),
+    }
+  }
+  if (lower.includes(FAKE_CREATE_DECK_TRIGGER)) {
+    const card = alreadyRanToolThisTurn ? null : fakeFindLastSearchResultCard(prompt)
+    return card
+      ? fakeToolCall('create_deck', { name: `Deck mit ${card.name}`, cards: [{ catalogCardId: card.id, section: 'main', quantity: 3 }] }, FAKE_PROPOSAL_TEXT)
+      : fakeText('Ich habe keine passende Karte gefunden.')
+  }
+  if (lower.includes(FAKE_SLOW_REASONING_TRIGGER)) {
+    return { reasoning: FAKE_SLOW_REASONING_TEXT, text: 'Gründlich überlegt.', toolCalls: [], chunkDelayMs: FAKE_SLOW_CHUNK_DELAY_MS }
   }
   if (lower.includes(FAKE_REASONING_TRIGGER)) {
     return { reasoning: 'Ich überlege kurz.', text: 'Fertig überlegt.', toolCalls: [] }
@@ -718,28 +768,33 @@ function fakeUsage(noCache: number, cacheRead: number, output: number) {
 /** One fake answer as a language-model stream (the V4 stream parts a real provider produces). */
 export function fakeStreamParts(turn: FakeTurn): FakeStreamPart[] {
   const parts: FakeStreamPart[] = [{ type: 'stream-start', warnings: [] }]
+  const pieces = (text: string) => turn.chunkDelayMs ? text.split(/(?<= )/) : [text]
   if (turn.reasoning) {
     parts.push(
       { type: 'reasoning-start', id: 'fake-reasoning' },
-      { type: 'reasoning-delta', id: 'fake-reasoning', delta: turn.reasoning },
+      ...pieces(turn.reasoning).map(delta => ({ type: 'reasoning-delta' as const, id: 'fake-reasoning', delta })),
       { type: 'reasoning-end', id: 'fake-reasoning' },
     )
   }
   if (turn.text !== '') {
-    const deltas = turn.slow ? turn.text.split(/(?<= )/) : [turn.text]
     parts.push(
       { type: 'text-start', id: 'fake-text' },
-      ...deltas.map(delta => ({ type: 'text-delta' as const, id: 'fake-text', delta })),
+      ...pieces(turn.text).map(delta => ({ type: 'text-delta' as const, id: 'fake-text', delta })),
       { type: 'text-end', id: 'fake-text' },
     )
   }
   for (const call of turn.toolCalls) {
-    parts.push({
-      type: 'tool-call',
-      toolCallId: nextFakeToolCallId(),
-      toolName: call.toolName,
-      input: typeof call.input === 'string' ? call.input : JSON.stringify(call.input),
-    })
+    const toolCallId = nextFakeToolCallId()
+    const input = typeof call.input === 'string' ? call.input : JSON.stringify(call.input)
+    if (turn.chunkDelayMs) {
+      // Announced first, as a real provider does while it writes the arguments.
+      parts.push(
+        { type: 'tool-input-start', id: toolCallId, toolName: call.toolName },
+        ...input.match(/.{1,6}/gs)!.map(delta => ({ type: 'tool-input-delta' as const, id: toolCallId, delta })),
+        { type: 'tool-input-end', id: toolCallId },
+      )
+    }
+    parts.push({ type: 'tool-call', toolCallId, toolName: call.toolName, input })
   }
   const toolCalls = turn.toolCalls.length > 0
   parts.push({
@@ -760,7 +815,7 @@ export function createFakeLanguageModel(): AssistantLanguageModel {
         stream: simulateReadableStream({
           chunks: fakeStreamParts(turn),
           initialDelayInMs: null,
-          chunkDelayInMs: turn.slow ? FAKE_SLOW_CHUNK_DELAY_MS : null,
+          chunkDelayInMs: turn.chunkDelayMs ?? null,
         }),
       }
     },
