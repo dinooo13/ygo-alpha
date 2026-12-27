@@ -116,7 +116,7 @@ describe('catalog payloads with German names (fixture)', () => {
     expect(Object.keys(detail!.card).sort()).toEqual([
       'archetype', 'atk', 'attribute', 'banlistInfo', 'cardPrices', 'def', 'desc', 'descDe', 'frameType', 'id',
       'level', 'linkMarkers', 'linkval', 'name', 'nameDe', 'ocgDate', 'race', 'replacedById', 'retired', 'scale',
-      'syncedAt', 'tcgDate', 'type', 'ygoprodeckUrl',
+      'syncedAt', 'tcgDate', 'type', 'typeLine', 'ygoprodeckUrl',
     ])
 
     const raigeki = await getCatalogCardDetail(db, ID.raigeki)

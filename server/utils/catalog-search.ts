@@ -153,6 +153,7 @@ export async function getCatalogCardDetail(db: Db, id: number) {
       linkval: catalogCard.linkval,
       scale: catalogCard.scale,
       linkMarkers: catalogCard.linkMarkers,
+      typeLine: catalogCard.typeLine,
       banlistInfo: catalogCard.banlistInfo,
       cardPrices: catalogCard.cardPrices,
       tcgDate: catalogCard.tcgDate,

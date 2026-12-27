@@ -89,6 +89,7 @@ function cardDetail(overrides: { nameDe?: string | null, descDe?: string | null 
       linkval: null,
       scale: null,
       linkMarkers: null,
+      typeLine: null,
       banlistInfo: null,
       cardPrices: null,
       tcgDate: null,

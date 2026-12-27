@@ -38,6 +38,7 @@ function catalogDetail(id: number, name: string) {
       linkval: null,
       scale: null,
       linkMarkers: null,
+      typeLine: null,
       banlistInfo: null,
       cardPrices: null,
       tcgDate: null,

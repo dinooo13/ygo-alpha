@@ -90,6 +90,9 @@ export const catalogCard = sqliteTable(
     // Variable-length / rarely-queried extras: kept as JSON rather than
     // dedicated child tables (display/rule metadata, not relational data).
     linkMarkers: text('link_markers', { mode: 'json' }).$type<string[]>(),
+    // The printed monster type line in English ("Dragon", "Synchro",
+    // "Effect"; ADR 0038). Null for other cards and until the next sync.
+    typeLine: text('type_line', { mode: 'json' }).$type<string[]>(),
     banlistInfo: text('banlist_info', { mode: 'json' }).$type<{
       ban_tcg?: string
       ban_ocg?: string

@@ -19,6 +19,8 @@ export interface CatalogCardDetail {
     linkval: number | null
     scale: number | null
     linkMarkers: string[] | null
+    /** The printed monster type line in English (ADR 0038); null for other cards and before a sync filled it. */
+    typeLine: string[] | null
     banlistInfo: Record<string, string> | null
     cardPrices: Record<string, string> | null
     tcgDate: string | null

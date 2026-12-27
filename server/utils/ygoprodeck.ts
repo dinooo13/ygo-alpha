@@ -54,6 +54,8 @@ export interface YgoproCard {
   linkval?: number
   scale?: number
   linkmarkers?: string[]
+  /** The printed monster type line; missing for Spells, Traps, Skills and Tokens. */
+  typeline?: string[] | null
   banlist_info?: YgoproBanlistInfo
   card_prices?: Record<string, string>[]
   card_sets?: YgoproCardSet[]
@@ -102,6 +104,7 @@ export interface CatalogCardRow {
   linkval: number | null
   scale: number | null
   linkMarkers: string[] | null
+  typeLine: string[] | null
   banlistInfo: YgoproBanlistInfo | null
   cardPrices: Record<string, string> | null
   tcgDate: string | null
@@ -203,6 +206,8 @@ export function mapCardToRows(card: YgoproCard, syncedAt: Date): MappedCard {
       linkval: card.linkval ?? null,
       scale: card.scale ?? null,
       linkMarkers: card.linkmarkers ?? null,
+      // One card without data comes with [""].
+      typeLine: card.typeline?.some(Boolean) ? card.typeline : null,
       banlistInfo: card.banlist_info ?? null,
       cardPrices,
       tcgDate: misc?.tcg_date ?? null,
