@@ -12,6 +12,8 @@
  *   quantities), so the list and the overlay show the same deck. The page
  *   queues the writes (`useQueuedWrites`): the steppers show the wanted
  *   value at once and stay enabled, so keyboard focus stays on − / +.
+ * - The heading repeats the page's save status (#199): the overlay covers
+ *   the deck header that shows it.
  * - The owned line (#184, ADR 0036): in a physical deck it adds the free
  *   copies (owned, not held by another physical deck) once the card is in the
  *   deck, amber when they don't cover it; a virtual deck shows no counts.
@@ -31,12 +33,15 @@ const props = withDefaults(defineProps<{
   heldElsewhere?: number | null
   /** Kept for callers that need it; the deck editor queues its writes instead. */
   disabled?: boolean
+  /** The page's queued writes, for the save status. */
+  pending?: number
   /** The page's last write error; the page's own error line is hidden behind the overlay. */
   error?: string
 }>(), {
   physical: true,
   heldElsewhere: null,
   disabled: false,
+  pending: 0,
   error: undefined,
 })
 
@@ -70,10 +75,18 @@ function sectionName(section: DeckSection): string {
 
 <template>
   <section class="space-y-3">
-    <div class="flex items-baseline justify-between gap-3">
-      <h3 class="text-sm font-semibold text-highlighted">
-        {{ t('decks.editor.overlay.title') }}
-      </h3>
+    <!-- The owned line has its own row on phones: beside it, the save status
+         would wrap it and move the steppers. -->
+    <div class="flex flex-col gap-x-3 gap-y-0.5 sm:flex-row sm:items-baseline sm:justify-between">
+      <div class="flex shrink-0 items-center gap-3">
+        <h3 class="text-sm font-semibold text-highlighted">
+          {{ t('decks.editor.overlay.title') }}
+        </h3>
+        <LayoutSaveStatus
+          :pending="pending"
+          :error="Boolean(error)"
+        />
+      </div>
       <p
         v-if="physical"
         class="text-xs tabular-nums"

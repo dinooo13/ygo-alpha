@@ -10,13 +10,17 @@
  * Writes are queued (`useQueuedWrites`, #148): the stepper shows the new
  * quantity at once and stays enabled (focus stays on − / +), the PATCHes go
  * out one after another, and only the last answer reaches the page. A failed
- * last write rolls back to the last confirmed item.
+ * last write rolls back to the last confirmed item. Each write also goes
+ * through the page's `track`, for the one save status in its header (#199).
  */
 import { MAX_WISHLIST_QUANTITY } from '~~/shared/sharing'
 import type { WishlistItemView } from '~~/shared/sharing'
+import type { TrackSave } from '~/composables/useSaveActivity'
 
 const props = defineProps<{
   item: WishlistItemView
+  /** The page's `useSaveActivity().track`: it outlives a row that removes itself. */
+  track: TrackSave
 }>()
 
 const emit = defineEmits<{
@@ -46,10 +50,10 @@ let confirmed: WishlistItemView | null = null
 
 async function patch(body: Record<string, unknown>) {
   errorMessage.value = ''
-  const result = await writes.enqueue(() => $fetch<WishlistItemView>(`/api/wishlist/${props.item.id}`, {
+  const result = await props.track(writes.enqueue(() => $fetch<WishlistItemView>(`/api/wishlist/${props.item.id}`, {
     method: 'PATCH',
     body,
-  }))
+  })))
   if (result.ok) {
     confirmed = result.value
   }
@@ -87,9 +91,9 @@ function onNoteBlur() {
 async function remove() {
   errorMessage.value = ''
   const { id } = props.item
-  const result = await writes.enqueue(async () => {
+  const result = await props.track(writes.enqueue(async () => {
     await $fetch(`/api/wishlist/${id}`, { method: 'DELETE' })
-  })
+  }))
   if (result.ok) {
     emit('removed', id)
   }

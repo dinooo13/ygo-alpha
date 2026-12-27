@@ -50,6 +50,10 @@ test.describe('deckbuilder', () => {
     await expect(mainCount).toHaveText('2/40–60')
     await addDarkMagician.click()
     await expect(mainCount).toHaveText('3/40–60')
+    // A quiet "Gespeichert" by the card count, then nothing (#199).
+    const status = page.getByTestId('save-status')
+    await expect(status).toHaveText('Gespeichert')
+    await expect(status).toHaveCount(0)
 
     // Availability: 3 needed, 2 owned (and free), so red.
     const shortfall = page.getByTestId('row-availability')

@@ -263,6 +263,70 @@ describe('wishlist row quantity writes', () => {
   })
 })
 
+// The rows save on their own; the page header shows one quiet status (#199).
+describe('wishlist save status', () => {
+  const plus = 'button[aria-label="Ein Exemplar von Kuriboh hinzufügen"]'
+  const remove = 'button[aria-label="Kuriboh von der Wunschliste entfernen"]'
+
+  /** The page with one row, and the one write it sends, open until the test settles it. */
+  async function mountWithOpenWrite() {
+    state.wishlist = { items: [item({ quantity: 1 })], total: 1, page: 1, pageSize: 24 }
+    let settle!: { resolve: (value: unknown) => void, reject: (error: unknown) => void }
+    vi.stubGlobal('$fetch', vi.fn((url: string) => (url.startsWith('/api/wishlist/')
+      ? new Promise((resolve, reject) => {
+          settle = { resolve, reject }
+        })
+      : Promise.resolve(null))))
+    useToast().clear()
+    const component = await mountInApp(WishlistPage)
+    const status = () => component.find('header [data-testid="save-status"]')
+    expect(status().exists()).toBe(false)
+    return { component, status, settle: () => settle }
+  }
+
+  it('says "Speichert…", then "Gespeichert", next to the card count, without a toast', async () => {
+    const { component, status, settle } = await mountWithOpenWrite()
+
+    await component.find(plus).trigger('click')
+    await flushPromises()
+    expect(status().text()).toBe('Speichert…')
+
+    settle().resolve(item({ quantity: 2 }))
+    await flushPromises()
+    expect(status().text()).toBe('Gespeichert')
+    expect(component.find('header p').text()).toContain('1 Karte')
+    expect(useToast().toasts.value).toEqual([])
+  })
+
+  it('shows nothing after a failed write; the row says what went wrong', async () => {
+    const { component, status, settle } = await mountWithOpenWrite()
+
+    await component.find(plus).trigger('click')
+    await flushPromises()
+    settle().reject(new Error('offline'))
+    await flushPromises()
+
+    expect(status().exists()).toBe(false)
+    expect(component.find('li').text()).toContain('Die Wunschliste konnte nicht aktualisiert werden.')
+  })
+
+  it('still says "Gespeichert" once a removed row is gone, and announces the new count instead of a toast', async () => {
+    const { component, status, settle } = await mountWithOpenWrite()
+    expect(component.find('header [aria-live="polite"]').text()).toBe('1 Karte')
+
+    await component.find(remove).trigger('click')
+    await flushPromises()
+    expect(status().text()).toBe('Speichert…')
+
+    settle().resolve(undefined)
+    await flushPromises()
+    expect(component.find(remove).exists()).toBe(false)
+    expect(status().text()).toBe('Gespeichert')
+    expect(component.find('header [aria-live="polite"]').text()).toBe('0 Karten')
+    expect(useToast().toasts.value).toEqual([])
+  })
+})
+
 describe('add to wishlist button', () => {
   // Presentational since #98: the catalog page owns the state and the
   // request (useWishlistToggle, see wishlist-toggle.test.ts).

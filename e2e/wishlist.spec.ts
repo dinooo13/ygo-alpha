@@ -45,6 +45,10 @@ test.describe('wishlist', () => {
     await expect(page.getByLabel(`Anzahl von ${CARD.kuriboh}`)).toHaveValue('3')
     // The writes are queued, nothing is disabled: the focus stays (#148).
     await expect(addOne).toBeFocused()
+    // A quiet "Gespeichert" by the card count, then nothing (#199).
+    const status = page.getByTestId('save-status')
+    await expect(status).toHaveText('Gespeichert')
+    await expect(status).toHaveCount(0)
 
     const noteInput = page.getByLabel(`Notiz für ${CARD.kuriboh}`)
     await noteInput.fill('1st Edition bitte')
@@ -78,6 +82,8 @@ test.describe('wishlist', () => {
     await page.goto('/wishlist')
     await waitForHydration(page)
     await page.getByRole('button', { name: `${CARD.kuriboh} von der Wunschliste entfernen` }).click()
+    // No toast for a removal: the status outlives the removed row.
+    await expect(status).toHaveText('Gespeichert')
     await expect(page.getByText('Noch keine Karten auf der Wunschliste.')).toBeVisible()
   })
 

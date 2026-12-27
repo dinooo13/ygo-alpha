@@ -566,6 +566,52 @@ describe('deck editor mutations', () => {
     expect(component.find(plusLabel).attributes('disabled')).toBeUndefined()
   })
 
+  // The quiet save status (#199) sits by the card count, not in the toolbar.
+  describe('save status', () => {
+    const status = '[data-testid="save-status"]'
+
+    it('says "Speichert…", then "Gespeichert", next to the card count and outside the toolbar', async () => {
+      state.source = { items: [], total: 0 }
+      state.deck = darkMagicianDeck(1)
+      const { resolvers } = deferredWrites()
+
+      const component = await mountInApp(DeckEditorPage)
+      expect(component.find(status).exists()).toBe(false)
+
+      await component.find(plusLabel).trigger('click')
+      await flushPromises()
+      expect(component.find(status).text()).toBe('Speichert…')
+      expect(component.find(status).element.parentElement!.textContent).toContain('2 Karten insgesamt')
+      expect(component.find('[data-testid="deck-toolbar"]').find(status).exists()).toBe(false)
+
+      resolvers[0]!(darkMagicianDeck(2))
+      await flushPromises()
+      expect(component.find(status).text()).toBe('Gespeichert')
+      expect(component.find('[data-testid="deck-toolbar"]').find(status).exists()).toBe(false)
+    })
+
+    it('shows nothing after a failed write, also not once the rollback has loaded', async () => {
+      state.source = { items: [], total: 0 }
+      state.deck = darkMagicianDeck(1)
+      let answerReload: ((detail: unknown) => void) | undefined
+      stubDeckFetch((_url, options) => (options?.method === 'PUT'
+        ? Promise.reject(new Error('[PUT] "/api/decks/deck-1/cards": 500'))
+        : new Promise((resolve) => {
+            answerReload = resolve
+          })))
+
+      const component = await mountInApp(DeckEditorPage)
+      await component.find(plusLabel).trigger('click')
+      await flushPromises()
+      expect(component.text()).toContain('Die Änderung konnte nicht gespeichert werden.')
+      expect(component.find(status).exists()).toBe(false)
+
+      answerReload!(darkMagicianDeck(1))
+      await flushPromises()
+      expect(component.find(status).exists()).toBe(false)
+    })
+  })
+
   // A card new to a section gets its row at once (#148), built from the add
   // panel's card and sorted like the server sorts.
   describe('optimistic rows', () => {
@@ -1114,6 +1160,8 @@ describe('deck editor card overlay', () => {
     await flushPromises()
     expect(stepperInput('Kopien im Main Deck').element.value).toBe('3')
     expect(deckCalls(fetchMock)).toHaveLength(1)
+    // The overlay covers the header, so it shows the save status too (#199).
+    expect(dialog().find('[data-testid="save-status"]').text()).toBe('Speichert…')
 
     resolvers[0]!(overlayDeck(2))
     await flushPromises()
@@ -1124,6 +1172,7 @@ describe('deck editor card overlay', () => {
     resolvers[1]!(overlayDeck(3))
     await flushPromises()
 
+    expect(dialog().find('[data-testid="save-status"]').text()).toBe('Gespeichert')
     expect(stepperInput('Kopien im Main Deck').element.value).toBe('3')
     expect(component.find<HTMLInputElement>('input[aria-label="Anzahl von Dark Magician im Main Deck"]').element.value).toBe('3')
     expect(component.find('[aria-label="Anzahl im Main Deck"]').text()).toBe('3/40–60')
@@ -1151,6 +1200,7 @@ describe('deck editor card overlay', () => {
 
     const alert = dialog().find('[role="alert"]')
     expect(alert.text()).toBe('Die Änderung konnte nicht gespeichert werden.')
+    expect(dialog().find('[data-testid="save-status"]').exists()).toBe(false)
     expect(stepperInput('Kopien im Side Deck').element.value).toBe('0')
   })
 
