@@ -345,6 +345,33 @@ describe('AssistantChatThread: errors, retry and cancel', () => {
     expect(component.findAll('article')).toHaveLength(2)
   })
 
+  it('keeps that offer when the answer broke off before its first part and the budget then refuses the retry', async () => {
+    let usage = usageBudget()
+    stubMessages([], url => url === '/api/assistant/usage' ? usage : null)
+    vi.stubGlobal('fetch', vi.fn()
+      // The client keeps the empty answer this leaves; the server stores none.
+      .mockResolvedValueOnce(uiStreamResponse([{ type: 'start', messageId: 'a1', messageMetadata: { model: 'fake' } }, { type: 'error', errorText: 'assistant_unreachable' }]))
+      .mockImplementationOnce(() => {
+        usage = blockedBudget()
+        return Promise.resolve(httpErrorResponse(429, 'budget_exhausted', { resetsAt: null }))
+      }))
+    const component = await mountThread()
+    await sendText(component, 'Hallo')
+    const notice = () => component.find('[data-testid="assistant-notice"]')
+    await vi.waitFor(() => expect(notice().attributes('data-kind')).toBe('error'))
+
+    await findButton(component, 'Erneut versuchen')!.trigger('click')
+    await vi.waitFor(() => expect(component.find('[data-testid="assistant-usage-blocked"]').exists()).toBe(true))
+    expect(notice().attributes('data-kind')).toBe('unanswered')
+    expect(notice().find('button').exists()).toBe(false)
+    expect(component.find('[role="status"]').text()).toBe('')
+
+    usage = usageBudget()
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.waitFor(() => expect(notice().find('button').exists()).toBe(true))
+    expect(component.findAll('article')).toHaveLength(2)
+  })
+
   it('knows when a cancelled turn is stored', () => {
     const user: AssistantUIMessage = { id: 'u', role: 'user', parts: [{ type: 'text', text: 'x' }] }
     const running: AssistantUIMessage = { id: 'a', role: 'assistant', parts: [{ type: 'text', text: 'Teil' }] }
