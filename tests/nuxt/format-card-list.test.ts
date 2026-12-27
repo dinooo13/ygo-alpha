@@ -93,7 +93,9 @@ describe('sortCardListMatches', () => {
       candidates: [candidate(1, { matchedBy: 'set_code' }), candidate(2, { score: 0.86, matchedBy: 'fuzzy' })],
     })
 
-    expect(sortCardListMatches([line('Crd 2')], [])).toMatchObject({ cards: [], open: [{ raw: 'Crd 2 (LOB-001)' }] })
+    expect(sortCardListMatches([line('Crd 2')], [])).toMatchObject({
+      cards: [], open: [{ raw: 'Crd 2 (LOB-001)', selectedCardId: null }],
+    })
     for (const query of ['card 1', 'Karte 1', 'LOB-001']) {
       expect(sortCardListMatches([line(query)], []).cards.map(card => card.cardId), query).toEqual([1])
     }
