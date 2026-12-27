@@ -12,14 +12,16 @@ import { RARITIES } from '../../shared/rarity'
 import { primaryImageUrlSql } from './card-image-sql'
 import { activeCatalogCard, escapedLike, escapeLikeTerm } from './card-name-search'
 import { resolvePasscode } from './card-passcode'
-import { entryToParsedLine, parseDecklist } from './decklist-parse'
+import { entryToParsedLine, parseDecklist, parseTypedLines } from './decklist-parse'
 import { MAX_ENTRY_QUANTITY, SET_CODE_EXACT } from './entry-line'
 import type { ParsedEntryLine } from './entry-line'
 
 type Db = ReturnType<typeof useDb>
 
-/** Upper bound for how many lines one suggest request may carry. */
+/** Upper bound for how many different lines one suggest request may carry (each is a catalog lookup). */
 export const MAX_ENTRY_LINES = 50
+/** Upper bound for how many typed lines one request may carry, repeats included; mirrored in app/utils/card-entry.ts. */
+export const MAX_ENTRY_ROWS = 200
 /** Upper bound for a single free-text field (the Liste textarea). */
 export const MAX_ENTRY_TEXT_LENGTH = 20_000
 /** Candidate rows the name prefilter may return before scoring. */
@@ -549,6 +551,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export interface SuggestRequest {
   lines: ParsedEntryLine[]
   limit: number
+  /** Typed lines: one result each, also for equal ones (#207). */
+  keepLines?: boolean
 }
 
 export function parseSuggestLimit(limit: unknown): number {
@@ -566,7 +570,8 @@ export function parseSuggestLimit(limit: unknown): number {
  * Validates and normalizes the two input modes (Liste textarea, per-item
  * list). Text sizes are checked *before* anything is parsed, so an oversized
  * payload is rejected instead of being tokenized; the line cap applies to the
- * merged lines.
+ * different lines. A typed `text` keeps every line; a pasted deck list and
+ * `items` (the format editor) are merged per card.
  */
 export function parseSuggestRequest(body: unknown): SuggestRequest {
   if (!isRecord(body)) {
@@ -584,6 +589,17 @@ export function parseSuggestRequest(body: unknown): SuggestRequest {
 
   if (typeof text === 'string' && text.length > MAX_ENTRY_TEXT_LENGTH) {
     badRequest(`text must be at most ${MAX_ENTRY_TEXT_LENGTH} characters`)
+  }
+
+  const typed = typeof text === 'string' && items === undefined ? parseTypedLines(text) : null
+  if (typed && typed.length > 0) {
+    if (new Set(typed.map(entry => entry.raw.toLowerCase())).size > MAX_ENTRY_LINES) {
+      badRequest(`A request may contain at most ${MAX_ENTRY_LINES} lines`, 'too_many_lines')
+    }
+    if (typed.length > MAX_ENTRY_ROWS) {
+      badRequest(`text may contain at most ${MAX_ENTRY_ROWS} lines, repeats included`)
+    }
+    return { lines: typed.map(entryToParsedLine), limit: parseSuggestLimit(body.limit), keepLines: true }
   }
 
   // Lines are counted after merging: a YDK has one line per copy, and a
@@ -619,14 +635,20 @@ export function parseSuggestRequest(body: unknown): SuggestRequest {
   return { lines, limit: parseSuggestLimit(body.limit) }
 }
 
-/** Runs the catalog lookup for a validated request: one result per typed line. */
+/**
+ * Runs the catalog lookup for a validated request: one result per typed line
+ * (`keepLines`), else one per card.
+ */
 export function suggestForRequest(db: Db, request: SuggestRequest): EntrySuggestResult[] {
   // Repeated lines ("3x Kuriboh" twice, a pasted list with duplicates) are a
   // common case and each lookup scans the catalog — do it once per query.
   const cache = new Map<string, EntryCandidate[]>()
+  const resolved = new Map<string, ParsedEntryLine>()
 
   const results = request.lines.map((line) => {
-    const input = resolveEntryLine(db, line)
+    const lineKey = `${line.quantity}|${line.raw}`
+    const input = resolved.get(lineKey) ?? resolveEntryLine(db, line)
+    resolved.set(lineKey, input)
     const cacheKey = `${input.query.toLowerCase()}|${input.setCode ?? ''}|${input.passcode ?? ''}`
     const cached = cache.get(cacheKey)
     const candidates = cached ?? suggestCatalogMatches(db, input, { limit: request.limit })
@@ -636,6 +658,10 @@ export function suggestForRequest(db: Db, request: SuggestRequest): EntrySuggest
 
     return { input, candidates }
   })
+
+  if (request.keepLines) {
+    return results
+  }
 
   // "3 Name" lines were only merged when identical (a bare leading count may
   // be part of a name); now that every line is resolved, equal cards merge.

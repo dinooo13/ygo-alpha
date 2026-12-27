@@ -97,7 +97,7 @@ export const MAX_ENTRY_QUANTITY = 99
 export const MAX_ENTRY_LINES = 50
 /** Mirrors INVENTORY_BULK_MAX_ITEMS in server/utils/inventory.ts. */
 export const BULK_CHUNK_SIZE = 50
-/** Upper bound for the review queue, so the page stays responsive. */
+/** Upper bound for the review queue, so the page stays responsive; the server takes no longer typed list. */
 export const MAX_ENTRY_ROWS = 200
 /** Match kinds that identify a card exactly, whatever the score says. */
 export const CERTAIN_MATCHES: readonly EntryMatchedBy[] = ['passcode', 'set_code', 'exact']

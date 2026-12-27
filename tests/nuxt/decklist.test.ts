@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   countEntryLines,
+  countEntryRows,
   deckPasscodes,
   deckRecipeRows,
   decodeYdke,
@@ -423,6 +424,16 @@ describe('countEntryLines', () => {
     expect(countEntryLines(OMEGA_RECIPE)).toBe(6)
     expect(countEntryLines(YDKE_SAMPLE)).toBe(1)
     expect(countEntryLines('')).toBe(0)
+  })
+})
+
+describe('countEntryRows', () => {
+  it('counts every typed line, and a deck list per distinct line (#207)', () => {
+    expect(countEntryRows('RA04-EN103\nRA04-EN103\n\n# note\n3x RA04-EN103')).toBe(3)
+    expect(countEntryRows('46986414\n46986414')).toBe(2)
+    expect(countEntryRows('#created by x\n#main\n1\n1\n2\n!side\n1\n')).toBe(2)
+    expect(countEntryRows('Monster\nKuriboh\nKuriboh')).toBe(1)
+    expect(countEntryRows(YDKE_SAMPLE)).toBe(1)
   })
 })
 

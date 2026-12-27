@@ -11,6 +11,7 @@ import {
 import * as schema from '../../server/db/schema'
 import {
   MAX_ENTRY_LINES,
+  MAX_ENTRY_ROWS,
   normalizeCardName,
   parseEntryText,
   parseSuggestLimit,
@@ -526,6 +527,29 @@ describe('parseSuggestRequest', () => {
       .lines).toHaveLength(MAX_ENTRY_LINES)
   })
 
+  it('keeps every typed line, equal ones too, and a count on its line (#207)', () => {
+    expect(queries('RA04-EN103\nRA04-EN103\nRA04-EN103')).toEqual(['1 RA04-EN103', '1 RA04-EN103', '1 RA04-EN103'])
+    expect(queries('3x RA04-EN103\nKuriboh\nkuriboh x2\n46986414\n46986414'))
+      .toEqual(['3 RA04-EN103', '1 Kuriboh', '2 kuriboh', '1 46986414', '1 46986414'])
+    // Only passcodes, without a YDK header: typed off the cards.
+    expect(queries('46986414\n46986414')).toEqual(['1 46986414', '1 46986414'])
+  })
+
+  it('caps typed lines by the different ones and by the rows they make (#207)', () => {
+    const repeated = Array.from({ length: MAX_ENTRY_ROWS }, (_, i) => `Card ${i % MAX_ENTRY_LINES}`)
+
+    expect(parseSuggestRequest({ text: repeated.join('\n') }).lines).toHaveLength(MAX_ENTRY_ROWS)
+    expect(() => parseSuggestRequest({ text: [...repeated, 'Card 0'].join('\n') })).toThrow()
+    expect(() => parseSuggestRequest({ text: [...repeated.slice(0, 60), 'Another card'].join('\n') })).toThrow()
+  })
+
+  it('still merges the items of the format editor and deck lists with a header (#207)', () => {
+    const merged = (body: object) => parseSuggestRequest(body).lines.map(line => line.quantity)
+
+    expect(merged({ items: ['Kuriboh', '2x Kuriboh'] })).toEqual([3])
+    expect(queries('Monster\nKuriboh\nKuriboh')).toEqual(['2 Kuriboh'])
+  })
+
   it('rejects empty and malformed input', () => {
     expect(() => parseSuggestRequest({ text: '   \n\n' })).toThrow()
     expect(() => parseSuggestRequest({})).toThrow()
@@ -724,8 +748,22 @@ describe('quick capture resolution of deck lists', () => {
     expect(results.every(result => result.candidates.length === 0)).toBe(true)
   })
 
-  it('counts two "7 Colored Fish" lines as 7 + 7 copies of one card after the lookup', () => {
-    const results = lookup('7 Colored Fish\n7 Colored Fish')
+  it('gives equal typed lines a result each, with the same candidates (#207)', () => {
+    const results = lookup('LC01-EN004\nLC01-EN004\n7 Colored Fish\n7 Colored Fish\n3x LC01-EN004')
+
+    expect(results.map(result => [result.input.quantity, result.input.query, result.candidates[0]!.matchedBy])).toEqual([
+      [1, 'LC01-EN004', 'set_code'],
+      [1, 'LC01-EN004', 'set_code'],
+      [1, '7 Colored Fish', 'exact'],
+      [1, '7 Colored Fish', 'exact'],
+      [3, 'LC01-EN004', 'set_code'],
+    ])
+    expect(results[1]!.candidates[0]!.printing!.rarities.length).toBeGreaterThan(1)
+  })
+
+  it('merges two "7 Colored Fish" lines of a deck list, and of the format editor, after the lookup', () => {
+    expect(suggestForRequest(db, parseSuggestRequest({ items: ['7 Colored Fish', '7 Colored Fish'] }))).toHaveLength(1)
+    const results = lookup('Monster\n7 Colored Fish\n7 Colored Fish')
 
     expect(results).toHaveLength(1)
     expect(results[0]!.input).toMatchObject({ quantity: 2, query: '7 Colored Fish' })

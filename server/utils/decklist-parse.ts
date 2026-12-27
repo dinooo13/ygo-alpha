@@ -12,6 +12,7 @@ import { inflateRawSync } from 'node:zlib'
 import {
   base64ToBytes,
   decodeYdke,
+  hasSectionHeader,
   isCommentLine,
   isPasscode,
   isYdke,
@@ -22,6 +23,7 @@ import {
   readOmegaPayload,
 } from '../../shared/decklist'
 import type { DecklistEntry, DecklistSections, ParsedDecklist, PasscodeSections } from '../../shared/decklist'
+import { DECK_SECTIONS } from '../../shared/deck-sections'
 import type { DeckSection } from '../../shared/deck-sections'
 import { parseEntryLine } from './entry-line'
 import type { ParsedEntryLine } from './entry-line'
@@ -84,7 +86,8 @@ function parseOmega(text: string): ParsedDecklist | null {
   return fromPasscodes('omega', { main: payload.mainAndExtra, extra: [], side: payload.side }, payload.cover)
 }
 
-function parseLines(text: string, format: 'ydk' | 'text'): ParsedDecklist {
+/** One entry per line, not merged. */
+function readLines(text: string, format: 'ydk' | 'text'): DecklistSections {
   const sections = emptySections()
   let section: DeckSection = 'main'
 
@@ -121,6 +124,11 @@ function parseLines(text: string, format: 'ydk' | 'text'): ParsedDecklist {
     })
   }
 
+  return sections
+}
+
+function parseLines(text: string, format: 'ydk' | 'text'): ParsedDecklist {
+  const sections = readLines(text, format)
   return {
     format,
     sections: {
@@ -156,6 +164,19 @@ export function parseDecklist(text: string): ParsedDecklist {
   }
 
   return parseLines(text, looksLikeYdk(text) ? 'ydk' : 'text')
+}
+
+/**
+ * The cards of a typed list, one entry per line, so equal lines can each get
+ * their own printing (#207). `null` for a deck list: a code, or anything with
+ * a section header. Those have one line per copy and go through `parseDecklist`.
+ */
+export function parseTypedLines(text: string): DecklistEntry[] | null {
+  if (hasSectionHeader(text) || isYdke(text) || parseOmega(text.trim())) {
+    return null
+  }
+  const sections = readLines(text, looksLikeYdk(text) ? 'ydk' : 'text')
+  return DECK_SECTIONS.flatMap(section => sections[section])
 }
 
 /** The entry as the catalog lookup takes it (`suggestCatalogMatches`, `resolveEntryLine`). */

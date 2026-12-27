@@ -574,6 +574,28 @@ describe('Schnellerfassung page', () => {
     expect(component.text()).toContain('4 gesamt')
   })
 
+  it('asks to split a typed list that has more lines than the review list has room for, and keeps it (#207)', async () => {
+    const fetchMock = vi.fn(async () => ({ results: [exactResult, noMatchResult] }))
+    vi.stubGlobal('$fetch', fetchMock)
+    const component = await mountInApp(QuickEntryPage)
+    const submit = () => component.findAll('button').find(button => button.text().includes('Karten erkennen'))!
+    const equalLines = (count: number) => Array.from({ length: count }, () => 'Dark Magician').join('\n')
+
+    await component.find('textarea').setValue(equalLines(200))
+    expect(submit().attributes('disabled')).toBeUndefined()
+    await submit().trigger('click')
+    await flushPromises()
+
+    // Two rows are in the review list now (the mocked answer).
+    await component.find('textarea').setValue(equalLines(199))
+    expect(component.text()).toContain('Die Liste hat 199 Zeilen, die Prüfliste hat noch Platz für 198.')
+    expect(submit().attributes('disabled')).toBeDefined()
+
+    // A YDK has one line per copy, but one row per card.
+    await component.find('textarea').setValue(`#main\n${equalLines(199)}`)
+    expect(submit().attributes('disabled')).toBeUndefined()
+  })
+
   it('keeps a "gerade gespeichert" panel after the save emptied the review table', async () => {
     const fetchMock = vi.fn(async (url: string) => url === '/api/inventory/bulk'
       ? { created: 1, merged: 0, items: [{ id: 'stack-a' }] }
