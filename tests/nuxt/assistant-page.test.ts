@@ -12,7 +12,7 @@ import type {
 import type { AssistantUIMessage } from '~~/shared/assistant-ui'
 import { mountInApp } from './fixtures/app'
 import { setTestLocale } from './fixtures/locale'
-import { conversationSummary, pendingAction, postedBody, searchConversation, textAnswer, uiStreamResponse } from './fixtures/assistant-ui'
+import { blockedBudget, conversationSummary, pendingAction, postedBody, searchConversation, textAnswer, uiStreamResponse, usageBudget } from './fixtures/assistant-ui'
 
 function fakeStatus(overrides: Partial<AssistantStatus> = {}): AssistantStatus {
   return { enabled: true, provider: 'fake', model: 'fake', chat: true, vision: true, visionModel: null, ...overrides }
@@ -67,6 +67,8 @@ function stubConversation(conversation: AssistantConversationSummary, messages: 
 afterEach(async () => {
   await setTestLocale('de')
   vi.unstubAllGlobals()
+  // Shared state (`useAssistantUsage`).
+  clearNuxtState('assistant-usage')
   state.status = fakeStatus()
   state.conversations = { items: [] }
   state.query = {}
@@ -282,6 +284,34 @@ describe('assistant empty-state page', () => {
 
     expect(fetchMock).toHaveBeenCalledWith('/api/assistant/chat', expect.objectContaining({ method: 'POST' }))
     expect(navigateToMock).toHaveBeenCalledWith('/assistant/new-conv')
+  })
+
+  it('starts nothing while the usage budget is used up, and says when it can again (#203)', async () => {
+    const fetchMock = vi.fn((url: string, _options?: { method?: string }) => Promise.resolve(url === '/api/assistant/usage' ? blockedBudget() : null))
+    vi.stubGlobal('$fetch', fetchMock)
+
+    const component = await mountInApp(AssistantIndexPage)
+    await flushPromises()
+
+    expect(component.find('[role="status"]').text()).toMatch(/^Limit erreicht – wieder verfügbar am /)
+    expect(findButton(component, 'Neue Unterhaltung')!.attributes('disabled')).toBeDefined()
+    expect(findButton(component, 'Blue-Eyes')!.attributes('disabled')).toBeDefined()
+  })
+
+  it.each(['Neue Unterhaltung', 'Blue-Eyes'])('"%s" creates no conversation when the budget was used up since the page loaded (#203)', async (label) => {
+    let usage = usageBudget()
+    const fetchMock = vi.fn((url: string, _options?: { method?: string }) => Promise.resolve(url === '/api/assistant/usage' ? usage : null))
+    vi.stubGlobal('$fetch', fetchMock)
+    const component = await mountInApp(AssistantIndexPage)
+    await flushPromises()
+
+    usage = blockedBudget()
+    await findButton(component, label)!.trigger('click')
+    await flushPromises()
+
+    expect(component.find('[data-testid="assistant-usage-blocked"]').exists()).toBe(true)
+    expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
+    expect(navigateToMock).not.toHaveBeenCalled()
   })
 
   it('redirects straight to the newest conversation instead of showing the empty state when one already exists', async () => {

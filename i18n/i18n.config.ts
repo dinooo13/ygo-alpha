@@ -15,18 +15,37 @@ const date = {
   year: 'numeric',
 } as const
 
+// "Fr., 18:40" / "Fri 18:40", for times within the next week.
+const weekdayTime = {
+  weekday: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+} as const
+
+// "03.01., 18:40" / "Jan 3, 18:40", for times further away.
+const dayMonthTime = {
+  de: { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' },
+  en: { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' },
+} as const
+
 const integer = {
+  maximumFractionDigits: 0,
+} as const
+
+const percent = {
+  style: 'percent',
   maximumFractionDigits: 0,
 } as const
 
 export default defineI18nConfig(() => ({
   fallbackLocale: 'de',
   datetimeFormats: {
-    de: { dateTime, date },
-    en: { dateTime, date },
+    de: { dateTime, date, weekdayTime, dayMonthTime: dayMonthTime.de },
+    en: { dateTime, date, weekdayTime, dayMonthTime: dayMonthTime.en },
   },
   numberFormats: {
-    de: { integer },
-    en: { integer },
+    de: { integer, percent },
+    en: { integer, percent },
   },
 }))

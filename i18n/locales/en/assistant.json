@@ -56,6 +56,21 @@
         "textTooLong": "Please write at most {max} characters."
       }
     },
+    "usage": {
+      "title": "Usage",
+      "meter": "Usage ({window}): {share}",
+      "window": {
+        "fiveHours": "5 hours",
+        "week": "Week",
+        "month": "Month"
+      },
+      "unused": "nothing used yet",
+      "refills": "refills from {time}",
+      "availableAgain": "available again {time}",
+      "exhausted": "Limit reached",
+      "blocked": "Limit reached – available again {time}",
+      "blockedNoTime": "Limit reached."
+    },
     "tool": {
       "label": {
         "search_catalog": "Searching the catalog",

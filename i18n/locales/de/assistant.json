@@ -56,6 +56,21 @@
         "textTooLong": "Bitte höchstens {max} Zeichen schreiben."
       }
     },
+    "usage": {
+      "title": "Nutzung",
+      "meter": "Nutzung ({window}): {share}",
+      "window": {
+        "fiveHours": "5 Stunden",
+        "week": "Woche",
+        "month": "Monat"
+      },
+      "unused": "noch nichts genutzt",
+      "refills": "erneuert sich ab {time}",
+      "availableAgain": "wieder verfügbar ab {time}",
+      "exhausted": "Limit erreicht",
+      "blocked": "Limit erreicht – wieder verfügbar am {time}",
+      "blockedNoTime": "Limit erreicht."
+    },
     "tool": {
       "label": {
         "search_catalog": "Sucht im Katalog",

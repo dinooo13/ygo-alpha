@@ -5,11 +5,21 @@ import type { AssistantActionView, AssistantConversationSummary, AssistantConver
 import type { AssistantUIConversation, AssistantUIMessage, AssistantUIMessagePart } from '~~/shared/assistant-ui'
 import { assistantChatErrorCode, assistantChatErrorParams, isAssistantConnectionError, isAssistantHttpError } from '~/utils/assistant-chat-error'
 
+/** A message as the composer sends it: its text and photos (`file` parts with data URLs). */
+export interface AssistantDraft {
+  text: string
+  files: Array<{ mediaType: string, url: string }>
+}
+
 export interface UseAssistantChatOptions {
   /** After every turn, however it ended: the conversation's title and position in the list may have changed. */
   onTurnEnd?: () => void | Promise<void>
   /** The model named the conversation after a turn (#129): its title changed. */
   onTitleChange?: () => void | Promise<void>
+  /** Something that counts toward the usage budget is over: a turn (however it ended) or the title request. */
+  onUsage?: () => void
+  /** The budget refused a turn (429) before anything was stored: the thread is back as it was, and `draft` is the message to give back. */
+  onBudgetExhausted?: (refused: { draft: AssistantDraft | null, resetsAt: string | null }) => void
 }
 
 /** A message id the server accepts as its own (a UUID); `crypto.randomUUID` only exists in secure contexts. */
@@ -26,6 +36,14 @@ function newMessageId(): string {
 
 function messageText(message: AssistantUIMessage | undefined): string {
   return (message?.parts ?? []).flatMap(part => part.type === 'text' ? [part.text] : []).join('\n\n')
+}
+
+/** An unsent user message back as the draft it was. */
+function draftOf(message: AssistantUIMessage): AssistantDraft {
+  return {
+    text: messageText(message),
+    files: message.parts.flatMap(part => part.type === 'file' ? [{ mediaType: part.mediaType, url: part.url }] : []),
+  }
 }
 
 /** Whether an answer still has a tool call without its result — a turn that ended midway (cancelled, timed out, failed). */
@@ -75,6 +93,8 @@ function wait(ms: number): Promise<void> {
  *   else the answer is regenerated;
  * - proposals applied or rejected in the thread (`updateAction`), which
  *   win over the streamed or loaded state of their `data-action` part;
+ * - a turn the usage budget refuses (#203) is taken back: nothing was stored,
+ *   so the message returns to the composer instead of vanishing on a reload;
  * - after a completed turn, asks the server to name the conversation
  *   (`POST …/title`, #129) — outside the turn, so the composer is free
  *   meanwhile; never shows an error.
@@ -92,6 +112,8 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
   const isCancelling = ref(false)
   const actionUpdates = shallowRef(new Map<string, AssistantActionView>())
   let isDisposed = false
+  /** The thread before the turn that runs (a copy: the SDK adds to its own array), and its new message (none when an answer is regenerated). */
+  let beforeTurn: { messages: AssistantUIMessage[], draft: AssistantDraft | null } = { messages: [], draft: null }
 
   const chat = useChat<AssistantUIMessage>({
     id: conversationId,
@@ -198,7 +220,18 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
     await options.onTitleChange?.()
   }
 
+  /** Undoes a turn the budget refused; the composer says why and until when. */
+  function takeBackRefusedTurn() {
+    const resetsAt = assistantChatErrorParams(chat.error.value)?.resetsAt
+    chat.messages.value = beforeTurn.messages
+    chat.clearError()
+    options.onBudgetExhausted?.({ draft: beforeTurn.draft, resetsAt: typeof resetsAt === 'string' ? resetsAt : null })
+  }
+
   async function afterTurn(isAbort: boolean, message: AssistantUIMessage, failed: boolean) {
+    if (failed && assistantChatErrorCode(chat.error.value) === 'budget_exhausted') {
+      takeBackRefusedTurn()
+    }
     try {
       if (isAbort) {
         await refetchEndedTurn(true)
@@ -210,16 +243,17 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
     finally {
       isCancelling.value = false
     }
+    options.onUsage?.()
     await options.onTurnEnd?.()
     if (!isAbort && !failed) {
       await requestTitle()
+      options.onUsage?.()
     }
   }
 
   const isBusy = computed(() => chat.status.value === 'submitted' || chat.status.value === 'streaming' || isCancelling.value)
 
-  /** Sends a message: its text and photos (`file` parts with data URLs). */
-  async function send(input: { text: string, files: Array<{ mediaType: string, url: string }> }) {
+  async function send(input: AssistantDraft) {
     if (isBusy.value || (input.text === '' && input.files.length === 0)) {
       return
     }
@@ -227,7 +261,13 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
       ...(input.text !== '' ? [{ type: 'text' as const, text: input.text }] : []),
       ...input.files.map(file => ({ type: 'file' as const, mediaType: file.mediaType, url: file.url })),
     ]
+    beforeTurn = { messages: [...chat.messages.value], draft: input }
     await chat.sendMessage({ parts })
+  }
+
+  async function regenerateLast() {
+    beforeTurn = { messages: [...chat.messages.value], draft: null }
+    await chat.regenerate()
   }
 
   function stop() {
@@ -246,10 +286,11 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
     const last = chat.messages.value.at(-1)
     if (last?.role === 'user' && isAssistantHttpError(chat.error.value)) {
       chat.messages.value = chat.messages.value.slice(0, -1)
+      beforeTurn = { messages: [...chat.messages.value], draft: draftOf(last) }
       await chat.sendMessage({ parts: last.parts })
       return
     }
-    await chat.regenerate()
+    await regenerateLast()
   }
 
   /** Regenerates the last answer (the server allows it while all of its proposals are still pending). */
@@ -257,7 +298,7 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
     if (isBusy.value) {
       return
     }
-    await chat.regenerate()
+    await regenerateLast()
   }
 
   function updateAction(view: AssistantActionView) {

@@ -17,6 +17,7 @@ import { isEndedTurnStored } from '~/composables/useAssistantChat'
 import { assistantChatErrorCode } from '~/utils/assistant-chat-error'
 import { setTestLocale } from './fixtures/locale'
 import {
+  blockedBudget,
   controlledUiStream,
   conversationSummary,
   httpErrorResponse,
@@ -25,6 +26,7 @@ import {
   searchConversation,
   textAnswer,
   uiStreamResponse,
+  usageBudget,
 } from './fixtures/assistant-ui'
 
 type Component = Awaited<ReturnType<typeof mountSuspended>>
@@ -62,6 +64,8 @@ function toolPart(name: string, input: Record<string, unknown>, result: unknown)
 afterEach(async () => {
   await setTestLocale('de')
   vi.unstubAllGlobals()
+  // Shared state (`useAssistantUsage`).
+  clearNuxtState('assistant-usage')
 })
 
 describe('AssistantChatThread: a turn', () => {
@@ -339,7 +343,7 @@ describe('AssistantChatThread: errors, retry and cancel', () => {
   })
 })
 
-describe('AssistantChatThread: regenerate and the model picker', () => {
+describe('AssistantChatThread: regenerate', () => {
   it('offers "Antwort neu erzeugen" on the last answer while its proposals are pending, not after one was applied', async () => {
     stubMessages(searchConversation(), (url, options) =>
       url === '/api/assistant/chat/actions/action-1/apply' && options?.method === 'POST'
@@ -580,5 +584,138 @@ describe('AssistantChatThread: the title request after a turn (#129)', () => {
     expect(component.find('[role="alert"]').exists()).toBe(false)
     expect(component.emitted('titleChange')).toBeUndefined()
     expect(findButton(component, 'Senden')).toBeTruthy()
+  })
+})
+
+describe('AssistantChatThread: the usage budget (#203)', () => {
+  const USAGE_URL = '/api/assistant/usage'
+
+  function usageCalls(fetchMock: ReturnType<typeof stubMessages>) {
+    return fetchMock.mock.calls.filter(([url]) => url === USAGE_URL).length
+  }
+
+  function field(component: Component) {
+    return component.find('textarea').element as HTMLTextAreaElement
+  }
+
+  function disabled(component: Component, label: string) {
+    return findButton(component, label)?.attributes('disabled') !== undefined
+  }
+
+  it('asks for the usage on load, after a turn and after the title request', async () => {
+    let usage = usageBudget()
+    let resolveTitle: (value: unknown) => void = () => {}
+    const fetchMock = stubMessages([], (url) => {
+      if (url === USAGE_URL) {
+        return usage
+      }
+      return url.endsWith('/title') ? new Promise(resolve => (resolveTitle = resolve)) : null
+    })
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(uiStreamResponse(textAnswer('a1', 'Hallo!')))))
+
+    const component = await mountThread()
+    const meter = () => component.find('[data-testid="assistant-usage-meter"]').text()
+    expect(usageCalls(fetchMock)).toBe(1)
+    expect(meter()).toBe('23\u00A0%')
+
+    usage = usageBudget({ windows: [{ key: '5h', percent: 40, exhausted: false, resetsAt: null }] })
+    await sendText(component, 'Hallo')
+    await vi.waitFor(() => expect(meter()).toBe('40\u00A0%'))
+    expect(usageCalls(fetchMock)).toBe(2)
+
+    usage = usageBudget({ windows: [{ key: '5h', percent: 41, exhausted: false, resetsAt: null }] })
+    resolveTitle({ generated: false, conversation: conversationSummary() })
+    await vi.waitFor(() => expect(meter()).toBe('41\u00A0%'))
+    expect(usageCalls(fetchMock)).toBe(3)
+  })
+
+  it.each([
+    ['a failed turn', async (component: Component) => {
+      vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(uiStreamResponse([{ type: 'start', messageId: 'a1' }, { type: 'error', errorText: 'assistant_busy' }]))))
+      await sendText(component, 'Hallo')
+    }],
+    ['a cancelled turn', async (component: Component) => {
+      const stream = controlledUiStream()
+      vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(stream.response)))
+      await sendText(component, 'Hallo')
+      stream.push({ type: 'start', messageId: 'a1' })
+      await flushPromises()
+      await findButton(component, 'Abbrechen')!.trigger('click')
+    }],
+  ])('asks for the usage after %s', async (_label, run) => {
+    const fetchMock = stubMessages([], url => url === USAGE_URL ? usageBudget() : null)
+    const component = await mountThread()
+    await run(component)
+    await vi.waitFor(() => expect(usageCalls(fetchMock)).toBe(2), { timeout: 4000 })
+  })
+
+  it('takes a refused message back out of the thread into the composer, with its photo', async () => {
+    let usage = usageBudget()
+    stubMessages(searchConversation(), url => url === USAGE_URL ? usage : null)
+    const component = await mountThread()
+
+    // Used up in another tab meanwhile.
+    usage = blockedBudget()
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(httpErrorResponse(429, 'budget_exhausted', { resetsAt: '2027-01-01T18:40:00' }))))
+    component.findComponent(AssistantComposer).vm.$emit('send', { text: 'Meine lange Frage', files: [{ mediaType: 'image/jpeg', url: 'data:image/jpeg;base64,AAA' }] })
+    await vi.waitFor(() => expect(component.find('[data-testid="assistant-usage-blocked"]').exists()).toBe(true))
+
+    expect(field(component).value).toBe('Meine lange Frage')
+    expect(field(component).disabled).toBe(true)
+    expect(component.findAll('img[src="data:image/jpeg;base64,AAA"]')).toHaveLength(1)
+    expect(component.findAll('article')).toHaveLength(2)
+    expect(component.find('[data-testid="assistant-thread"]').text()).not.toContain('Meine lange Frage')
+    // The composer says what happened; there is no second message and nothing to retry.
+    expect(component.find('[role="alert"]').exists()).toBe(false)
+    expect(findButton(component, 'Erneut versuchen')).toBeFalsy()
+    expect(findButton(component, 'Antwort neu erzeugen')).toBeFalsy()
+    expect(disabled(component, 'Senden')).toBe(true)
+  })
+
+  it('keeps the answer when the budget refuses to regenerate it, also when the usage request fails', async () => {
+    let online = true
+    stubMessages(searchConversation(), url => url !== USAGE_URL ? null : online ? usageBudget() : Promise.reject(new Error('offline')))
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(httpErrorResponse(429, 'budget_exhausted', { resetsAt: null }))))
+    const component = await mountThread()
+    online = false
+
+    await findButton(component, 'Antwort neu erzeugen')!.trigger('click')
+    await vi.waitFor(() => expect(component.find('[data-testid="assistant-usage-blocked"]').exists()).toBe(true))
+    expect(component.find('[data-testid="assistant-usage-blocked"]').text()).toBe('Limit erreicht.')
+    expect(component.text()).toContain('Ich habe 1 Karte gefunden')
+    expect(field(component).value).toBe('')
+    expect(findButton(component, 'Antwort neu erzeugen')).toBeFalsy()
+  })
+
+  it('puts an example prompt into the composer instead of sending it when blocked', async () => {
+    stubMessages([], url => url === USAGE_URL ? blockedBudget() : null)
+    const streamFetch = vi.fn()
+    vi.stubGlobal('fetch', streamFetch)
+    const component = await mountThread({ initialPrompt: 'Welche Karten habe ich von Blue-Eyes?' })
+    await flushPromises()
+    expect(field(component).value).toBe('Welche Karten habe ich von Blue-Eyes?')
+    expect(streamFetch).not.toHaveBeenCalled()
+  })
+
+  it('a turn that is running can still be stopped once the budget is used up', async () => {
+    let usage = usageBudget()
+    stubMessages([], url => url === USAGE_URL ? usage : null)
+    const stream = controlledUiStream()
+    let aborted = false
+    vi.stubGlobal('fetch', vi.fn((_url: string, init: { signal: AbortSignal }) => {
+      init.signal.addEventListener('abort', () => (aborted = true))
+      return Promise.resolve(stream.response)
+    }))
+    const component = await mountThread()
+    await sendText(component, 'Erzähl')
+    stream.push({ type: 'start', messageId: 'a1' })
+    await flushPromises()
+
+    usage = blockedBudget()
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.waitFor(() => expect(field(component).disabled).toBe(true))
+    expect(disabled(component, 'Abbrechen')).toBe(false)
+    await findButton(component, 'Abbrechen')!.trigger('click')
+    expect(aborted).toBe(true)
   })
 })

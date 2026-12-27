@@ -4,6 +4,7 @@ import type { DOMWrapper } from '@vue/test-utils'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import AssistantComposer from '~/components/assistant/Composer.vue'
 import { ASSISTANT_MESSAGE_IMAGES_MAX } from '~~/shared/assistant-chat'
+import { blockedBudget, usageBudget } from './fixtures/assistant-ui'
 
 // Covers review finding #15's Composer gap: the image-count limit message, that
 // `canSend` (and so the Send button) is false while an image is still being
@@ -150,6 +151,45 @@ describe('AssistantComposer', () => {
     await component.find('textarea').setValue('Neue Nachricht')
     expect(findButton(component, 'Erneut versuchen')).toBeUndefined()
     expect(sendButton(component)).toBeTruthy()
+  })
+
+  it('locks the field, the photo button and Senden while the budget is used up, and keeps the draft (#203)', async () => {
+    stubCanvas()
+    vi.stubGlobal('createImageBitmap', vi.fn(() => Promise.resolve(fakeBitmap())))
+    const component = await mountSuspended(AssistantComposer, { props: { usage: usageBudget() } })
+    const field = () => component.find('textarea').element as HTMLTextAreaElement
+    const photoButton = () => component.find('button[aria-label="Foto hinzufügen"]')
+    await component.find('textarea').setValue('Angefangene Frage')
+    await selectFiles(component, [pngFile('a.png')])
+    await flushPromises()
+
+    await component.setProps({ usage: blockedBudget() })
+    expect(field().disabled).toBe(true)
+    expect(photoButton().attributes('disabled')).toBeDefined()
+    expect(sendButton(component)!.attributes('disabled')).toBeDefined()
+    expect(component.find('[role="status"]').text()).toMatch(/^Limit erreicht – wieder verfügbar am /)
+
+    await component.setProps({ usage: usageBudget() })
+    expect(field().disabled).toBe(false)
+    expect(field().value).toBe('Angefangene Frage')
+    expect(component.findAll('img')).toHaveLength(1)
+    expect(component.find('[role="status"]').text()).toBe('')
+    expect(sendButton(component)!.attributes('disabled')).toBeUndefined()
+  })
+
+  it('offers a disabled "Senden" instead of a retry after an error while the budget is used up', async () => {
+    const component = await mountSuspended(AssistantComposer, { props: { status: 'error', usage: blockedBudget() } })
+    expect(findButton(component, 'Erneut versuchen')).toBeUndefined()
+    expect(sendButton(component)!.attributes('disabled')).toBeDefined()
+  })
+
+  it('puts a message that wasn\'t sent before what was written since', async () => {
+    const component = await mountSuspended(AssistantComposer)
+    await component.find('textarea').setValue('Danach')
+    ;(component.vm as unknown as { restoreDraft: (draft: unknown) => void }).restoreDraft({ text: 'Zuerst', files: [{ mediaType: 'image/jpeg', url: 'data:image/jpeg;base64,AAA' }] })
+    await flushPromises()
+    expect((component.find('textarea').element as HTMLTextAreaElement).value).toBe('Zuerst\n\nDanach')
+    expect(component.findAll('img')).toHaveLength(1)
   })
 
   it('offers no dictation even when the browser supports Web Speech', async () => {
