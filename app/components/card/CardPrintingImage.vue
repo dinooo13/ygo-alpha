@@ -3,8 +3,8 @@
  * The image of the card detail overlay and the choice of a printing below it
  * (ADR 0038). The chosen printing is drawn in the card language.
  *
- * - The catalog offers all printings, the inventory the owned ones, the deck
- *   editor none.
+ * - The catalog offers all printings and the user's own, the inventory only
+ *   the owned ones, the deck editor none.
  * - It starts with the printing the overlay was opened from (an inventory row,
  *   a quick entry line), else with the owned one with the most copies, else
  *   with the standard image.
@@ -44,27 +44,45 @@ interface PrintingItem {
 
 const STANDARD = '__standard__'
 
+const itemValue = (setCode: string, rarity: string | null) => `${setCode}|${rarity}`
+
+// The printing to start with first: the one the overlay was opened from, then
+// the detail's, sorted by copies, then those added since.
+const preferred = computed(() => [
+  ...props.ownedPrintings.filter(printing => printing.focused),
+  ...props.detail?.ownedPrintings ?? [],
+  ...props.ownedPrintings,
+])
+
 const printings = computed<PrintingItem[]>(() => {
   const { detail, variant } = props
   if (!detail || variant === 'deck' || !canDrawPrintingCard(detail)) {
     return []
   }
   const avatar = { src: `/api/catalog/artwork/${detail.images[0]!.id}`, alt: '' }
-  const list = variant === 'inventory'
-    ? props.ownedPrintings.map(({ setCode, rarity }) => ({
-        setCode,
-        rarityKey: rarity,
-        rarity: null,
-        setName: detail.printings.find(printing => printing.setCode === setCode)?.setName,
-      }))
-    : detail.printings
-  return list.map(({ setCode, rarityKey = null, rarity, setName }) => ({
-    value: `${setCode}|${rarityKey ?? rarity}`,
-    label: printingLabel({ setCode, rarity: rarityKey }) ?? setCode,
-    description: [rarityByKey(rarityKey)?.name ?? rarity, setName].filter(Boolean).join(' · '),
-    avatar,
+  const own = (variant === 'inventory' ? props.ownedPrintings : preferred.value).map(({ setCode, rarity }) => ({
     setCode,
+    rarityKey: rarity,
+    rarity: null,
+    setName: detail.printings.find(printing => printing.setCode === setCode)?.setName,
   }))
+  // The user's own may have a rarity, or even a set code, that the catalog
+  // doesn't list.
+  const list = variant === 'inventory' ? own : [...detail.printings, ...own]
+  const byValue = new Map<string, PrintingItem>()
+  for (const { setCode, rarityKey = null, rarity, setName } of list) {
+    const value = itemValue(setCode, rarityKey ?? rarity)
+    if (!byValue.has(value)) {
+      byValue.set(value, {
+        value,
+        label: printingLabel({ setCode, rarity: rarityKey }) ?? setCode,
+        description: [rarityByKey(rarityKey)?.name ?? rarity, setName].filter(Boolean).join(' · '),
+        avatar,
+        setCode,
+      })
+    }
+  }
+  return [...byValue.values()]
 })
 
 const items = computed<PrintingItem[]>(() => [
@@ -73,22 +91,8 @@ const items = computed<PrintingItem[]>(() => [
 ])
 
 function preselected(): string {
-  const { detail, ownedPrintings } = props
-  // The detail's are sorted by copies. The caller's follow for a printing that
-  // was added since.
-  for (const { setCode, rarity } of [
-    ...ownedPrintings.filter(printing => printing.focused),
-    ...detail?.ownedPrintings ?? [],
-    ...ownedPrintings,
-  ]) {
-    const items = printings.value.filter(item => item.setCode === setCode)
-    // The user may not know the rarity, or the catalog may list another one.
-    const item = items.find(({ value }) => value === `${setCode}|${rarity}`) ?? items[0]
-    if (item) {
-      return item.value
-    }
-  }
-  return STANDARD
+  const values = new Set(printings.value.map(item => item.value))
+  return preferred.value.map(({ setCode, rarity }) => itemValue(setCode, rarity)).find(value => values.has(value)) ?? STANDARD
 }
 
 // The preselection counts once per card, when its printings are there. Later
