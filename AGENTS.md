@@ -19,7 +19,10 @@ See it work in the T3 preview browser, for every UI change:
    pick another if it's taken), with a scratch database in `.agent/`, the
    ~14-card E2E catalog, the fake assistant (scripted answers, no network)
    and open sign-up. It answers once `curl -fsS localhost:<port>/login`
-   succeeds (about 20 s).
+   succeeds (about 20 s). The assistant has a small usage budget: a turn takes
+   about 2 % of the 5-hour window, `teure antwort` uses it up; start with
+   `NUXT_ASSISTANT_LIMITS_BUDGET_5H= NUXT_ASSISTANT_LIMITS_BUDGET_WEEK=
+   NUXT_ASSISTANT_LIMITS_BUDGET_MONTH=` for no budget.
 2. `PORT=<34xx> pnpm seed:demo` adds the demo account:
    `demo@example.com` / `demo-duelist-2026`, with collections, an inventory,
    three decks, shares, a public profile at `/players/demo-duelist`, a

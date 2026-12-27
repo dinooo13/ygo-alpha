@@ -38,6 +38,13 @@ export default defineConfig({
       NUXT_PUBLIC_BETTER_AUTH_URL: baseURL,
       NUXT_E2E_SEED_CATALOG: '1',
       NUXT_ASSISTANT_PROVIDER: 'fake',
+      // A usage budget (#203) no ordinary spec comes near: a turn of the fake
+      // costs about 2 % of the 5 hours, "teure antwort" all of it (and only of
+      // that window). Every test registers its own user, so none blocks another.
+      NUXT_ASSISTANT_PRICES: '{"*":{"input":1,"cachedInput":0.1,"output":2}}',
+      NUXT_ASSISTANT_LIMITS_BUDGET_5H: '0.05',
+      NUXT_ASSISTANT_LIMITS_BUDGET_WEEK: '5',
+      NUXT_ASSISTANT_LIMITS_BUDGET_MONTH: '50',
       // Sign-up is invite-only whenever a code is set (ADR 0027); the E2E
       // helper types it in, so every test registers through the real check.
       NUXT_INVITE_CODE: E2E_INVITE_CODE,
