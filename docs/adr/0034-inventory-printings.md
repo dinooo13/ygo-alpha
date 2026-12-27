@@ -10,6 +10,9 @@ its set code and rarity again, and both are part of the stack's identity.
 Language, condition and edition stay out, as 0017 decided. Changes the key of
 `catalog_printing` from [0001](0001-card-catalog-data-model.md).
 
+Extended by [0041](0041-artwork-of-owned-copies.md): the artwork is part of a
+stack's identity too.
+
 ## Context
 
 ADR 0017 (#89) took the printing out of the inventory because almost nobody

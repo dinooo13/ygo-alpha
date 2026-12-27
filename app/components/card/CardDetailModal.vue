@@ -4,7 +4,7 @@
  *
  * - Both variants: the card name as the dialog title, the type / attribute /
  *   race / level / rank / link chips, the floating card with the choice of a
- *   printing (`CardPrintingImage`, ADR 0038), ATK/DEF (and a Pendulum monster's scale) and the card text in the card language, with a hint
+ *   printing and an artwork (`CardPrintingImage`, ADR 0038, ADR 0041), ATK/DEF (and a Pendulum monster's scale) and the card text in the card language, with a hint
  *   when a card has no German text (ADR 0015).
  * - `variant="catalog"` adds the English-name subtitle, the printings and
  *   the TCG/OCG release dates; `variant="deck"` (the deck editor) is the
@@ -63,10 +63,13 @@ const shown = computed<CardDetailPreview | null>(() => detail.value?.card ?? pro
 const frame = computed(() => shown.value ? cardFrame(shown.value) : null)
 const level = computed(() => shown.value ? cardLevel(shown.value) : null)
 
-const imageSrc = computed(() => detail.value?.images[0]?.imageUrl
+// The artwork the preview showed stays (ADR 0041), so the image doesn't change
+// when the detail is there.
+const image = computed(() => detail.value?.images.find(({ id }) => id === props.preview?.artworkId) ?? detail.value?.images[0])
+const imageSrc = computed(() => image.value?.imageUrl
   ?? props.preview?.imageLarge
   ?? props.preview?.imageSmall
-  ?? detail.value?.images[0]?.imageUrlSmall
+  ?? image.value?.imageUrlSmall
   ?? null)
 
 const isMonster = computed(() => Boolean(shown.value) && (shown.value!.atk !== null || shown.value!.def !== null))

@@ -79,7 +79,8 @@
       "move_same_collection": "Diese Karten sind schon in dieser Sammlung.",
       "move_quantity_exceeds": "So viele Kopien gibt es nicht mehr (höchstens {max}).",
       "set_code_not_found": "Diesen Set-Code gibt es für die Karte nicht.",
-      "rarity_not_found": "Diese Seltenheit kennen wir nicht."
+      "rarity_not_found": "Diese Seltenheit kennen wir nicht.",
+      "artwork_not_found": "Dieses Artwork gehört nicht zu der Karte."
     }
   }
 }

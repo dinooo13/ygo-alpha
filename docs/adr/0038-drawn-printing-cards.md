@@ -115,7 +115,8 @@ What we checked before deciding:
 - The set code is the one in the catalog, which is English, also on a German
   card (`LOB-EN001`, not `LOB-DE001`).
 - All printings of a card show its primary artwork, also when the real one has
-  another.
+  another, unless the user picks one
+  ([0041](0041-artwork-of-owned-copies.md)).
 - The library is a beta and we rely on some of its internals. An upgrade is a
   deliberate change: new assets from the matching commit and a higher
   `PRINTING_CARD_VERSION`. `leafer`, the canvas library below it, is pinned to

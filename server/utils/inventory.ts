@@ -1,19 +1,20 @@
 import { randomUUID } from 'node:crypto'
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import { createError } from 'h3'
 import type { useDb } from '../db'
-import { catalogCard, catalogPrinting, ownedCard } from '../db/schema'
+import { catalogCard, catalogCardImage, catalogPrinting, ownedCard } from '../db/schema'
 import { CARD_TEXT_EXCERPT_LENGTH, inventoryListSort, MAX_OWNED_QUANTITY, UNASSIGNED_COLLECTION_ID } from '../../shared/inventory'
 import type { InventoryListSort } from '../../shared/inventory'
 import type { CardKind } from '../../shared/card-kind'
 import type { AppLocale } from '../../shared/locale'
 import { activeCatalogCard, cardNameMatches, escapedLike, escapeLikeTerm } from './card-name-search'
-import { primaryImageUrlSql } from './card-image-sql'
+import { ownedArtworkIdSql, ownedArtworkNumberSql, ownedImageUrlSql, primaryImageFirst, primaryImageUrlSql } from './card-image-sql'
 import { resolvePasscode } from './card-passcode'
 import { cardDescDeSql, cardNameDeSql, cardSortKey } from './card-translation-sql'
 import { assertCollectionOwnedByUser } from './collections'
 import { inventoryCardFilterClauses, ownedSetNameSql, parseInventorySearchQuery, printingSetFilterClause } from './inventory-search'
+import { artworkForNewCopies } from '../../shared/artwork'
 import { isRarityKey } from '../../shared/rarity'
 
 type Db = ReturnType<typeof useDb>
@@ -23,10 +24,10 @@ type Db = ReturnType<typeof useDb>
 export const MAX_QUANTITY = MAX_OWNED_QUANTITY
 
 /**
- * One owned-card stack (ADR 0017, ADR 0034): a catalog card in a collection
- * (or none), with the set code and the rarity of the copies (each optional:
- * `null` = unknown), a quantity and a note. No language, condition or
- * edition.
+ * One owned-card stack (ADR 0017, ADR 0034, ADR 0041): a catalog card in a
+ * collection (or none), with the set code and the rarity of the copies (each
+ * optional: `null` = unknown), their artwork, a quantity and a note. No
+ * language, condition or edition.
  */
 export interface InventoryInput {
   catalogCardId: number
@@ -35,13 +36,20 @@ export interface InventoryInput {
   setCode: string | null
   /** A rarity key (`RARITIES`, shared/rarity.ts), or `null` = unknown. */
   rarity: string | null
+  /**
+   * One of the card's artworks, or `null` = the standard one. Left out when
+   * adding copies: the artwork already picked for their set code and rarity
+   * (`artworkForNewCopies`), else the standard one.
+   */
+  artworkId?: number | null
   quantity: number
   note: string | null
 }
 
 /**
- * How a write treats a set code that is not one of the card's, or an unknown
- * rarity key: the API rejects it, stored assistant actions drop it.
+ * How a write treats a set code or an artwork that is not one of the card's,
+ * or an unknown rarity key: the API rejects it, stored assistant actions drop
+ * it.
  */
 export type UnknownPrintingPolicy = 'reject' | 'drop'
 
@@ -117,10 +125,20 @@ function normalizeOptionalString(value: unknown, field: string): string | null {
   return trimmed === '' ? null : trimmed
 }
 
+/** `undefined` = the body doesn't name it, `null` (or `''`) = the standard artwork. */
+function normalizeArtworkId(body: Record<string, unknown>): number | null | undefined {
+  // Not `??`: a `null` is an answer here.
+  const value = body.artwork_id !== undefined ? body.artwork_id : body.artworkId
+  if (value === undefined || value === null || value === '') {
+    return value === undefined ? undefined : null
+  }
+  return normalizePositiveInteger(value, 'artwork_id')
+}
+
 /**
- * Validates a create body's shape. `set_code`/`setCode` and `rarity` are
- * optional (ADR 0034); whether they fit the card is checked by
- * `resolvePrinting`. Unknown keys are silently ignored — in
+ * Validates a create body's shape. `set_code`/`setCode`, `rarity` and
+ * `artwork_id`/`artworkId` are optional (ADR 0034, ADR 0041); whether they fit
+ * the card is checked by `resolvePrinting` and `resolveArtwork`. Unknown keys are silently ignored — in
  * particular the former collector fields `language`, `condition` and
  * `edition` (ADR 0017), which old PWA clients and stored assistant actions
  * may still send.
@@ -135,6 +153,7 @@ export function validateInventoryInput(body: unknown): InventoryInput {
     collectionId: normalizeOptionalString(body.collection_id ?? body.collectionId, 'collection_id'),
     setCode: normalizeOptionalString(body.set_code ?? body.setCode, 'set_code'),
     rarity: normalizeOptionalString(body.rarity, 'rarity'),
+    artworkId: normalizeArtworkId(body),
     quantity: normalizePositiveInteger(body.quantity, 'quantity', 1, MAX_QUANTITY),
     note: normalizeOptionalString(body.note, 'note'),
   }
@@ -143,7 +162,7 @@ export function validateInventoryInput(body: unknown): InventoryInput {
 /**
  * Validates a PATCH body. Like `validateInventoryInput`, unknown keys —
  * including the former collector fields — are silently ignored. A
- * `setCode` or `rarity` of `null` or `''` clears it.
+ * `setCode`, `rarity` or `artworkId` of `null` or `''` clears it.
  */
 export function validateInventoryUpdateInput(body: unknown): Partial<InventoryInput> {
   if (!isRecord(body)) {
@@ -168,6 +187,10 @@ export function validateInventoryUpdateInput(body: unknown): Partial<InventoryIn
   }
   if (body.rarity !== undefined) {
     input.rarity = normalizeOptionalString(body.rarity, 'rarity')
+  }
+  const artworkId = normalizeArtworkId(body)
+  if (artworkId !== undefined) {
+    input.artworkId = artworkId
   }
 
   return input
@@ -219,6 +242,37 @@ export function resolvePrinting(
   return { setCode, rarity }
 }
 
+/**
+ * Checks a picked artwork (ADR 0041): it must be one of the card's
+ * (`catalog_card_image`). `reject` answers 400 `artwork_not_found`, `drop`
+ * goes on as if none was named. The primary artwork is the standard one, so it
+ * is stored as `null`: there is only one way to say "standard".
+ */
+export function resolveArtwork(
+  db: Db,
+  catalogCardId: number,
+  artworkId: number | null | undefined,
+  policy: UnknownPrintingPolicy = 'reject',
+): number | null | undefined {
+  if (artworkId === undefined || artworkId === null) {
+    return artworkId
+  }
+  const ids = db
+    .select({ id: catalogCardImage.id })
+    .from(catalogCardImage)
+    .where(eq(catalogCardImage.cardId, catalogCardId))
+    .orderBy(...primaryImageFirst())
+    .all()
+    .map(image => image.id)
+  if (!ids.includes(artworkId)) {
+    if (policy === 'reject') {
+      badRequest('artwork_id is not an artwork of this card', 'artwork_not_found')
+    }
+    return undefined
+  }
+  return artworkId === ids[0] ? null : artworkId
+}
+
 export function ensureCatalogCardExists(db: Db, catalogCardId: number) {
   const card = db.select({ id: catalogCard.id }).from(catalogCard).where(eq(catalogCard.id, catalogCardId)).get()
   if (!card) {
@@ -227,14 +281,15 @@ export function ensureCatalogCardExists(db: Db, catalogCardId: number) {
 }
 
 /**
- * The fields that identify a stack (ADR 0034): one row per
- * (user, card, collection, set code, rarity).
+ * The fields that identify a stack (ADR 0034, ADR 0041): one row per
+ * (user, card, collection, set code, rarity, artwork).
  */
-export type OwnedCardTuple = Pick<InventoryInput, 'catalogCardId' | 'collectionId' | 'setCode' | 'rarity'>
+export type OwnedCardTuple = Pick<InventoryInput, 'catalogCardId' | 'collectionId' | 'setCode' | 'rarity'> & { artworkId: number | null }
 
-// The owned-card grain (ADR 0017, ADR 0034): one row per
-// (user, catalog card, collection, set code, rarity). A NULL set code or
-// rarity ("unknown") is its own stack, like a NULL collection.
+// The owned-card grain (ADR 0017, ADR 0034, ADR 0041): one row per
+// (user, catalog card, collection, set code, rarity, artwork). A NULL set
+// code or rarity ("unknown") is its own stack, like a NULL collection; so is
+// a NULL artwork ("standard").
 export function sameTupleWhere(userId: string, input: OwnedCardTuple, exceptId?: string) {
   const clauses = [
     eq(ownedCard.userId, userId),
@@ -242,6 +297,7 @@ export function sameTupleWhere(userId: string, input: OwnedCardTuple, exceptId?:
     input.collectionId ? eq(ownedCard.collectionId, input.collectionId) : isNull(ownedCard.collectionId),
     input.setCode ? eq(ownedCard.setCode, input.setCode) : isNull(ownedCard.setCode),
     input.rarity ? eq(ownedCard.rarity, input.rarity) : isNull(ownedCard.rarity),
+    input.artworkId ? eq(ownedCard.artworkId, input.artworkId) : isNull(ownedCard.artworkId),
   ]
 
   if (exceptId) {
@@ -255,7 +311,7 @@ export type OwnedCardRow = typeof ownedCard.$inferSelect
 
 /**
  * An owned-card row as the API returns it: with its `setCode` and `rarity`
- * (ADR 0034), without the unused collector columns (ADR 0017) and the unused
+ * (ADR 0034) and its `artworkId` (ADR 0041), without the unused collector columns (ADR 0017) and the unused
  * `printing_id`.
  */
 export type OwnedCardView = Omit<OwnedCardRow, 'language' | 'condition' | 'edition' | 'printingId'>
@@ -290,12 +346,35 @@ export function joinNotes(...notes: Array<string | null | undefined>): string | 
   return distinct.length > 0 ? distinct.join('\n') : null
 }
 
+/** The artwork for new copies that don't name one, from the user's stacks of the card. */
+function knownArtwork(db: Db, userId: string, input: InventoryInput): number | null {
+  if (input.setCode === null) {
+    return null
+  }
+  const stacks = db
+    .select({
+      collectionId: ownedCard.collectionId,
+      setCode: ownedCard.setCode,
+      rarity: ownedCard.rarity,
+      // As picked, also when the catalog no longer lists it: the copies join
+      // that stack all the same.
+      artworkId: ownedCard.artworkId,
+      quantity: ownedCard.quantity,
+    })
+    .from(ownedCard)
+    .where(and(eq(ownedCard.userId, userId), eq(ownedCard.catalogCardId, input.catalogCardId)))
+    .all()
+  return artworkForNewCopies(stacks, input)
+}
+
 /**
  * Writes one owned-card row, merging into an existing row with the same
  * ownership tuple instead of creating a duplicate. Assumes the input was
  * already validated (catalog card existence, collection ownership) —
  * `addOwnedCard` does that per request, the bulk endpoint does it for every
- * item up front so the whole batch can run inside one transaction.
+ * item up front so the whole batch can run inside one transaction. Copies
+ * without a named artwork take the one already picked for their set code and
+ * rarity (ADR 0041).
  */
 function upsertOwnedCardRow(
   db: Db,
@@ -303,7 +382,8 @@ function upsertOwnedCardRow(
   input: InventoryInput,
 ): { row: OwnedCardRow, merged: boolean } {
   const now = new Date()
-  const existing = db.select().from(ownedCard).where(sameTupleWhere(userId, input)).get()
+  const artworkId = input.artworkId !== undefined ? input.artworkId : knownArtwork(db, userId, input)
+  const existing = db.select().from(ownedCard).where(sameTupleWhere(userId, { ...input, artworkId })).get()
 
   if (existing) {
     const [updated] = db
@@ -330,6 +410,7 @@ function upsertOwnedCardRow(
       collectionId: input.collectionId,
       setCode: input.setCode,
       rarity: input.rarity,
+      artworkId,
       quantity: input.quantity,
       note: input.note,
       createdAt: now,
@@ -347,8 +428,9 @@ export async function addOwnedCard(db: Db, userId: string, input: InventoryInput
     assertCollectionOwnedByUser(db, userId, input.collectionId)
   }
   const printing = resolvePrinting(db, input.catalogCardId, input)
+  const artworkId = resolveArtwork(db, input.catalogCardId, input.artworkId)
 
-  return toOwnedCardView(upsertOwnedCardRow(db, userId, { ...input, ...printing }).row)
+  return toOwnedCardView(upsertOwnedCardRow(db, userId, { ...input, ...printing, artworkId }).row)
 }
 
 export const INVENTORY_BULK_MAX_ITEMS = 200
@@ -433,7 +515,11 @@ export function validateInventoryBulkInput(
       if (input.collectionId) {
         assertCollectionOwnedByUser(db, userId, input.collectionId)
       }
-      inputs.push({ ...input, ...resolvePrinting(db, input.catalogCardId, input, options.unknownPrinting) })
+      inputs.push({
+        ...input,
+        ...resolvePrinting(db, input.catalogCardId, input, options.unknownPrinting),
+        artworkId: resolveArtwork(db, input.catalogCardId, input.artworkId, options.unknownPrinting),
+      })
     }
     catch (error) {
       const itemError = clientItemError(error)
@@ -529,7 +615,7 @@ function updateOwnedCardSync(
   }
 
   const catalogCardId = patch.catalogCardId ?? current.catalogCardId
-  const input: InventoryInput = {
+  const input: InventoryInput & OwnedCardTuple = {
     catalogCardId,
     collectionId: patch.collectionId !== undefined ? patch.collectionId : current.collectionId,
     // A set code belongs to its card: another card without a new set code
@@ -538,6 +624,8 @@ function updateOwnedCardSync(
       ? patch.setCode
       : catalogCardId === current.catalogCardId ? current.setCode : null,
     rarity: patch.rarity !== undefined ? patch.rarity : current.rarity,
+    // An artwork belongs to its card too.
+    artworkId: catalogCardId === current.catalogCardId ? current.artworkId : null,
     quantity: patch.quantity ?? current.quantity,
     note: patch.note !== undefined ? patch.note : current.note,
   }
@@ -559,6 +647,10 @@ function updateOwnedCardSync(
     if (patch.rarity !== undefined) {
       input.rarity = checked.rarity
     }
+  }
+  const artworkId = resolveArtwork(db, input.catalogCardId, patch.artworkId)
+  if (artworkId !== undefined) {
+    input.artworkId = artworkId
   }
 
   const colliding = db.select().from(ownedCard).where(sameTupleWhere(userId, input, id)).get()
@@ -588,6 +680,7 @@ function updateOwnedCardSync(
       collectionId: input.collectionId,
       setCode: input.setCode,
       rarity: input.rarity,
+      artworkId: input.artworkId,
       quantity: input.quantity,
       note: input.note,
       updatedAt: now,
@@ -689,9 +782,10 @@ export interface InventoryMoveItemResult {
   /** The stack the copies came from. */
   ownedCardId: string
   catalogCardId: number
-  /** The set code and rarity of the copies (ADR 0034); they move with them. */
+  /** The set code, rarity and artwork of the copies (ADR 0034, ADR 0041); they move with them. */
   setCode: string | null
   rarity: string | null
+  artworkId: number | null
   fromCollectionId: string | null
   toCollectionId: string | null
   /** How many copies moved. */
@@ -856,12 +950,13 @@ export function moveOwnedCards(db: Db, userId: string, inputs: InventoryMoveInpu
       else {
         remaining = source.quantity - quantity
         txDb.update(ownedCard).set({ quantity: remaining, updatedAt: new Date() }).where(eq(ownedCard.id, source.id)).run()
-        // The split-off copies keep their set code and rarity (ADR 0034).
+        // The split-off copies keep their set code, rarity and artwork.
         resultId = upsertOwnedCardRow(txDb, userId, {
           catalogCardId: source.catalogCardId,
           collectionId: input.toCollectionId,
           setCode: source.setCode,
           rarity: source.rarity,
+          artworkId: source.artworkId,
           quantity,
           note: null,
         }).row.id
@@ -873,6 +968,7 @@ export function moveOwnedCards(db: Db, userId: string, inputs: InventoryMoveInpu
         catalogCardId: source.catalogCardId,
         setCode: source.setCode,
         rarity: source.rarity,
+        artworkId: source.artworkId,
         fromCollectionId: source.collectionId,
         toCollectionId: input.toCollectionId,
         quantity,
@@ -915,7 +1011,7 @@ export function parseInventoryListQuery(query: Record<string, unknown>): Invento
 /**
  * The order of the inventory list. "By name" sorts by the name in the card
  * language (ADR 0015); all rows of a card stay together, by set code (unknown
- * last) and rarity. The other sorts break their ties the same way. "Newest" is
+ * last), rarity and artwork (standard first). The other sorts break their ties the same way. "Newest" is
  * the card's release date, as in the aggregated search.
  */
 function listOrderBy(sort: InventoryListSort, cardLocale: AppLocale): SQL[] {
@@ -925,6 +1021,7 @@ function listOrderBy(sort: InventoryListSort, cardLocale: AppLocale): SQL[] {
     sql`${ownedCard.setCode} IS NULL`,
     asc(ownedCard.setCode),
     asc(ownedCard.rarity),
+    asc(ownedCard.artworkId),
     asc(ownedCard.id),
   ]
   switch (sort) {
@@ -989,6 +1086,9 @@ export function listOwnedCards(db: Db, userId: string, options: InventoryListOpt
       setCode: ownedCard.setCode,
       rarity: ownedCard.rarity,
       setName: ownedSetNameSql(),
+      // The picked artwork and its number (ADR 0041), `null` = the standard one.
+      artworkId: ownedArtworkIdSql(),
+      artworkNumber: ownedArtworkNumberSql(),
       cardName: catalogCard.name,
       cardNameDe: cardNameDeSql(),
       cardType: catalogCard.type,
@@ -998,7 +1098,7 @@ export function listOwnedCards(db: Db, userId: string, options: InventoryListOpt
       cardTextExcerpt: sql<string>`substr(${catalogCard.desc}, 1, ${CARD_TEXT_EXCERPT_LENGTH})`,
       cardTextExcerptDe: sql<string | null>`substr(${cardDescDeSql()}, 1, ${CARD_TEXT_EXCERPT_LENGTH})`,
       cardRetiredAt: catalogCard.retiredAt,
-      imageUrlSmall: primaryImageUrlSql('imageUrlSmall'),
+      imageUrlSmall: ownedImageUrlSql('imageUrlSmall'),
     })
     .from(ownedCard)
     .innerJoin(catalogCard, eq(ownedCard.catalogCardId, catalogCard.id))
@@ -1045,22 +1145,58 @@ export function ownedQuantitiesByCard(db: Db, userId: string, catalogCardIds: nu
   return new Map(rows.map(row => [row.catalogCardId, row.owned ?? 0]))
 }
 
+export interface OwnedCardPrinting {
+  /** `null` = unknown: only listed for a card with a picked artwork, always without a rarity. */
+  setCode: string | null
+  rarity: string | null
+  /** The picked artwork, `null` = the standard one (ADR 0041). */
+  artworkId: number | null
+}
+
 /**
- * The printings of a card the user owns, across all collections: the one with
- * the most copies first. Copies without a set code are left out.
+ * The printings of a card the user owns, across all collections, for the image
+ * the card detail starts with: the artwork with the most copies first, as on
+ * the gallery tile, and in it the known printing with the most copies. Copies
+ * without a set code count only once an artwork is picked for the card.
  */
-export function listOwnedPrintings(db: Db, userId: string, catalogCardId: number) {
-  return db
-    .select({ setCode: sql<string>`${ownedCard.setCode}`, rarity: ownedCard.rarity })
+export function listOwnedPrintings(db: Db, userId: string, catalogCardId: number): OwnedCardPrinting[] {
+  const stacks = db
+    .select({
+      setCode: ownedCard.setCode,
+      rarity: ownedCard.rarity,
+      artworkId: ownedArtworkIdSql(),
+      quantity: ownedCard.quantity,
+    })
     .from(ownedCard)
-    .where(and(
-      eq(ownedCard.userId, userId),
-      eq(ownedCard.catalogCardId, catalogCardId),
-      isNotNull(ownedCard.setCode),
-    ))
-    .groupBy(ownedCard.setCode, ownedCard.rarity)
-    .orderBy(desc(sql`sum(${ownedCard.quantity})`), asc(ownedCard.setCode), asc(ownedCard.rarity))
+    .where(and(eq(ownedCard.userId, userId), eq(ownedCard.catalogCardId, catalogCardId)))
     .all()
+  const withArtwork = stacks.some(stack => stack.artworkId !== null)
+
+  const byArtwork = new Map<number | null, number>()
+  const byPrinting = new Map<string, OwnedCardPrinting & { quantity: number }>()
+  for (const { setCode, rarity, artworkId, quantity } of stacks) {
+    byArtwork.set(artworkId, (byArtwork.get(artworkId) ?? 0) + quantity)
+    if (setCode === null && !withArtwork) {
+      continue
+    }
+    const printing = { setCode, rarity: setCode === null ? null : rarity, artworkId }
+    const key = JSON.stringify(printing)
+    byPrinting.set(key, { ...printing, quantity: (byPrinting.get(key)?.quantity ?? 0) + quantity })
+  }
+
+  return [...byPrinting.values()]
+    .sort((a, b) => byArtwork.get(b.artworkId)! - byArtwork.get(a.artworkId)!
+      || (a.artworkId ?? 0) - (b.artworkId ?? 0)
+      || Number(a.setCode === null) - Number(b.setCode === null)
+      || b.quantity - a.quantity
+      || compareText(a.setCode ?? '', b.setCode ?? '')
+      || compareText(a.rarity ?? '', b.rarity ?? ''))
+    .map(({ quantity: _quantity, ...printing }) => printing)
+}
+
+/** By code unit, like SQLite's default order. */
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0
 }
 
 /**

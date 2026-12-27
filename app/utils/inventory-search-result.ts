@@ -33,6 +33,8 @@ export interface InventorySearchResultItem {
   def: number | null
   imageSmall: string | null
   imageLarge?: string | null
+  /** The picked artwork most copies have (ADR 0041); null = the standard one, which the images above show. */
+  artwork?: { id: number, imageSmall: string | null, imageLarge: string | null } | null
   /** YGOPRODeck no longer lists the card (ADR 0019). */
   retired?: boolean
   totalQuantity: number

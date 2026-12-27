@@ -48,8 +48,11 @@ export interface CatalogCardDetail {
     imageUrlSmall: string | null
     imageUrlCropped: string | null
   }>
-  /** The known printings the user owns, the one with the most copies first; older fixtures may lack it. */
-  ownedPrintings?: Array<Pick<OwnedPrinting, 'setCode' | 'rarity'>>
+  /**
+   * What the user owns (`listOwnedPrintings`), the one the image starts with
+   * first; older fixtures may lack it.
+   */
+  ownedPrintings?: Array<Omit<OwnedPrinting, 'focused'>>
 }
 
 /**
@@ -70,6 +73,8 @@ export interface CardDetailPreview {
   def: number | null
   imageSmall?: string | null
   imageLarge?: string | null
+  /** The picked artwork the images show (ADR 0041); null or left out = the standard one. */
+  artworkId?: number | null
 }
 
 /**
@@ -78,12 +83,15 @@ export interface CardDetailPreview {
  */
 export type CardDetailVariant = 'catalog' | 'deck' | 'inventory'
 
-/** A printing the user owns or is adding, for the image of the overlay (ADR 0038). */
+/** Copies the user owns, for the image of the overlay (ADR 0038, ADR 0041). */
 export interface OwnedPrinting {
-  setCode: string
+  /** `null` = unknown: nothing to draw, but they can have an artwork. */
+  setCode: string | null
   /** Rarity key, `null` = unknown. */
   rarity: string | null
-  /** The overlay was opened from a row with this printing: the image starts with it. */
+  /** The picked artwork; `null` or left out = the standard one. */
+  artworkId?: number | null
+  /** The overlay was opened from a row with these copies: the image starts with them. */
   focused: boolean
 }
 

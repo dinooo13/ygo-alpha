@@ -143,6 +143,8 @@ export interface SharedCardListItem {
   linkval: number | null
   atk: number | null
   def: number | null
+  /** The artwork most of these copies have, when the owner picked one (ADR 0041); null = the standard one. The images show it. */
+  artworkId: number | null
   imageSmall: string | null
   /** Full-size scan for click-to-enlarge. */
   imageLarge: string | null

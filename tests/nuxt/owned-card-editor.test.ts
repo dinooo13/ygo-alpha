@@ -23,6 +23,7 @@ interface Row {
   note: string | null
   setCode?: string | null
   rarity?: string | null
+  artworkId?: number | null
 }
 
 // The card's set codes (`GET /api/catalog/cards/:id/printings`, ADR 0034).
@@ -51,7 +52,7 @@ const collections = [
  * A tiny in-memory `/api/inventory`. `hold` makes writes wait until
  * `release()`, to see the queue at work; `fail` rejects the next write.
  */
-function fakeServer(initial: Row[]) {
+function fakeServer(initial: Row[], artworks: number[] = [CARD_ID]) {
   let rows = initial.map(row => ({ ...row }))
   const calls: Call[] = []
   const held: Array<() => void> = []
@@ -60,7 +61,7 @@ function fakeServer(initial: Row[]) {
   const fetch = vi.fn(async (url: string, options: { method?: string, body?: Record<string, unknown>, query?: unknown } = {}) => {
     const method = options.method ?? 'GET'
     if (method === 'GET' && url.endsWith('/printings')) {
-      return { items: setCodes }
+      return { items: setCodes, artworks: artworks.map(id => ({ id, imageUrlSmall: `https://img.example/${id}.jpg` })) }
     }
     if (method === 'GET') {
       return {
@@ -69,6 +70,7 @@ function fakeServer(initial: Row[]) {
           catalogCardId: CARD_ID,
           setCode: row.setCode ?? null,
           rarity: row.rarity ?? null,
+          artworkId: row.artworkId ?? null,
         })),
         total: rows.length,
       }
@@ -117,8 +119,8 @@ function body() {
   return new DOMWrapper(document.body)
 }
 
-async function mountEditor(initial: Row[], props: Record<string, unknown> = {}) {
-  const server = fakeServer(initial)
+async function mountEditor(initial: Row[], props: Record<string, unknown> = {}, artworks?: number[]) {
+  const server = fakeServer(initial, artworks)
   vi.stubGlobal('$fetch', server.fetch)
   const afterWrite = vi.fn()
   const component: VueWrapper = await mountInApp(EditorWithDialog, {
@@ -187,19 +189,25 @@ describe('InventoryOwnedCardEditor', () => {
     expect(component.find('[data-focused]').exists()).toBe(false)
   })
 
-  it('tells the overlay which printings the rows have, once each, and which row it was opened from (ADR 0038)', async () => {
+  it('tells the overlay which printings and artworks the rows have, once each, and which row it was opened from (ADR 0038)', async () => {
     const { component } = await mountEditor([
       { id: 'r-none', collectionId: null, quantity: 1, note: null, ...LOB },
       { id: 'r-box', collectionId: 'col-1', quantity: 1, note: null, ...LOB },
       { id: 'r-binder', collectionId: 'col-2', quantity: 1, note: null, ...SDY },
       { id: 'r-deckbox', collectionId: 'col-3', quantity: 1, note: null, ...UNKNOWN },
+      { id: 'r-alt', collectionId: 'col-3', quantity: 1, note: null, ...UNKNOWN, artworkId: 2 },
     ], { focusRowId: 'r-box' })
     const printings = () => component.findComponent(OwnedCardEditor).emitted('printings')!.at(-1)![0]
 
-    expect(printings()).toEqual([{ ...LOB, focused: true }, { ...SDY, focused: false }])
+    const others = [
+      { ...SDY, artworkId: null, focused: false },
+      { ...UNKNOWN, artworkId: null, focused: false },
+      { ...UNKNOWN, artworkId: 2, focused: false },
+    ]
+    expect(printings()).toEqual([{ ...LOB, artworkId: null, focused: true }, ...others])
 
     await component.setProps({ focusRowId: null })
-    expect(printings()).toEqual([{ ...LOB, focused: false }, { ...SDY, focused: false }])
+    expect(printings()).toEqual([{ ...LOB, artworkId: null, focused: false }, ...others])
   })
 
   it('+ saves the new quantity at once, and a quick "+ +" sends 3, then 4, one after another', async () => {
@@ -550,6 +558,49 @@ describe('InventoryOwnedCardEditor', () => {
       expect(server.calls.at(-1)).toEqual({ url: '/api/inventory/r-unknown', method: 'PATCH', body: LOB })
       expect(body().text()).toContain('Mit den Kopien in „Ohne Sammlung“ zusammengelegt.')
       expect(rowIds(component)).toEqual(['r-lob'])
+    })
+  })
+
+  describe('artworks (ADR 0041)', () => {
+    const ARTWORKS = [CARD_ID, 46986420, 46986421]
+    const entry = (id: string, artworkId: number | null = null) => ({ id, collectionId: 'col-1', quantity: 1, note: null, artworkId })
+
+    it('offers none for a card with one artwork', async () => {
+      const { component } = await mountEditor([entry('r-1')])
+      expect(component.find('[data-artwork-select]').exists()).toBe(false)
+    })
+
+    it('shows each entry\'s artwork, the standard one first, and names it in the labels', async () => {
+      const { component } = await mountEditor([entry('r-alt', ARTWORKS[2]), entry('r-standard')], {}, ARTWORKS)
+
+      expect(rowIds(component)).toEqual(['r-standard', 'r-alt'])
+      expect(component.findAll('[data-artwork-select]').map(select => select.text())).toEqual(['Standard-Artwork', 'Artwork 3'])
+      button('Artwork: Box 1, Standard-Artwork')
+      button('Artwork: Box 1 · Artwork 3, Artwork 3')
+
+      await button('Aus Box 1 · Artwork 3 entfernen').trigger('click')
+      await vi.waitFor(() => {
+        expect(body().text()).toContain('Dunkler Magier · Artwork 3 aus „Box 1“ entfernen?')
+      })
+    })
+
+    it('saves a picked one at once, and reports a merge into the entry that has it', async () => {
+      const { component, server, afterWrite } = await mountEditor([entry('r-standard'), entry('r-alt', ARTWORKS[1])], {}, ARTWORKS)
+
+      await button('Artwork: Box 1, Standard-Artwork').trigger('click')
+      await vi.waitFor(() => button('Artwork 3'))
+      await button('Artwork 3').trigger('click')
+      await flushPromises()
+      expect(server.calls).toEqual([{ url: '/api/inventory/r-standard', method: 'PATCH', body: { artworkId: ARTWORKS[2] } }])
+      expect(afterWrite).toHaveBeenCalledTimes(1)
+
+      server.state.mergeInto = 'r-alt'
+      const select = component.findAllComponents({ name: 'InventoryArtworkSelect' }).at(-1)!
+      select.vm.$emit('update:modelValue', ARTWORKS[1])
+      await flushPromises()
+      expect(server.calls.at(-1)).toMatchObject({ url: '/api/inventory/r-standard', body: { artworkId: ARTWORKS[1] } })
+      expect(body().text()).toContain('Mit den Kopien in „Box 1“ zusammengelegt.')
+      expect(rowIds(component)).toEqual(['r-alt'])
     })
   })
 })

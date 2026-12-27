@@ -4,7 +4,7 @@ import { requireAdminToken } from '../../../../utils/admin-token'
 import { copyArtworks, MAX_COPY_LIMIT, useArtworkStore } from '../../../../utils/card-artwork'
 
 /**
- * Copies the next few missing primary artworks to our own storage (ADR 0038):
+ * Copies the next few missing artworks to our own storage (ADR 0038):
  * `{ limit?: 1–25 (default 5), after?: <artwork id> }`. The loop over all of
  * them is `pnpm artwork:copy`. Needs the admin token (ADR 0027).
  */

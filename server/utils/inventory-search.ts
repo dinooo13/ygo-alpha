@@ -1,10 +1,10 @@
 import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { useDb } from '../db'
-import { catalogCard, catalogPrinting, catalogSet, ownedCard } from '../db/schema'
+import { catalogCard, catalogCardImage, catalogPrinting, catalogSet, ownedCard } from '../db/schema'
 import { cardKindClause, parseCardKinds } from './card-kind-sql'
 import { cardNameMatches, cardTextMatches } from './card-name-search'
-import { primaryImageUrlSql } from './card-image-sql'
+import { ownedArtworkIdSql, primaryImageUrlSql } from './card-image-sql'
 import { cardNameDeSql } from './card-translation-sql'
 import { parseQueryFlag } from './query-flag'
 import { inventoryGallerySort, UNASSIGNED_COLLECTION_ID } from '../../shared/inventory'
@@ -382,4 +382,59 @@ export function loadInventoryCardDisplay(db: Db, catalogCardIds: number[]): Map<
   }
 
   return display
+}
+
+/** The picked artwork a tile shows instead of the standard one (ADR 0041). */
+export interface OwnedArtworkDisplay {
+  id: number
+  imageSmall: string | null
+  imageLarge: string | null
+}
+
+/**
+ * The artwork the user owns the most copies of, per card, among the stacks
+ * `where` selects (a query over `owned_card` joined with `catalog_card`). Only
+ * cards whose winner is a picked artwork are in the map; every other card
+ * shows its standard one, which also wins a tie.
+ */
+export function loadMostOwnedArtworks(db: Db, where: SQL, catalogCardIds: number[]): Map<number, OwnedArtworkDisplay> {
+  if (catalogCardIds.length === 0) {
+    return new Map()
+  }
+  const stacks = db
+    .select({
+      catalogCardId: ownedCard.catalogCardId,
+      artworkId: ownedArtworkIdSql(),
+      quantity: ownedCard.quantity,
+    })
+    .from(ownedCard)
+    .innerJoin(catalogCard, eq(ownedCard.catalogCardId, catalogCard.id))
+    .where(and(where, inArray(ownedCard.catalogCardId, catalogCardIds)))
+    .all()
+
+  const copies = new Map<number, Map<number | null, number>>()
+  for (const { catalogCardId, artworkId, quantity } of stacks) {
+    const ofCard = copies.get(catalogCardId) ?? new Map<number | null, number>()
+    ofCard.set(artworkId, (ofCard.get(artworkId) ?? 0) + quantity)
+    copies.set(catalogCardId, ofCard)
+  }
+  const winners = [...copies].flatMap(([, ofCard]) => {
+    const [[artworkId]] = [...ofCard].sort(([a, copiesA], [b, copiesB]) => copiesB - copiesA || (a ?? 0) - (b ?? 0)) as [[number | null, number]]
+    return artworkId === null ? [] : [artworkId]
+  })
+  if (winners.length === 0) {
+    return new Map()
+  }
+
+  const images = db
+    .select({
+      id: catalogCardImage.id,
+      cardId: catalogCardImage.cardId,
+      imageSmall: catalogCardImage.imageUrlSmall,
+      imageLarge: catalogCardImage.imageUrl,
+    })
+    .from(catalogCardImage)
+    .where(inArray(catalogCardImage.id, winners))
+    .all()
+  return new Map(images.map(({ cardId, id, imageSmall, imageLarge }) => [cardId, { id, imageSmall: imageSmall ?? imageLarge, imageLarge }]))
 }

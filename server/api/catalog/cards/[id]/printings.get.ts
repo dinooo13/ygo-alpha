@@ -1,11 +1,11 @@
 import { useDb } from '../../../../db'
-import { listCardSetCodes } from '../../../../utils/catalog-search'
+import { listCardArtworks, listCardSetCodes } from '../../../../utils/catalog-search'
 import { requireUser } from '../../../../utils/session'
 
 /**
  * The set codes of a card with the set name and the rarities YGOPRODeck
- * lists for each (ADR 0034), for the inventory's printing pickers. An
- * unknown card has none.
+ * lists for each (ADR 0034), and its artworks, the standard one first (ADR
+ * 0041), for the inventory's pickers. An unknown card has none.
  */
 export default defineEventHandler(async (event) => {
   await requireUser(event)
@@ -15,5 +15,6 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Card not found' })
   }
 
-  return { items: listCardSetCodes(useDb(), id) }
+  const db = useDb()
+  return { items: listCardSetCodes(db, id), artworks: listCardArtworks(db, id) }
 })

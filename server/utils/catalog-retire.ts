@@ -20,12 +20,14 @@
 //
 // Then `pruneUnlistedCatalogRows` deletes the printings and images the
 // response no longer lists (ADR 0023). Owned stacks keep their set code and
-// rarity as text (ADR 0034), so pruning a printing never touches them.
+// rarity as text (ADR 0034) and their artwork as a plain id (ADR 0041), so
+// pruning never touches them.
 
 import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import type { useDb } from '../db'
 import { catalogCard, catalogCardImage, catalogPrinting, deck, deckCard, ownedCard, ruleFormat, wishlistItem } from '../db/schema'
 import type { Rule, RuleSet } from '../../shared/rule-formats'
+import { primaryImageFirst } from './card-image-sql'
 import { chunkRows } from './catalog-sync'
 import { MAX_DECK_CARD_QUANTITY } from './decks'
 import { joinNotes, sameTupleWhere } from './inventory'
@@ -271,14 +273,14 @@ function resolveReplacements(db: Db): Map<number, number> {
 type OwnedCardRow = typeof ownedCard.$inferSelect
 
 /**
- * Moves an owned row to another card and set code. When the user already has
- * a stack with that tuple (ADR 0034: user, card, collection, set code,
- * rarity), the row merges into it like two rows that end up with the same
- * tuple elsewhere (ADR 0017, migration 0014): quantities add up (no cap), the
- * distinct notes are joined. Unlike a user edit, the sync keeps the later
- * `updated_at` instead of bumping it.
+ * Moves an owned row to another card, set code and artwork. When the user
+ * already has a stack with that tuple (ADR 0034, ADR 0041: user, card,
+ * collection, set code, rarity, artwork), the row merges into it like two
+ * rows that end up with the same tuple elsewhere (ADR 0017, migration 0014):
+ * quantities add up (no cap), the distinct notes are joined. Unlike a user
+ * edit, the sync keeps the later `updated_at` instead of bumping it.
  */
-function moveOwnedRow(db: Db, row: OwnedCardRow, to: { catalogCardId: number, setCode: string | null }) {
+function moveOwnedRow(db: Db, row: OwnedCardRow, to: { catalogCardId: number, setCode: string | null, artworkId: number | null }) {
   const target = db
     .select()
     .from(ownedCard)
@@ -299,7 +301,7 @@ function moveOwnedRow(db: Db, row: OwnedCardRow, to: { catalogCardId: number, se
   else {
     db.update(ownedCard)
       // The legacy `printing_id` (ADR 0017) is cleared, as before ADR 0034.
-      .set({ catalogCardId: to.catalogCardId, setCode: to.setCode, printingId: null })
+      .set({ catalogCardId: to.catalogCardId, setCode: to.setCode, artworkId: to.artworkId, printingId: null })
       .where(eq(ownedCard.id, row.id))
       .run()
   }
@@ -308,6 +310,13 @@ function moveOwnedRow(db: Db, row: OwnedCardRow, to: { catalogCardId: number, se
 // Owned cards move to the replacement card. The set code stays when the
 // replacement lists it (renumbered cards keep their set codes), else it
 // becomes unknown, as when a user edit changes the card; the rarity stays.
+//
+// A picked artwork stays too, whether or not the replacement lists it
+// (ADR 0041). The replacement can have another standard artwork, though: Dark
+// Magician went from 46986414 to 46986420, both among its artworks. So that
+// each entry keeps its picture, a pick of the new standard artwork becomes
+// "standard", and where the user told artworks of the card apart, "standard"
+// becomes a pick of the old one.
 function remapOwnedCards(db: Db, replacements: Map<number, number>): number {
   let count = 0
   for (const oldIds of chunkRows([...replacements.keys()], ID_CHUNK_SIZE)) {
@@ -323,10 +332,32 @@ function remapOwnedCards(db: Db, replacements: Map<number, number>): number {
       ).map(printing => `${printing.cardId}|${printing.setCode}`),
     )
 
+    const artworks = new Map<number, number[]>()
+    const images = db
+      .select({ id: catalogCardImage.id, cardId: catalogCardImage.cardId })
+      .from(catalogCardImage)
+      .where(inArray(catalogCardImage.cardId, newIds))
+      .orderBy(...primaryImageFirst())
+      .all()
+    for (const image of images) {
+      artworks.set(image.cardId, [...artworks.get(image.cardId) ?? [], image.id])
+    }
+    const picked = new Set(rows.filter(row => row.artworkId !== null).map(row => `${row.userId}|${row.catalogCardId}`))
+
     for (const row of rows) {
       const newId = replacements.get(row.catalogCardId)!
       const setCode = row.setCode && listed.has(`${newId}|${row.setCode}`) ? row.setCode : null
-      moveOwnedRow(db, row, { catalogCardId: newId, setCode })
+      const [standard, ...others] = artworks.get(newId) ?? []
+      let { artworkId } = row
+      if (artworkId === null) {
+        // The old standard artwork has the old card's id (ADR 0025).
+        const toldApart = picked.has(`${row.userId}|${row.catalogCardId}`)
+        artworkId = toldApart && others.includes(row.catalogCardId) ? row.catalogCardId : null
+      }
+      else if (artworkId === standard) {
+        artworkId = null
+      }
+      moveOwnedRow(db, row, { catalogCardId: newId, setCode, artworkId })
       count += 1
     }
   }
@@ -513,7 +544,8 @@ export interface CatalogCleanupResult {
  *   `CardFloatingImage` / `CardThumb` render a card without one.
  * - Owned stacks store their set code and rarity as text (ADR 0034), so a
  *   deleted printing changes none of them; the legacy `printing_id` is
- *   NULL everywhere.
+ *   NULL everywhere. A stack whose picked artwork is deleted stays and shows
+ *   the standard one (ADR 0041).
  * - `catalog_set` rows stay (format set filters reference set ids), and so
  *   do the translations.
  *

@@ -2,6 +2,7 @@
 // drawing itself needs a real canvas: e2e/printing-card.spec.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
+import type { DOMWrapper } from '@vue/test-utils'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import CardPrintingImage from '~/components/card/CardPrintingImage.vue'
 import type { CatalogCardDetail, OwnedPrinting } from '~/utils/card-detail'
@@ -236,7 +237,7 @@ describe('CardPrintingImage', () => {
   })
 
   describe('starts with the printing the user owns', () => {
-    const owning = (...ownedPrintings: Array<Pick<OwnedPrinting, 'setCode' | 'rarity'>>) => ({ detail: cardDetail({}, { ownedPrintings }) })
+    const owning = (...ownedPrintings: Array<Omit<OwnedPrinting, 'focused'>>) => ({ detail: cardDetail({}, { ownedPrintings }) })
 
     it('catalog: the first owned one, and still offers all and the standard image', async () => {
       const { items, selected, choose, image } = await mountImage(owning({ setCode: 'LOB-005', rarity: 'ur' }, { setCode: 'SDY-006', rarity: 'ur' }))
@@ -323,6 +324,116 @@ describe('CardPrintingImage', () => {
       await choose('Standardbild')
       await wrapper.setProps({ ownedPrintings: [{ ...SDY, focused: true }] })
       expect(selected()).toBe('Standardbild')
+    })
+  })
+
+  // ADR 0041
+  describe('a card with several artworks', () => {
+    const ALT = 46986420
+    const ALT_2 = 46986421
+    const scan = (id: number) => `https://images.example/${id}.jpg`
+    const several = (ownedPrintings: Array<Omit<OwnedPrinting, 'focused'>> = [], card: Partial<CatalogCardDetail['card']> = {}) => ({
+      detail: cardDetail(card, {
+        ownedPrintings,
+        images: [
+          { id: 46986414, imageUrl: STANDARD, imageUrlSmall: null, imageUrlCropped: null },
+          ...[ALT, ALT_2].map(id => ({ id, imageUrl: scan(id), imageUrlSmall: null, imageUrlCropped: null })),
+        ],
+      }),
+    })
+    const thumbs = (wrapper: { findAll: (selector: string) => DOMWrapper<Element>[] }) => wrapper.findAll('[data-testid="artwork-picker"] button')
+    const pressed = (wrapper: { findAll: (selector: string) => DOMWrapper<Element>[] }) =>
+      thumbs(wrapper).filter(button => button.attributes('aria-pressed') === 'true').map(button => button.attributes('aria-label'))
+
+    it('catalog: the picker changes the standard image and the drawn printing', async () => {
+      const { wrapper, choose, image, items } = await mountImage(several())
+      expect(thumbs(wrapper).map(button => button.attributes('aria-label'))).toEqual(['Standard-Artwork', 'Artwork 2', 'Artwork 3'])
+      expect(pressed(wrapper)).toEqual(['Standard-Artwork'])
+
+      await thumbs(wrapper)[1]!.trigger('click')
+      expect(pressed(wrapper)).toEqual(['Artwork 2'])
+      expect(image()).toEqual({ src: scan(ALT), alt: 'Dunkler Magier' })
+
+      await choose('LOB-005 (UR)')
+      expect(drawn()).toMatchObject({ cardNumber: 'LOB-005', artwork: `/api/catalog/artwork/${ALT}` })
+      expect(items()[1]!.avatar?.src).toBe(`/api/catalog/artwork/${ALT}`)
+
+      await thumbs(wrapper)[2]!.trigger('click')
+      await flushPromises()
+      expect(drawn()).toMatchObject({ cardNumber: 'LOB-005', artwork: `/api/catalog/artwork/${ALT_2}` })
+      expect(renderPrintingCard).toHaveBeenCalledTimes(2)
+    })
+
+    it('catalog: starts with the owned copies\' artwork, also for a card we can\'t draw', async () => {
+      const owned = [{ setCode: 'LOB-005', rarity: 'ur', artworkId: ALT }]
+      const { wrapper, selected } = await mountImage(several(owned))
+      expect(selected()).toBe('LOB-005 (UR)')
+      expect(pressed(wrapper)).toEqual(['Artwork 2'])
+      expect(drawn().artwork).toBe(`/api/catalog/artwork/${ALT}`)
+
+      const undrawable = await mountImage(several(owned, { typeLine: null }))
+      expect(undrawable.select().exists()).toBe(false)
+      expect(undrawable.image().src).toBe(scan(ALT))
+    })
+
+    it('has no picker for one artwork, in the deck editor and in the inventory', async () => {
+      for (const props of [{}, { ...several([{ setCode: null, rarity: null, artworkId: ALT }]), variant: 'deck' }, { ...several(), variant: 'inventory' }]) {
+        const { wrapper, image } = await mountImage(props)
+        expect(thumbs(wrapper)).toEqual([])
+        expect(image().src).toBe(STANDARD)
+      }
+    })
+
+    const inventory = (...ownedPrintings: OwnedPrinting[]) => ({ ...several(), variant: 'inventory', ownedPrintings })
+    const PLAIN: OwnedPrinting = { setCode: null, rarity: null, artworkId: null, focused: false }
+
+    it('inventory: offers each printing with its artwork, and copies known only by their artwork', async () => {
+      const { items, selected, choose, image } = await mountImage(inventory(
+        PLAIN, { ...PLAIN, artworkId: ALT_2 }, SDY, { ...SDY, artworkId: ALT, focused: true },
+      ))
+      expect(items().map(({ label, description }) => [label, description])).toEqual([
+        ['Standardbild', undefined],
+        ['Artwork 3', undefined],
+        ['SDY-006 (UR)', 'Ultra Rare · Starter Deck: Yugi'],
+        ['SDY-006 (UR)', 'Ultra Rare · Starter Deck: Yugi · Artwork 2'],
+      ])
+      expect(selected()).toBe('SDY-006 (UR)')
+      expect(drawn().artwork).toBe(`/api/catalog/artwork/${ALT}`)
+
+      await choose('Artwork 3')
+      expect(image()).toEqual({ src: scan(ALT_2), alt: 'Dunkler Magier' })
+    })
+
+    it('inventory: an entry without a printing shows its own artwork, also the standard one next to a picked one', async () => {
+      const standard = await mountImage(inventory({ ...PLAIN, focused: true }, { ...SDY, artworkId: ALT }))
+      expect(standard.image().src).toBe(STANDARD)
+      expect(renderPrintingCard).not.toHaveBeenCalled()
+
+      const picked = await mountImage(inventory(PLAIN, { ...PLAIN, artworkId: ALT, focused: true }))
+      expect(picked.image().src).toBe(scan(ALT))
+    })
+
+    it('inventory: follows the opened entry when its artwork changes, not another one', async () => {
+      const { wrapper, image } = await mountImage(inventory({ ...PLAIN, focused: true }))
+      expect(image().src).toBe(STANDARD)
+
+      await wrapper.setProps({ ownedPrintings: [{ ...PLAIN, artworkId: ALT, focused: true }] })
+      expect(image().src).toBe(scan(ALT))
+      await wrapper.setProps({ ownedPrintings: [{ ...PLAIN, focused: true }, { ...PLAIN, artworkId: ALT_2 }] })
+      expect(image().src).toBe(STANDARD)
+      await wrapper.setProps({ ownedPrintings: [{ ...PLAIN, artworkId: ALT, focused: true }, { ...PLAIN, artworkId: ALT_2 }] })
+      expect(image().src).toBe(scan(ALT))
+    })
+
+    it('inventory: keeps the image it was opened with until the entries are there', async () => {
+      const { image } = await mountImage({ ...inventory(), src: scan(ALT) })
+      expect(image().src).toBe(scan(ALT))
+    })
+
+    it('shows the standard image for an artwork the catalog no longer lists', async () => {
+      const { image, select } = await mountImage(inventory({ ...PLAIN, artworkId: 1, focused: true }))
+      expect(image().src).toBe(STANDARD)
+      expect(select().exists()).toBe(false)
     })
   })
 

@@ -40,6 +40,11 @@
       "failed": "Dieses Printing lässt sich gerade nicht zeichnen. Du siehst das Standardbild.",
       "alt": "{name}, Printing {setCode}"
     },
+    "artwork": {
+      "show": "Artwork anzeigen",
+      "standard": "Standard-Artwork",
+      "number": "Artwork {number}"
+    },
     "field": {
       "quantity": "Anzahl",
       "collection": "Sammlung",
@@ -49,7 +54,8 @@
       "race": "Monsterart",
       "level": "Stufe/Rang",
       "kind": "Kartenart",
-      "printing": "Printing"
+      "printing": "Printing",
+      "artwork": "Artwork"
     },
     "value": {
       "type": {

@@ -41,10 +41,11 @@ mark the old as superseded.
 | [0031](0031-tournament-league-scoring.md) | Tournament scoring, byes, no draws, league tables and withdrawing | Accepted |
 | [0032](0032-collections-built-by-moving-copies.md) | Collections are built by moving copies out of the inventory | Accepted |
 | [0033](0033-deploy-key-forced-command.md) | The deploy key runs one fixed script | Accepted |
-| [0034](0034-inventory-printings.md) | Printings in the inventory | Accepted (images per printing: [0038](0038-drawn-printing-cards.md)) |
+| [0034](0034-inventory-printings.md) | Printings in the inventory | Accepted (images per printing: [0038](0038-drawn-printing-cards.md); artwork added to the identity by [0041](0041-artwork-of-owned-copies.md)) |
 | [0035](0035-published-docker-image.md) | A published Docker image on GHCR | Accepted |
 | [0036](0036-physical-and-virtual-decks.md) | Physical and virtual decks | Accepted |
 | [0037](0037-master-duel-format.md) | Master Duel as a built-in format with a hand-refreshed banlist | Accepted |
-| [0038](0038-drawn-printing-cards.md) | Drawn printing cards in the card language | Accepted |
+| [0038](0038-drawn-printing-cards.md) | Drawn printing cards in the card language | Accepted (artwork of a drawn printing: [0041](0041-artwork-of-owned-copies.md)) |
 | [0039](0039-assistant-usage-budget.md) | One assistant model and a usage budget per user | Accepted |
 | [0040](0040-automatic-catalog-update.md) | A daily catalog update and one update at a time | Accepted |
+| [0041](0041-artwork-of-owned-copies.md) | The artwork of owned copies | Accepted |
