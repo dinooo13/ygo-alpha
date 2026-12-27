@@ -6,10 +6,12 @@ import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { eq } from 'drizzle-orm'
 import Database from 'better-sqlite3'
+import { streamText } from 'ai'
 import type { LanguageModelUsage } from 'ai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as schema from '../../server/db/schema'
 import { createConversation, deleteConversation } from '../../server/utils/assistant-chat'
+import { createOpenAiCompatibleLanguageModel } from '../../server/utils/assistant-model'
 import { recordAssistantUsage, usageTokens } from '../../server/utils/assistant-usage'
 import type { AssistantUsageRecord } from '../../server/utils/assistant-usage'
 
@@ -63,6 +65,25 @@ describe('usageTokens', () => {
   it('else takes the SDK\'s fields', () => {
     expect(usageTokens(usage({ input: 1000, noCache: 300, cacheRead: 650, cacheWrite: 50, output: 7, raw: { opencode: {} } }))).toEqual({ input: 350, cachedInput: 650, output: 7 })
     expect(usageTokens(usage({ input: 1000, cacheRead: 600, output: 7 }))).toEqual({ input: 400, cachedInput: 600, output: 7 })
+  })
+
+  it.each([
+    ['OpenCode', { opencode: { tokens: { input: 100, output: 50, cache_read: 900 } } }],
+    ['DeepSeek', { prompt_cache_hit_tokens: 900, prompt_cache_miss_tokens: 100 }],
+    ['OpenAI', { prompt_tokens_details: { cached_tokens: 900 } }],
+  ])('gets the counts of a streamed %s answer: the final usage chunk, as the provider sent it', async (_name, extra) => {
+    const chunks = [
+      { id: '1', choices: [{ index: 0, delta: { content: 'ok' }, finish_reason: 'stop' }] },
+      { id: '1', choices: [], usage: { prompt_tokens: 1000, completion_tokens: 50, total_tokens: 1050, ...extra } },
+    ]
+    const body = `${chunks.map(chunk => `data: ${JSON.stringify(chunk)}\n\n`).join('')}data: [DONE]\n\n`
+    const fetchImpl = (async () => new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } })) as typeof fetch
+    const model = createOpenAiCompatibleLanguageModel({ baseUrl: 'https://g.test/v1', model: 'm', fetch: fetchImpl })
+    const reported: LanguageModelUsage[] = []
+    await streamText({ model: model.modelFor(false), prompt: 'hi', onLanguageModelCallEnd: ({ usage }) => {
+      reported.push(usage)
+    } }).consumeStream()
+    expect(reported.map(usageTokens)).toEqual([{ input: 100, cachedInput: 900, output: 50 }])
   })
 
   it('counts nothing for a missing report, and never below 0', () => {
