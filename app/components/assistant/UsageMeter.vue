@@ -92,13 +92,13 @@ function onOpenChange(open: boolean) {
 
     <template #content>
       <div
-        class="w-64 p-3 text-sm"
+        class="w-72 p-4 text-sm"
         data-testid="assistant-usage-windows"
       >
         <p class="font-medium text-highlighted">
           {{ t('assistant.usage.title') }}
         </p>
-        <ul class="mt-2 space-y-2">
+        <ul class="mt-3 space-y-3.5">
           <li
             v-for="window in usage.windows"
             :key="window.key"
@@ -110,6 +110,17 @@ function onOpenChange(open: boolean) {
                 :class="window.exhausted ? 'text-error' : ''"
               >{{ share(window) }}</span>
             </p>
+            <!-- The share as a bar; the number above says it. -->
+            <div
+              class="my-1.5 h-1 overflow-hidden rounded-full bg-accented"
+              aria-hidden="true"
+            >
+              <div
+                class="h-full rounded-full bg-current"
+                :class="tone(window)"
+                :style="{ width: `${window.percent}%` }"
+              />
+            </div>
             <p class="text-xs text-muted">
               {{ resetText(window) }}
             </p>

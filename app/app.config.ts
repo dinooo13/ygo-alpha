@@ -115,15 +115,15 @@ export default defineAppConfig({
         },
       },
     },
-    // Focus comes from Nuxt UI 4.10's built-in highlight (a solid primary
-    // ring plus a soft outline while the textarea is focused, like UInput),
-    // so the root no longer adds its own `focus-within` ring. 4.10 also
-    // zeroed the textarea's inline padding (`base: 'px-0'`); keep it, so the
-    // text stays in line with the attach button below it.
+    // The assistant's composer (#203): a panel like the action cards. The
+    // photos, the text and the toolbar share one inner edge. Focus comes from
+    // Nuxt UI's built-in highlight (a primary ring and a soft outline while
+    // the textarea is focused, like UInput). 16px text below `lg`, or iOS
+    // zooms in on focus.
     chatPrompt: {
       slots: {
-        root: 'bg-elevated/50 ring ring-default rounded-xl',
-        base: 'px-2.5',
+        root: 'gap-1.5 p-3 bg-default ring ring-default rounded-xl shadow-panel backdrop-blur-none transition-shadow motion-reduce:transition-none',
+        base: 'px-1 py-1 text-base/6 lg:text-sm/6',
       },
     },
   },
