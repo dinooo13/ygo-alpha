@@ -87,7 +87,7 @@ const candidateValue = computed({
 })
 
 // Set code and rarity of the copies (ADR 0034), both optional. The card's set
-// codes load once the menu opens: a pasted list has up to 50 rows, and most
+// codes load once the menu opens: a pasted list has up to 200 rows, and most
 // of them never need it.
 const setCodesWanted = ref(false)
 const { setCodes: loadedSetCodes, loading: setCodesLoading } = useCardPrintings(

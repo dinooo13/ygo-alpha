@@ -5,7 +5,7 @@ import {
   createEntryRows,
 } from '~/utils/card-entry'
 import type { EntryRow, EntrySuggestResult } from '~/utils/card-entry'
-import { countEntryLines } from '~~/shared/decklist'
+import { countEntryLines, countEntryRows } from '~~/shared/decklist'
 import { mergeSavedCopies } from '~/utils/saved-copies'
 import type { SavedCopy } from '~/utils/saved-copies'
 
@@ -45,8 +45,7 @@ async function requestSuggestions(body: { text?: string, items?: string[] }) {
       body,
     })
 
-    const free = Math.max(0, MAX_ENTRY_ROWS - rows.value.length)
-    const accepted = response.results.slice(0, free)
+    const accepted = response.results.slice(0, freeRows.value)
     const dropped = response.results.length - accepted.length
     if (dropped > 0) {
       warningMessage.value = t('quickEntry.queueFull.description', {
@@ -76,9 +75,14 @@ const LIST_EXAMPLES = ['3x Dark Magician', 'Dark Magician x3', 'Dark Magician (S
 
 const listText = ref('')
 
-// Distinct card lines: a pasted YDK has one line per copy, and headers and comments are no cards.
+// Distinct card lines, each one catalog lookup: headers and comments are no cards.
 const listLineCount = computed(() => countEntryLines(listText.value))
 const tooManyLines = computed(() => listLineCount.value > MAX_ENTRY_LINES)
+// Every typed line is a row, also a repeated one (#207). Say so before the
+// lookup when they don't all fit, so no typed line is dropped.
+const listRowCount = computed(() => countEntryRows(listText.value))
+const freeRows = computed(() => Math.max(0, MAX_ENTRY_ROWS - rows.value.length))
+const tooManyRows = computed(() => listRowCount.value > freeRows.value)
 
 async function submitList() {
   if (listText.value.trim() === '') {
@@ -183,12 +187,18 @@ function onSaved(result: { created: number, merged: number }) {
         >
           {{ t('quickEntry.list.tooManyLines', { count: n(listLineCount, 'integer'), max: n(MAX_ENTRY_LINES, 'integer') }) }}
         </p>
+        <p
+          v-else-if="tooManyRows"
+          class="text-xs text-warning"
+        >
+          {{ t('quickEntry.list.tooManyRows', { count: n(listRowCount, 'integer'), free: n(freeRows, 'integer') }) }}
+        </p>
 
         <UButton
           icon="i-lucide-scan-text"
           :label="t('quickEntry.list.submit')"
           :loading="isSuggesting"
-          :disabled="tooManyLines"
+          :disabled="tooManyLines || tooManyRows"
           @click="submitList"
         />
       </div>

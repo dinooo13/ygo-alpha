@@ -245,8 +245,8 @@ defineExpose({ defaults, summary, canSaveAll })
       class="list-inside list-disc text-sm text-error"
     >
       <li
-        v-for="itemError in itemErrors"
-        :key="itemError"
+        v-for="(itemError, index) in itemErrors"
+        :key="index"
       >
         {{ itemError }}
       </li>

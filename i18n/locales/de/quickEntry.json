@@ -10,9 +10,10 @@
     },
     "list": {
       "label": "Kartenliste",
-      "description": "Eine Karte pro Zeile. Anzahl, Set-Code oder Passcode werden automatisch erkannt. Auch Decklisten (YDK, ydke://, Omega-Code, Rezept) gehen; Überschriften wie „Monster“ oder „Extra“ werden übersprungen.",
+      "description": "Eine Karte pro Zeile. Anzahl, Set-Code oder Passcode werden automatisch erkannt. Gleiche Zeilen bleiben einzeln, damit du für jede die Seltenheit wählen kannst. Auch Decklisten (YDK, ydke://, Omega-Code, Rezept) gehen, zusammengefasst pro Karte; Überschriften wie „Monster“ oder „Extra“ werden übersprungen.",
       "examples": "Beispiele:",
-      "tooManyLines": "{count} Zeilen — bitte höchstens {max} auf einmal auswerten.",
+      "tooManyLines": "{count} verschiedene Zeilen — bitte höchstens {max} auf einmal auswerten.",
+      "tooManyRows": "Die Liste hat {count} Zeilen, die Prüfliste hat noch Platz für {free}. Teile die Liste auf oder speichere zuerst die Zeilen in der Prüfliste.",
       "submit": "Karten erkennen"
     },
     "queueFull": {
@@ -22,7 +23,7 @@
     "errors": {
       "title": "Das hat nicht geklappt",
       "empty": "Bitte zuerst mindestens eine Karte eintragen.",
-      "tooManyLines": "Bitte höchstens {max} Zeilen auf einmal auswerten.",
+      "tooManyLines": "Bitte höchstens {max} verschiedene Zeilen auf einmal auswerten.",
       "suggestFailed": "Die Karten konnten nicht erkannt werden."
     },
     "toast": {

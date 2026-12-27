@@ -106,6 +106,14 @@ export function looksLikeYdk(text: string): boolean {
     || (lines.length > 0 && lines.every(line => isCommentLine(line) || /^\d{5,10}$/.test(line)) && lines.some(line => /^\d{5,10}$/.test(line)))
 }
 
+/**
+ * A pasted deck list (YDK, recipe) rather than typed cards: it has a section
+ * header. Its copies are counted per card; typed lines stay one by one (#207).
+ */
+export function hasSectionHeader(text: string): boolean {
+  return text.split(/\r?\n/).some(line => parseSectionHeader(line) !== null)
+}
+
 // --- Merging ---------------------------------------------------------------
 
 // "7 Colored Fish": a bare leading count may be part of the name, so such a
@@ -146,14 +154,18 @@ export function mergeDecklistEntries(entries: DecklistEntry[]): DecklistEntry[] 
  * has one identical line per copy), and counts a ydke link or an Omega code as one.
  */
 export function countEntryLines(text: string): number {
-  const lines = new Set<string>()
-  for (const line of text.split(/\r?\n/)) {
-    const trimmed = line.trim()
-    if (trimmed !== '' && !isCommentLine(trimmed) && parseSectionHeader(trimmed) === null) {
-      lines.add(trimmed.toLowerCase())
-    }
-  }
-  return lines.size
+  return new Set(entryLines(text)).size
+}
+
+/** How many review rows quick entry makes of a list: one per typed line, one per distinct line of a deck list. */
+export function countEntryRows(text: string): number {
+  return hasSectionHeader(text) ? countEntryLines(text) : entryLines(text).length
+}
+
+function entryLines(text: string): string[] {
+  return text.split(/\r?\n/)
+    .map(line => line.trim().toLowerCase())
+    .filter(line => line !== '' && !isCommentLine(line) && parseSectionHeader(line) === null)
 }
 
 // --- Bytes and base64 ------------------------------------------------------

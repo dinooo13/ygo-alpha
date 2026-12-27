@@ -282,6 +282,11 @@ Tester-Feedback Dec 2026 (#208): the printing for every line.
 - [x] Set codes with an extra letter ("LEDD-ENA13", "ABYR-ENSE1") or two
       digits ("DB-EN53") are recognized. German codes aren't: the catalog has
       only the English ones.
+- [x] Typed lines stay separate, also identical ones, so each copy gets its
+      own rarity (#207). `3x RA04-EN103` is one row with 3 copies, rows with
+      the same printing are added together on save, and a pasted deck list (a
+      code, or a list with headers like `#main` or "Monster") is still one row
+      per card. Up to 50 different lines and 200 rows at a time.
 
 ### Phase 3: Deckbuilder
 

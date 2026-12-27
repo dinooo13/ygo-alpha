@@ -117,6 +117,41 @@ test.describe('Schnellerfassung', () => {
     }
   })
 
+  test('keeps identical lines apart and adds up equal printings on save (#207)', async ({ page }) => {
+    await registerAndLogin(page)
+    await page.goto('/inventory/quick-entry')
+    await waitForHydration(page)
+
+    await page.getByLabel('Kartenliste').fill('LC01-EN004\nLC01-EN004\nLC01-EN004\n3x SDY-006')
+    await page.getByRole('button', { name: 'Karten erkennen' }).click()
+    await expect(page.getByText('4 gesamt')).toBeVisible()
+    await expect(page.getByRole('spinbutton', { name: 'Anzahl für 3x SDY-006' })).toHaveValue('3')
+
+    const rarities = page.getByRole('button', { name: 'Seltenheit: LC01-EN004' })
+    await expect(rarities).toHaveCount(3)
+    for (const [index, rarity] of ['Ultra Rare (UR)', 'Quarter Century Secret Rare (QCScR)', 'Ultra Rare (UR)'].entries()) {
+      await rarities.nth(index).click()
+      await page.getByRole('option', { name: rarity, exact: true }).click()
+    }
+
+    await page.getByRole('button', { name: 'Alle speichern' }).click()
+    await expect(page.getByText('Karten gespeichert').first()).toBeVisible()
+    await page.goto('/inventory')
+    await waitForHydration(page)
+    await page.getByRole('button', { name: 'Galerie' }).click()
+    await expect(page.getByTestId('tile-printings').filter({ hasText: 'LC01-EN004 (UR) ×2' })).toHaveCount(1)
+    await expect(page.getByTestId('tile-printings').filter({ hasText: 'LC01-EN004 (QCScR) ×1' })).toHaveCount(1)
+    await expect(page.getByTestId('tile-printings').filter({ hasText: 'SDY-006 (UR) ×3' })).toHaveCount(1)
+
+    // A YDK has one line per copy: one row per card, as before.
+    await page.goto('/inventory/quick-entry')
+    await waitForHydration(page)
+    await page.getByLabel('Kartenliste').fill('#main\n46986414\n46986414\n46986414\n#extra\n!side')
+    await page.getByRole('button', { name: 'Karten erkennen' }).click()
+    await expect(page.getByText('1 gesamt')).toBeVisible()
+    await expect(page.getByRole('spinbutton', { name: 'Anzahl für 46986414' })).toHaveValue('3')
+  })
+
   test('recognizes German card names (ADR 0015)', async ({ page }) => {
     await registerAndLogin(page)
     await page.goto('/inventory/quick-entry')
