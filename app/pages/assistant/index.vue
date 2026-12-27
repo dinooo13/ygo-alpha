@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { LocationQuery } from 'vue-router'
 import type { AssistantConversationSummary } from '~~/shared/assistant-chat'
 import type { AssistantDraft } from '~/composables/useAssistantChat'
 import { ASSISTANT_COLUMN_CLASS } from '~/utils/assistant-layout'
@@ -33,9 +34,22 @@ const conversations = computed(() => conversationsData.value?.items ?? [])
 // A returning user almost always wants to pick up where they left off: plain
 // `/assistant` goes on to the newest thread. Replaced, so "back" doesn't end
 // up here and bounce forward again.
-if (status.value?.chat && route.query.new === undefined && conversations.value.length > 0) {
-  await navigateTo(`/assistant/${conversations.value[0]!.id}`, { replace: true })
+function newestConversation(query: LocationQuery): string | null {
+  const newest = status.value?.chat && query.new === undefined ? conversations.value[0] : undefined
+  return newest ? `/assistant/${newest.id}` : null
 }
+const newest = newestConversation(route.query)
+if (newest) {
+  await navigateTo(newest, { replace: true })
+}
+// From `?new=1` the sidebar's "Assistent" leads to this same page, whose setup
+// doesn't run again. Redirected before the URL changes, so "back" leads here.
+onBeforeRouteUpdate(async (to) => {
+  if (to.query.new === undefined) {
+    await refreshConversations()
+  }
+  return newestConversation(to.query) ?? true
+})
 
 const { usage, isBlocked, refresh: refreshUsage } = useAssistantUsage()
 const handoff = useAssistantHandoff()
@@ -44,7 +58,7 @@ const composer = useTemplateRef<{
   restoreDraft: (draft: AssistantDraft) => void
   focus: () => void
   send: () => void
-  hasText: () => boolean
+  text: () => string
 }>('composer')
 
 const isStarting = ref(false)
@@ -92,16 +106,18 @@ async function start(draft: AssistantDraft) {
   }
 }
 
-/** An example goes out right away, with photos already attached; to text already written it is only added. */
-async function pickExample(text: string) {
-  const hadText = composer.value?.hasText()
-  composer.value?.restoreDraft({ text, files: [] })
-  await nextTick()
-  if (hadText) {
-    composer.value?.focus()
+/** An example goes out right away, with photos already attached, also when it is still there after a failed try; to other text it is only added. */
+async function pickExample(example: string) {
+  const written = composer.value?.text()
+  if (written !== example) {
+    composer.value?.restoreDraft({ text: example, files: [] })
+    await nextTick()
+  }
+  if (written === '' || written === example) {
+    composer.value?.send()
   }
   else {
-    composer.value?.send()
+    composer.value?.focus()
   }
 }
 

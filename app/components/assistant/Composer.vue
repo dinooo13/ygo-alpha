@@ -58,7 +58,12 @@ const isBusy = computed(() => props.starting || props.cancelling || props.waitin
 // which would otherwise make an already-taken photo unreachable (#11). A
 // mouse/trackpad device has no camera to jump to in the first place, so
 // both inputs would just open the same file picker — show only one there.
-const isTouchDevice = ref(import.meta.client && navigator.maxTouchPoints > 0)
+// Only known after mounting: the start page's first render has to be the
+// server's, which can't tell.
+const isTouchDevice = ref(false)
+onMounted(() => {
+  isTouchDevice.value = navigator.maxTouchPoints > 0
+})
 const galleryLabel = computed(() => isTouchDevice.value ? t('assistant.composer.fromGallery') : t('assistant.composer.addPhoto'))
 
 const shownError = computed(() => errorMessage.value || props.error)
@@ -227,7 +232,7 @@ function focus() {
   prompt.value?.textareaRef?.focus()
 }
 
-defineExpose({ restoreDraft, focus, send: onSend, hasText: () => text.value.trim() !== '' })
+defineExpose({ restoreDraft, focus, send: onSend, text: () => text.value.trim() })
 
 // On the start page the field is in the server's HTML. What was typed there
 // while the page still loaded is taken out before hydration, which expects an
