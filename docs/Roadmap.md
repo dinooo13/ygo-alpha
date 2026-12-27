@@ -511,15 +511,21 @@ assistant: the one-shot `/decks/assistent` builder and the deck editor's "KI-Vor
 panel are gone, replaced by the chat; deck proposals carry a legality/missing-cards preview.
 Since [ADR 0021](adr/0021-no-deck-link-in-assistant-conversations.md) (#130) conversations
 aren't linked to decks and there are no deck entry points.
-The recommended OpenCode Go model is `mimo-v2.6-pro` (MiMo V2.6 Pro), which
-covers text, streamed tool calls, and image turns without a separate vision
-model; see [`.env.example`](../.env.example).
+The default model is `deepseek-v4.1-flash` (DeepSeek V4.1 Flash, as OpenCode Go
+names it), which covers text, streamed tool calls, and image turns without a
+separate vision model; see [`.env.example`](../.env.example).
 Since [ADR 0020](adr/0020-assistant-on-the-ai-sdk.md) (#84) the assistant runs on the
 Vercel AI SDK with Nuxt UI's chat components, stores messages as AI SDK `UIMessage` parts
 (older conversations are converted when read), guards against looping tool calls (#54), and
-offers a model picker (`NUXT_ASSISTANT_MODELS`), and names new conversations with a separate
-title model (`NUXT_ASSISTANT_TITLE_MODEL`, #129).
+names new conversations with a separate title model (`NUXT_ASSISTANT_TITLE_MODEL`, #129).
 Answers render as sanitized Markdown (tables, headings, code; [ADR 0023](adr/0023-markdown-in-assistant-answers.md), #123).
+
+Opening the assistant to more users (#203, [ADR 0039](adr/0039-assistant-usage-budget.md)):
+
+- [x] One model, no picker.
+- [x] A usage budget per user over the last 5 hours, 7 days and 30 days, off by default. The
+      composer shows the used share, and when the assistant works again once it is used up.
+- [ ] A calmer look for the thread, composer, conversation list and action cards.
 
 ### Phase 9: German and English (#34)
 

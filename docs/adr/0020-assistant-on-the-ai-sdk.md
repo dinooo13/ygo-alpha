@@ -15,6 +15,8 @@ Consequences no longer holds. The legacy converter stays.
 
 The per-turn deck context kept under Decision was removed by [ADR 0021](0021-no-deck-link-in-assistant-conversations.md).
 
+The model picker that 84b added is superseded by [ADR 0039](0039-assistant-usage-budget.md): one model, and a usage budget per user (a new HTTP error 429 `budget_exhausted`).
+
 Nuxt UI upgraded to 4.11 with #86; answers render as Markdown since [ADR 0023](0023-markdown-in-assistant-answers.md) (#123).
 
 ## Context
