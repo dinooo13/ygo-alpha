@@ -3,10 +3,9 @@
     "title": "Inventar",
     "cardCount": "{count} Karte | {count} Karten",
     "emptyDescription": "Suche eine Karte im Katalog und füge deine ersten Exemplare hinzu.",
-    "noCollectionOption": "Ohne Sammlung",
+    "noCollection": "Ohne Sammlung",
     "scope": {
-      "all": "Alle Karten",
-      "unassigned": "Ohne Sammlung"
+      "all": "Alle Karten"
     },
     "actions": {
       "quickEntry": "Schnellerfassung",
@@ -49,7 +48,6 @@
     "breakdown": {
       "toggle": "Aufschlüsselung",
       "entry": "{name} ×{count}",
-      "noCollection": "(keine Sammlung)",
       "unnamedCollection": "Unbenannte Sammlung"
     },
     "preview": {
@@ -69,7 +67,7 @@
       "notOwned": "Diese Karte ist nicht mehr in deinem Inventar.",
       "loadFailed": "Deine Kopien konnten nicht geladen werden.",
       "saveFailed": "Die Änderung konnte nicht gespeichert werden.",
-      "merged": "Mit den Kopien in {collection} zusammengelegt.",
+      "merged": "Mit den Kopien in „{collection}“ zusammengelegt.",
       "status": "{collection}: {count} Kopie | {collection}: {count} Kopien"
     },
     "picker": {
@@ -92,7 +90,7 @@
     "confirm": {
       "removeRow": {
         "title": "Aus Sammlung entfernen",
-        "description": "{name} aus {collection} entfernen?"
+        "description": "{name} aus „{collection}“ entfernen?"
       }
     },
     "select": {
@@ -104,7 +102,7 @@
     },
     "move": {
       "title": "Karten verschieben",
-      "single": "{count} Kopie in {collection} | {count} Kopien in {collection}",
+      "single": "{count} Kopie in „{collection}“ | {count} Kopien in „{collection}“",
       "multiple": "{stacks} Einträge, {count} Kopie | {stacks} Einträge, {count} Kopien",
       "selected": "Ausgewählte Karten",
       "quantity": "Anzahl",

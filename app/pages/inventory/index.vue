@@ -248,7 +248,7 @@ const unassignedCount = computed(() => Math.max(
 
 const isUnassigned = computed(() => collectionId.value === UNASSIGNED_COLLECTION_ID)
 const activeCollection = computed(() => collectionOptions.value.find(c => c.id === collectionId.value) ?? null)
-const headerTitle = computed(() => activeCollection.value?.name ?? (isUnassigned.value ? t('inventory.scope.unassigned') : t('inventory.scope.all')))
+const headerTitle = computed(() => activeCollection.value?.name ?? (isUnassigned.value ? t('inventory.noCollection') : t('inventory.scope.all')))
 const headerCount = computed(() => {
   if (activeCollection.value) {
     return activeCollection.value.cardCount
@@ -284,7 +284,7 @@ async function onCollectionDeleted() {
 // collection (or to none) anyway.
 function rowCollectionLabel(item: InventoryItem): string {
   if (!item.collectionId) {
-    return t('inventory.breakdown.noCollection')
+    return t('inventory.noCollection')
   }
   return collectionOptions.value.find(c => c.id === item.collectionId)?.name ?? t('inventory.breakdown.unnamedCollection')
 }

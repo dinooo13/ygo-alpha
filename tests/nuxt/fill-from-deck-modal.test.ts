@@ -97,8 +97,8 @@ describe('FillFromDeckModal', () => {
     expect(text).toContain('3 fehlen')
     expect(text).toContain('Dark Magician')
     expect(text).toContain('×2')
-    expect(text).toContain('aus Ohne Sammlung')
-    expect(text).toContain('aus Deck-Box')
+    expect(text).toContain('aus „Ohne Sammlung“')
+    expect(text).toContain('aus „Deck-Box“')
     // The shortfall says what is missing and what lies in other collections.
     expect(document.querySelector('[data-testid="fill-shortfall"]')!.textContent).toContain('Mirror Force')
     expect(document.querySelector('[data-testid="fill-shortfall"]')!.textContent).toContain('2 fehlen · 1 in anderen Sammlungen')
@@ -119,7 +119,7 @@ describe('FillFromDeckModal', () => {
     })
     await mountSuspended(FillFromDeckModal, { props: { open: true, deckId: 'deck-1', collectionId: 'box-1', collections } })
 
-    await vi.waitFor(() => expect(bodyText()).toContain('2 aus Ohne Sammlung, 1 aus Deck-Box'))
+    await vi.waitFor(() => expect(bodyText()).toContain('2 aus „Ohne Sammlung“, 1 aus „Deck-Box“'))
     expect(bodyText()).toContain('Das Deck ist in dieser Sammlung vollständig.')
   })
 
@@ -225,7 +225,7 @@ describe('FillFromDeckModal', () => {
 
     expect(bodyText()).toContain('Fill collection from deck')
     expect(bodyText()).toContain('3 to move')
-    expect(bodyText()).toContain('from No collection')
+    expect(bodyText()).toContain('from "No collection"')
     expect(bodyText()).toContain('Take cards from')
     expect(bodyText()).not.toMatch(/Sammlung befüllen|verschieben|fehlen|Quelle/)
   })

@@ -120,9 +120,9 @@ test.describe('responsive layout at 390px', () => {
     expect(nameBox!.width).toBeGreaterThanOrEqual(100)
 
     await expect(page.getByTestId('card-text-excerpt')).toBeVisible()
-    // The quantity; no "(keine Sammlung)" on a row without one (#197).
+    // The quantity; no "Ohne Sammlung" on a row without one (#197).
     await expect(page.locator('main li')).toContainText('×3')
-    await expect(page.locator('main li')).not.toContainText('keine Sammlung')
+    await expect(page.locator('main li')).not.toContainText('Ohne Sammlung')
 
     const thumbnailBox = await page.getByRole('img', { name: CARD.darkMagician }).first().boundingBox()
     expect(thumbnailBox).not.toBeNull()
@@ -169,14 +169,14 @@ test.describe('responsive layout at 390px', () => {
     await tile.getByRole('button', { name: CARD.darkMagician, exact: true }).click()
     const panel = page.getByRole('dialog')
     await expect(panel.getByRole('link', { name: 'Im Katalog öffnen' })).toBeVisible()
-    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in (keine Sammlung)' })).toHaveValue('3')
+    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in Ohne Sammlung' })).toHaveValue('3')
     // A cancelled animation (a hover transition the opening panel ends) rejects
     // `finished` with an AbortError; for this wait it is done as well.
     await page.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => undefined))))
     for (const control of [
-      panel.getByRole('button', { name: 'Eine Kopie weniger in (keine Sammlung)' }),
-      panel.getByRole('button', { name: 'Eine Kopie mehr in (keine Sammlung)' }),
-      panel.getByRole('button', { name: 'Aus (keine Sammlung) entfernen' }),
+      panel.getByRole('button', { name: 'Eine Kopie weniger in Ohne Sammlung' }),
+      panel.getByRole('button', { name: 'Eine Kopie mehr in Ohne Sammlung' }),
+      panel.getByRole('button', { name: 'Aus Ohne Sammlung entfernen' }),
     ]) {
       const box = await control.boundingBox()
       expect(box!.width).toBeGreaterThanOrEqual(44)

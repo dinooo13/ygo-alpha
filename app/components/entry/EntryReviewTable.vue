@@ -62,7 +62,7 @@ watch(
 
 const collections = computed(() => props.collections ?? [])
 const collectionItems = computed(() => [
-  { label: t('inventory.noCollectionOption'), value: NO_COLLECTION_VALUE },
+  { label: t('inventory.noCollection'), value: NO_COLLECTION_VALUE },
   ...collections.value.map(collection => ({ label: collection.name, value: collection.id })),
 ])
 

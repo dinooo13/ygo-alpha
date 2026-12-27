@@ -99,7 +99,7 @@ test.describe('collections built from the inventory', () => {
     // --- Part of a stack: 2 of 3 Dark Magicians -> Box A --------------------
     await page.getByRole('button', { name: `${CARD.darkMagician} verschieben` }).click()
     const dialog = page.getByRole('dialog', { name: 'Karten verschieben' })
-    await expect(dialog).toContainText('3 Kopien in (keine Sammlung)')
+    await expect(dialog).toContainText('3 Kopien in „Ohne Sammlung“')
     await expect(dialog.getByRole('spinbutton', { name: 'Anzahl' })).toHaveValue('3')
     await dialog.getByRole('button', { name: 'Eine Kopie weniger verschieben' }).click()
     await expect(dialog.getByRole('spinbutton', { name: 'Anzahl' })).toHaveValue('2')
@@ -113,7 +113,7 @@ test.describe('collections built from the inventory', () => {
     await expect(rows).toHaveCount(2)
     // A row without a collection names none (#197).
     await expect(rows.filter({ hasText: '×1' })).not.toContainText('Box A')
-    await expect(rows.filter({ hasText: '×1' })).not.toContainText('keine Sammlung')
+    await expect(rows.filter({ hasText: '×1' })).not.toContainText('Ohne Sammlung')
     await expect(rows.filter({ hasText: '×2' })).toContainText('Box A')
     let owned = await ownedRows(page)
     expect(quantityIn(owned, DARK_MAGICIAN, null)).toBe(1)

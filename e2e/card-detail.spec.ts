@@ -112,7 +112,7 @@ test.describe('card detail overlay', () => {
     await expect(detail).toBeVisible()
     await expect(detail.getByRole('heading', { name: 'Kartentext', level: 3 })).toBeVisible()
     await expect(detail.getByRole('heading', { name: 'Im Inventar', level: 3 })).toBeVisible()
-    await expect(detail.getByRole('spinbutton', { name: 'Anzahl in (keine Sammlung)' })).toHaveValue('2')
+    await expect(detail.getByRole('spinbutton', { name: 'Anzahl in Ohne Sammlung' })).toHaveValue('2')
     await expect(detail.getByText('Binder vorne')).toBeVisible()
     await expect(detail.getByRole('button', { name: 'In Liste bearbeiten' })).toHaveCount(0)
     await expect(detail.getByText('SDY-006')).toHaveCount(0)

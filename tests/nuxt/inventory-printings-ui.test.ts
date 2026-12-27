@@ -191,7 +191,7 @@ describe('InventoryListRow printing', () => {
 
   async function rowPrinting(printing: Record<string, unknown>) {
     const component = await mountInApp(InventoryListRow, {
-      props: { item: { ...base, ...printing }, collectionLabel: '(keine Sammlung)', showCollection: true },
+      props: { item: { ...base, ...printing }, collectionLabel: 'Ohne Sammlung', showCollection: true },
     })
     return component.find('[data-testid="row-printing"]')
   }

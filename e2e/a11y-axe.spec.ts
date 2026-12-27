@@ -121,7 +121,7 @@ test.describe('axe: no WCAG A/AA violations', () => {
         await page.getByRole('button', { name: CARD.darkMagician, exact: true }).click()
         const overlay = page.getByRole('dialog', { name: CARD.darkMagician })
         await expect(overlay.getByRole('heading', { name: 'Im Inventar' })).toBeVisible()
-        await expect(overlay.getByRole('spinbutton', { name: 'Anzahl in (keine Sammlung)' })).toBeVisible()
+        await expect(overlay.getByRole('spinbutton', { name: 'Anzahl in Ohne Sammlung' })).toBeVisible()
         // Not a hydration wait: lets the overlay's image/data requests settle before axe runs (#99).
         // eslint-disable-next-line no-restricted-syntax -- settle wait, see comment above
         await page.waitForLoadState('networkidle')

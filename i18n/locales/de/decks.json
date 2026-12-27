@@ -165,7 +165,6 @@
         "allKinds": "Alle Kartenarten",
         "source": "Quelle",
         "sourceAll": "Alle Sammlungen",
-        "sourceNone": "Ohne Sammlung",
         "ownedInSource": "In {source}: {owned} · im Deck: {inDeck}"
       },
       "overlay": {

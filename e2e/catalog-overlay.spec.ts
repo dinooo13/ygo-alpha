@@ -204,7 +204,7 @@ test.describe('catalog card overlay', () => {
     await expect(page).toHaveURL(`/inventory?card=${DARK_MAGICIAN}`)
     const panel = page.getByRole('dialog', { name: CARD.darkMagician })
     await expect(panel.getByRole('heading', { name: 'Im Inventar' })).toBeVisible()
-    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in (keine Sammlung)' })).toHaveValue('1')
+    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in Ohne Sammlung' })).toHaveValue('1')
     await expect(panel.getByRole('spinbutton', { name: 'Anzahl in Box 1' })).toHaveValue('2')
     await expect(panel.getByText('×3 ges.')).toBeVisible()
 

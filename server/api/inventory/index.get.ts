@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
   const options = parseInventoryListQuery(getQuery(event))
   const db = useDb()
 
-  // `__none__` ("(keine Sammlung)") is not a collection row, so there is
+  // `__none__` ("Ohne Sammlung") is not a collection row, so there is
   // nothing to check ownership of.
   if (options.collectionId && options.collectionId !== UNASSIGNED_COLLECTION_ID) {
     requireCollectionOwnedByUser(db, user.id, options.collectionId)

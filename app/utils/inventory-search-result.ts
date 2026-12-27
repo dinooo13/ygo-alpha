@@ -44,7 +44,7 @@ export interface InventorySearchResultItem {
 /** Collection name for a breakdown row; `t` translates the two fallbacks (ADR 0014). */
 export function breakdownLabel(entry: InventoryCollectionBreakdown, t: (key: string) => string): string {
   if (!entry.collectionId) {
-    return t('inventory.breakdown.noCollection')
+    return t('inventory.noCollection')
   }
   return entry.collectionName ?? t('inventory.breakdown.unnamedCollection')
 }

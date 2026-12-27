@@ -139,7 +139,7 @@ describe('the detail panel in the URL (#145)', () => {
 
     await vi.waitFor(() => {
       expect(body().find('[role="dialog"]').exists()).toBe(true)
-      expect(body().find('[aria-label="Anzahl in (keine Sammlung)"]').exists()).toBe(true)
+      expect(body().find('[aria-label="Anzahl in Ohne Sammlung"]').exists()).toBe(true)
     })
     // The card is on the page: its row is the preview.
     expect(body().find('[role="dialog"]').text()).toContain('Blue-Eyes White Dragon')
@@ -159,7 +159,7 @@ describe('the detail panel in the URL (#145)', () => {
 
     await mountInApp(InventoryPage, { route: `/inventory?card=${BLUE_EYES}` })
 
-    const remove = '[aria-label="Aus (keine Sammlung) entfernen"]'
+    const remove = '[aria-label="Aus Ohne Sammlung entfernen"]'
     await vi.waitFor(() => {
       expect(body().find('[role="dialog"] h2').text()).toBe('Blue-Eyes White Dragon')
       expect(body().find(remove).exists()).toBe(true)
@@ -167,7 +167,7 @@ describe('the detail panel in the URL (#145)', () => {
     await body().find(remove).trigger('click')
 
     const request = useState<{ description: string } | null>('confirm-dialog-request')
-    expect(request.value?.description).toBe('Blue-Eyes White Dragon aus (keine Sammlung) entfernen?')
+    expect(request.value?.description).toBe('Blue-Eyes White Dragon aus „Ohne Sammlung“ entfernen?')
   })
 
   it('drops an invalid ?card=', async () => {
@@ -193,12 +193,12 @@ describe('the detail panel in the URL (#145)', () => {
 
     await vi.waitFor(() => {
       expect(route.value.query).toEqual({ card: String(BLUE_EYES) })
-      expect(body().find('[aria-label="Anzahl in (keine Sammlung)"]').exists()).toBe(true)
+      expect(body().find('[aria-label="Anzahl in Ohne Sammlung"]').exists()).toBe(true)
     })
     const dialog = body().find('[role="dialog"]')
     expect(dialog.text()).toContain('Im Inventar')
     expect(dialog.find('[data-row-id="row-1"]').attributes('data-focused')).toBe('')
-    expect(dialog.find<HTMLInputElement>('[aria-label="Anzahl in (keine Sammlung)"]').element.value).toBe('3')
+    expect(dialog.find<HTMLInputElement>('[aria-label="Anzahl in Ohne Sammlung"]').element.value).toBe('3')
   })
 })
 

@@ -89,14 +89,14 @@ const deckItems = computed(() => decks.value.map(deck => ({ label: deck.name, va
 
 // "Ohne Sammlung" first, then the others as the collection menu lists them.
 const sourceOptions = computed(() => [
-  { id: UNASSIGNED_COLLECTION_ID, label: t('inventory.scope.unassigned') },
+  { id: UNASSIGNED_COLLECTION_ID, label: t('inventory.noCollection') },
   ...props.collections.filter(collection => collection.id !== target.value).map(collection => ({ id: collection.id, label: collection.name })),
 ])
 const sources = computed(() => sourceOptions.value.filter(option => !leftOut.value.has(option.id)).map(option => option.id))
 
 function collectionName(collectionId: string | null): string {
   if (collectionId === null) {
-    return t('inventory.scope.unassigned')
+    return t('inventory.noCollection')
   }
   return props.collections.find(collection => collection.id === collectionId)?.name ?? t('inventory.breakdown.unnamedCollection')
 }

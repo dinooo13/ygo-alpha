@@ -56,7 +56,7 @@ describe('MoveCopiesModal', () => {
     const component = await mountSuspended(MoveCopiesModal, { props: { open: true, entries: single, collections } })
 
     expect(document.body.textContent).toContain('Dark Magician')
-    expect(document.body.textContent).toContain('3 Kopien in Box 1')
+    expect(document.body.textContent).toContain('3 Kopien in „Box 1“')
     const quantity = document.querySelector<HTMLInputElement>('input[name="quantity"]')!
     expect(quantity.value).toBe('3')
 
@@ -154,7 +154,7 @@ describe('MoveCopiesModal', () => {
     await mountSuspended(MoveCopiesModal, { props: { open: true, entries: single, collections } })
 
     expect(document.body.textContent).toContain('Move cards')
-    expect(document.body.textContent).toContain('3 copies in Box 1')
+    expect(document.body.textContent).toContain('3 copies in "Box 1"')
     expect(document.body.textContent).toContain('Target collection')
     expect(document.body.textContent).not.toMatch(/Sammlung|verschieben|Kopien/)
   })

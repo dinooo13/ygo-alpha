@@ -53,11 +53,11 @@ test.describe('inventory detail panel', () => {
     await cardButton(page).click()
 
     const panel = page.getByRole('dialog', { name: CARD.darkMagician })
-    const quantity = panel.getByRole('spinbutton', { name: 'Anzahl in (keine Sammlung)' })
+    const quantity = panel.getByRole('spinbutton', { name: 'Anzahl in Ohne Sammlung' })
     await expect(quantity).toHaveValue('2')
 
     let saved = inventoryWrite(page, 'PATCH')
-    await panel.getByRole('button', { name: 'Eine Kopie mehr in (keine Sammlung)' }).click()
+    await panel.getByRole('button', { name: 'Eine Kopie mehr in Ohne Sammlung' }).click()
     expect((await saved).ok()).toBe(true)
     await expect(quantity).toHaveValue('3')
     // A quiet "Gespeichert" says so, then goes away (#197).
@@ -71,7 +71,7 @@ test.describe('inventory detail panel', () => {
     expect((await saved).ok()).toBe(true)
 
     saved = inventoryWrite(page, 'PATCH')
-    await panel.getByRole('combobox', { name: 'Sammlung ändern (jetzt: (keine Sammlung))' }).click()
+    await panel.getByRole('combobox', { name: 'Sammlung ändern (jetzt: Ohne Sammlung)' }).click()
     await page.getByRole('option', { name: 'Box 1', exact: true }).click()
     expect((await saved).ok()).toBe(true)
     await expect(panel.getByRole('spinbutton', { name: 'Anzahl in Box 1' })).toHaveValue('5')
@@ -100,7 +100,7 @@ test.describe('inventory detail panel', () => {
     // A row without a collection names none (#197).
     const looseRow = page.locator('main li').filter({ has: cardButton(page) }).filter({ hasNotText: 'Box 1' })
     await expect(looseRow).toHaveCount(1)
-    await expect(looseRow).not.toContainText('keine Sammlung')
+    await expect(looseRow).not.toContainText('Ohne Sammlung')
     for (const row of [boxRow, looseRow]) {
       await expect(row.getByText('FINSTERNIS')).toBeVisible()
       await expect(row.getByTestId('card-text-excerpt')).toContainText('Der ultimative Hexer')
@@ -116,14 +116,14 @@ test.describe('inventory detail panel', () => {
     await focused.getByRole('combobox', { name: 'Sammlung ändern (jetzt: Box 1)' }).click()
     await page.getByRole('option', { name: 'Ohne Sammlung', exact: true }).click()
     expect((await saved).ok()).toBe(true)
-    await expect(page.getByText('Mit den Kopien in (keine Sammlung) zusammengelegt.').first()).toBeVisible()
+    await expect(page.getByText('Mit den Kopien in „Ohne Sammlung“ zusammengelegt.').first()).toBeVisible()
     await expect(panel.getByRole('spinbutton')).toHaveCount(1)
-    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in (keine Sammlung)' })).toHaveValue('3')
+    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in Ohne Sammlung' })).toHaveValue('3')
 
     // A reload keeps the panel open (#145); closing it shows the list.
     await page.reload()
     await waitForHydration(page)
-    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in (keine Sammlung)' })).toHaveValue('3')
+    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in Ohne Sammlung' })).toHaveValue('3')
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(cardButton(page)).toHaveCount(1)
@@ -219,10 +219,10 @@ test.describe('inventory detail panel', () => {
     await cardButton(page).click()
     const panel = page.getByRole('dialog', { name: CARD.darkMagician })
     const status = panel.getByTestId('save-status')
-    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in (keine Sammlung)' })).toHaveValue('1')
+    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in Ohne Sammlung' })).toHaveValue('1')
     await expect(status).toHaveCount(0)
 
-    await panel.getByRole('button', { name: 'Eine Kopie mehr in (keine Sammlung)' }).click()
+    await panel.getByRole('button', { name: 'Eine Kopie mehr in Ohne Sammlung' }).click()
     await expect(status).toHaveText('Speichert…')
     const saved = inventoryWrite(page, 'PATCH')
     release()
@@ -231,12 +231,12 @@ test.describe('inventory detail panel', () => {
     await expect(status).toHaveCount(0)
 
     mode = 'fail'
-    await panel.getByRole('button', { name: 'Eine Kopie mehr in (keine Sammlung)' }).click()
+    await panel.getByRole('button', { name: 'Eine Kopie mehr in Ohne Sammlung' }).click()
     await expect(panel.locator('p[role="alert"]')).toHaveText('Die Änderung konnte nicht gespeichert werden.')
     await expect(status).toHaveCount(0)
     await expect(panel.getByText('Gespeichert', { exact: true })).toHaveCount(0)
     // The reload after the failure shows what the server has.
-    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in (keine Sammlung)' })).toHaveValue('2')
+    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in Ohne Sammlung' })).toHaveValue('2')
   })
 
   test('adds the card to another collection and removes copies after asking', async ({ page }) => {
@@ -248,7 +248,7 @@ test.describe('inventory detail panel', () => {
     await waitForHydration(page)
     await cardButton(page).click()
     const panel = page.getByRole('dialog', { name: CARD.darkMagician })
-    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in (keine Sammlung)' })).toHaveValue('1')
+    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in Ohne Sammlung' })).toHaveValue('1')
 
     const added = inventoryWrite(page, 'POST')
     await panel.getByRole('button', { name: 'Zu Sammlung hinzufügen' }).click()
@@ -265,10 +265,10 @@ test.describe('inventory detail panel', () => {
     await expect(panel.getByRole('spinbutton', { name: 'Anzahl in Box 1' })).toHaveCount(0)
 
     // − at 1 asks too; cancelling keeps the copy.
-    await panel.getByRole('button', { name: 'Eine Kopie weniger in (keine Sammlung)' }).click()
-    await expect(page.getByRole('dialog', { name: 'Aus Sammlung entfernen' })).toContainText(`${CARD.darkMagician} aus (keine Sammlung) entfernen?`)
+    await panel.getByRole('button', { name: 'Eine Kopie weniger in Ohne Sammlung' }).click()
+    await expect(page.getByRole('dialog', { name: 'Aus Sammlung entfernen' })).toContainText(`${CARD.darkMagician} aus „Ohne Sammlung“ entfernen?`)
     await cancelConfirm(page)
-    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in (keine Sammlung)' })).toHaveValue('1')
+    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in Ohne Sammlung' })).toHaveValue('1')
     expect(await ownedRows(page)).toMatchObject([{ collectionId: null, quantity: 1 }])
   })
 
@@ -289,7 +289,7 @@ test.describe('inventory detail panel', () => {
 
     await page.keyboard.press('Enter')
     const panel = page.getByRole('dialog', { name: CARD.darkMagician })
-    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in (keine Sammlung)' })).toBeVisible()
+    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in Ohne Sammlung' })).toBeVisible()
 
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -304,7 +304,7 @@ test.describe('inventory detail panel', () => {
     await waitForHydration(page)
     await cardButton(page).click()
     const panel = page.getByRole('dialog', { name: CARD.darkMagician })
-    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in (keine Sammlung)' })).toBeVisible()
+    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in Ohne Sammlung' })).toBeVisible()
     await expect(page).toHaveURL(new RegExp(`/inventory\\?card=${DARK_MAGICIAN}$`))
 
     // Back closes the panel, Forward opens it again.
@@ -312,12 +312,12 @@ test.describe('inventory detail panel', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page).toHaveURL(/\/inventory$/)
     await page.goForward()
-    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in (keine Sammlung)' })).toBeVisible()
+    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in Ohne Sammlung' })).toBeVisible()
 
     // A deep link opens it; closing it drops the param without leaving the page.
     await page.goto(`/inventory?card=${DARK_MAGICIAN}`)
     await waitForHydration(page)
-    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in (keine Sammlung)' })).toBeVisible()
+    await expect(panel.getByRole('spinbutton', { name: 'Anzahl in Ohne Sammlung' })).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page).toHaveURL(/\/inventory$/)
@@ -355,7 +355,7 @@ test.describe('inventory detail panel', () => {
     await page.goto('/inventory')
     await waitForHydration(page)
     await cardButton(page).click()
-    const quantity = page.getByRole('dialog', { name: CARD.darkMagician }).getByRole('spinbutton', { name: 'Anzahl in (keine Sammlung)' })
+    const quantity = page.getByRole('dialog', { name: CARD.darkMagician }).getByRole('spinbutton', { name: 'Anzahl in Ohne Sammlung' })
     await expect(quantity).toBeVisible()
 
     await page.goBack()

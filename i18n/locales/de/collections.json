@@ -3,7 +3,6 @@
     "create": "Neue Sammlung",
     "select": {
       "all": "Alle Sammlungen ({count})",
-      "unassigned": "(keine Sammlung) ({count})",
       "collection": "{name} ({count})"
     },
     "menu": {
@@ -55,7 +54,7 @@
         "moved": "Verschoben",
         "missing": "Fehlt"
       },
-      "from": "aus {collection}",
+      "from": "aus „{collection}“",
       "missingCount": "{count} fehlen",
       "elsewhere": "{count} in anderen Sammlungen",
       "complete": "Das Deck ist in dieser Sammlung vollständig.",

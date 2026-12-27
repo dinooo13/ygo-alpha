@@ -40,17 +40,12 @@ defineExpose({
   },
 })
 
-// A stack's collection as the inventory rows word it.
+// A collection by name, or "Ohne Sammlung".
 function collectionName(collectionId: string | null): string {
   if (collectionId === null) {
-    return t('inventory.breakdown.noCollection')
+    return t('inventory.noCollection')
   }
   return props.collections.find(collection => collection.id === collectionId)?.name ?? t('inventory.breakdown.unnamedCollection')
-}
-
-// The target as the select words it ("Ohne Sammlung").
-function targetName(collectionId: string | null): string {
-  return collectionId === null ? t('inventory.scope.unassigned') : collectionName(collectionId)
 }
 
 const targetId = computed<string | null>(() => target.value === UNASSIGNED_COLLECTION_ID ? null : target.value)
@@ -87,7 +82,7 @@ async function move() {
     copies.value = applyMovedCopies(copies.value, result.items, toCollectionId)
     unpicked.value = new Set()
     toast.add({
-      title: t('inventory.move.success', { count: n(result.moved, 'integer'), collection: targetName(toCollectionId) }, result.moved),
+      title: t('inventory.move.success', { count: n(result.moved, 'integer'), collection: collectionName(toCollectionId) }, result.moved),
       icon: 'i-lucide-check',
       color: 'success',
     })
