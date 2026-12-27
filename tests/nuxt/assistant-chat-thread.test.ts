@@ -7,12 +7,11 @@
 // UI message stream protocol; `GET …/messages` is a stubbed `$fetch`.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import type { DOMWrapper } from '@vue/test-utils'
 import ChatThread from '~/components/assistant/ChatThread.vue'
 import AssistantComposer from '~/components/assistant/Composer.vue'
 import type { AssistantUIMessage } from '~~/shared/assistant-ui'
-import { isEndedTurnStored } from '~/composables/useAssistantChat'
 import { assistantChatErrorCode } from '~/utils/assistant-chat-error'
 import { mountInApp } from './fixtures/app'
 import { setTestLocale } from './fixtures/locale'
@@ -28,6 +27,12 @@ import {
   uiStreamResponse,
   usageBudget,
 } from './fixtures/assistant-ui'
+
+// The start page's message is only sent in a thread its own navigation opened,
+// so those tests mount at the thread's route, behind the auth middleware.
+vi.mock('~/utils/session', () => ({
+  getAuthSession: vi.fn(() => Promise.resolve({ session: {}, user: { email: 'a@example.com', name: 'A' } })),
+}))
 
 type Component = Awaited<ReturnType<typeof mountInApp>>
 
@@ -46,8 +51,8 @@ function stubMessages(messages: AssistantUIMessage[] | (() => AssistantUIMessage
   return fetchMock
 }
 
-async function mountThread(props: Record<string, unknown> = {}) {
-  const component = await mountInApp(ChatThread, { props: { conversationId: 'conv-1', ...props } })
+async function mountThread(props: Record<string, unknown> = {}, options: { route?: string } = {}) {
+  const component = await mountInApp(ChatThread, { props: { conversationId: 'conv-1', ...props }, ...options })
   await flushPromises()
   return component
 }
@@ -65,11 +70,37 @@ function toolPart(name: string, input: Record<string, unknown>, result: unknown)
   return { type: `tool-${name}`, toolCallId: `call-${name}`, state: 'output-available', input, output: { result } } as AssistantUIMessage['parts'][number]
 }
 
+const PHOTO = { type: 'file' as const, mediaType: 'image/jpeg', url: 'data:image/jpeg;base64,AAA' }
+
+/** The message a turn request carried, as the server stores it: a placeholder per photo, no bytes. */
+function storedQuestion(init: { body: string }): AssistantUIMessage {
+  const { message } = JSON.parse(init.body) as { message: AssistantUIMessage }
+  let index = 0
+  return { ...message, parts: message.parts.map(part => part.type === 'file' ? { type: 'data-image', data: { index: ++index } } : part) }
+}
+
+/** What the start page hands over, to a thread opened by its own navigation. */
+async function handOver(draft: { text: string, files: Array<{ mediaType: string, url: string }> }) {
+  const startPage = await mountInApp(defineComponent({
+    setup() {
+      useAssistantHandoff().give('conv-1', draft)
+      return () => null
+    },
+  }))
+  startPage.unmount()
+}
+
+const THREAD_ROUTE = '/assistant/conv-1'
+
+// A thread left mounted would go on asking the next test's server.
+enableAutoUnmount(afterEach)
+
 afterEach(async () => {
   await setTestLocale('de')
   vi.unstubAllGlobals()
   // Shared state (`useAssistantUsage`).
   clearNuxtState('assistant-usage')
+  useState('assistant-handoff').value = {}
 })
 
 describe('AssistantChatThread: a turn', () => {
@@ -221,31 +252,42 @@ describe('AssistantChatThread: errors, retry and cancel', () => {
     expect(findButton(component, 'Erneut versuchen')).toBeTruthy()
   })
 
-  it('retry sends a message the server never got again, and regenerates after a stream error', async () => {
-    stubMessages([])
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(httpErrorResponse(503, 'assistant_not_configured'))
-      .mockResolvedValueOnce(uiStreamResponse([{ type: 'start', messageId: 'a1' }, { type: 'error', errorText: 'assistant_unreachable' }]))
-      .mockResolvedValueOnce(uiStreamResponse(textAnswer('a2', 'Jetzt klappt es.')))
+  it('retry sends a message the server never got again, as often as needed, and regenerates once it is stored', async () => {
+    let stored: AssistantUIMessage[] = []
+    stubMessages(() => stored)
+    const refused = () => httpErrorResponse(503, 'assistant_not_configured')
+    const fetchMock = vi.fn((_url: string, _init: { body: string }) => Promise.resolve(refused()))
+      .mockImplementationOnce(() => Promise.resolve(refused()))
+      .mockImplementationOnce(() => Promise.reject(new TypeError('Failed to fetch')))
+      .mockImplementationOnce(() => Promise.resolve(refused()))
+      .mockImplementationOnce((_url, init) => {
+        stored = [storedQuestion(init)]
+        return Promise.resolve(uiStreamResponse([{ type: 'start', messageId: 'a1' }, { type: 'error', errorText: 'assistant_unreachable' }]))
+      })
+      .mockImplementationOnce(() => Promise.resolve(uiStreamResponse(textAnswer('a2', 'Jetzt klappt es.'))))
     vi.stubGlobal('fetch', fetchMock)
 
     const component = await mountThread()
-    await sendText(component, 'Hallo')
-    await vi.waitFor(() => expect(findButton(component, 'Erneut versuchen')).toBeTruthy())
-
-    await findButton(component, 'Erneut versuchen')!.trigger('click')
-    await flushPromises()
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
-    expect(postedBody(fetchMock, 1)).toMatchObject({ trigger: 'submit-message', message: { parts: [{ type: 'text', text: 'Hallo' }] } })
-    // Sent once more, not twice in the thread.
-    await vi.waitFor(() => expect(findButton(component, 'Erneut versuchen')).toBeTruthy())
-    expect(component.findAll('article').filter(article => article.text().includes('Hallo'))).toHaveLength(1)
-
-    await findButton(component, 'Erneut versuchen')!.trigger('click')
-    await flushPromises()
+    component.findComponent(AssistantComposer).vm.$emit('send', { text: 'Was ist das?', files: [PHOTO] })
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(attempt))
+      await vi.waitFor(() => expect(findButton(component, 'Erneut versuchen')).toBeTruthy())
+      // Sent once more, not twice in the thread.
+      expect(component.findAll('article').filter(article => article.text().includes('Was ist das?'))).toHaveLength(1)
+      await findButton(component, 'Erneut versuchen')!.trigger('click')
+    }
     await vi.waitFor(() => expect(component.text()).toContain('Jetzt klappt es.'))
-    expect(postedBody(fetchMock, 2)).toMatchObject({ trigger: 'regenerate-message' })
-    expect(postedBody(fetchMock, 2)).not.toHaveProperty('message')
+
+    const bodies = [0, 1, 2, 3, 4].map(index => postedBody(fetchMock, index))
+    expect(bodies.map(body => body.trigger)).toEqual([...Array(4).fill('submit-message'), 'regenerate-message'])
+    const { message } = bodies[0] as { message: { id: string } }
+    expect(message).toMatchObject({ parts: [{ type: 'text', text: 'Was ist das?' }, PHOTO] })
+    // Always the same message under the same id, with its photo.
+    for (const body of bodies.slice(1, 4)) {
+      expect(body.message).toMatchObject({ id: message.id, parts: [{ type: 'text', text: 'Was ist das?' }, PHOTO] })
+    }
+    expect(bodies[4]).toMatchObject({ lastMessageId: message.id, files: [PHOTO] })
+    expect(bodies[4]).not.toHaveProperty('message')
     expect(component.find('[role="alert"]').exists()).toBe(false)
   })
 
@@ -349,10 +391,14 @@ describe('AssistantChatThread: errors, retry and cancel', () => {
 
   it('keeps that offer when the answer broke off before its first part and the budget then refuses the retry', async () => {
     let usage = usageBudget()
-    stubMessages([], url => url === '/api/assistant/usage' ? usage : null)
+    let stored: AssistantUIMessage[] = []
+    stubMessages(() => stored, url => url === '/api/assistant/usage' ? usage : null)
     vi.stubGlobal('fetch', vi.fn()
       // The client keeps the empty answer this leaves; the server stores none.
-      .mockResolvedValueOnce(uiStreamResponse([{ type: 'start', messageId: 'a1', messageMetadata: { model: 'fake' } }, { type: 'error', errorText: 'assistant_unreachable' }]))
+      .mockImplementationOnce((_url: string, init: { body: string }) => {
+        stored = [storedQuestion(init)]
+        return Promise.resolve(uiStreamResponse([{ type: 'start', messageId: 'a1', messageMetadata: { model: 'fake' } }, { type: 'error', errorText: 'assistant_unreachable' }]))
+      })
       .mockImplementationOnce(() => {
         usage = blockedBudget()
         return Promise.resolve(httpErrorResponse(429, 'budget_exhausted', { resetsAt: null }))
@@ -372,20 +418,6 @@ describe('AssistantChatThread: errors, retry and cancel', () => {
     document.dispatchEvent(new Event('visibilitychange'))
     await vi.waitFor(() => expect(notice().find('button').exists()).toBe(true))
     expect(component.findAll('article')).toHaveLength(2)
-  })
-
-  it('knows when a cancelled turn is stored', () => {
-    const user: AssistantUIMessage = { id: 'u', role: 'user', parts: [{ type: 'text', text: 'x' }] }
-    const running: AssistantUIMessage = { id: 'a', role: 'assistant', parts: [{ type: 'text', text: 'Teil' }] }
-    const stored: AssistantUIMessage = { ...running, metadata: { cancelled: true } }
-    expect(isEndedTurnStored([user, running], true)).toBe(false)
-    expect(isEndedTurnStored([user], true)).toBe(false)
-    expect(isEndedTurnStored([user, stored], true)).toBe(true)
-    // A turn that timed out: stored once no tool call is open any more.
-    const open: AssistantUIMessage = { id: 'a', role: 'assistant', parts: [{ type: 'tool-validate_deck', toolCallId: 'c', state: 'input-available', input: {} }] }
-    const closed: AssistantUIMessage = { id: 'a', role: 'assistant', parts: [{ type: 'tool-validate_deck', toolCallId: 'c', state: 'output-error', input: {}, errorText: 'cancelled' }] }
-    expect(isEndedTurnStored([user, open], false)).toBe(false)
-    expect(isEndedTurnStored([user, closed], false)).toBe(true)
   })
 
   it('fetches a turn that ended with a tool call still running again, so its chip stops loading', async () => {
@@ -568,6 +600,250 @@ describe('AssistantChatThread: screen readers and the keyboard (#203)', () => {
       await flushPromises()
       expect(document.activeElement).toBe(component.find('textarea').element)
     }
+  })
+})
+
+describe('AssistantChatThread: the server\'s state wins (#203)', () => {
+  const MESSAGES_URL = '/api/assistant/chat/conv-1/messages'
+  const QUESTION: AssistantUIMessage = { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Hallo' }] }
+  const ANSWER: AssistantUIMessage = { id: 'a1', role: 'assistant', parts: [{ type: 'text', text: 'Hallo zurück.', state: 'done' }] }
+
+  type Server = { messages: AssistantUIMessage[], running?: boolean, online?: boolean }
+
+  /** `GET …/messages` answers with `server` as it is then. */
+  function stubServer(server: Server, extra: (url: string) => unknown = () => null) {
+    const fetchMock = vi.fn((url: string): Promise<unknown> => {
+      if (url !== MESSAGES_URL) {
+        return Promise.resolve(extra(url))
+      }
+      return server.online === false
+        ? Promise.reject(new Error('offline'))
+        : Promise.resolve({ conversation: conversationSummary(), messages: server.messages, running: server.running ?? false })
+    })
+    vi.stubGlobal('$fetch', fetchMock)
+    return { calls: (url: string) => fetchMock.mock.calls.filter(([called]) => called === url).length }
+  }
+
+  function stubTurns(...answers: Array<(init: { body: string }) => Promise<Response>>) {
+    const fetchMock = vi.fn((_url: string, init: { body: string }) => answers[Math.min(fetchMock.mock.calls.length, answers.length) - 1]!(init))
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  const notice = (component: Component) => component.find('[data-testid="assistant-notice"]')
+  const retry = (component: Component) => findButton(component, 'Erneut versuchen')!.trigger('click')
+  const connectionLost = () => Promise.reject(new TypeError('Failed to fetch'))
+  const answered = () => Promise.resolve(uiStreamResponse(textAnswer('a9', 'Neue Antwort.')))
+
+  it('waits for a turn that still runs on the server, then shows its answer', async () => {
+    const server: Server = { messages: [QUESTION], running: true }
+    const requests = stubServer(server)
+    const component = await mountThread()
+    expect(component.find('[data-testid="assistant-thread"]').text()).toContain('Arbeitet…')
+    expect(notice(component).exists()).toBe(false)
+    // The next message can be written, but not sent; there is no stream to stop.
+    await component.find('textarea').setValue('Und dann?')
+    expect(component.find('textarea').element.disabled).toBe(false)
+    expect(findButton(component, 'Senden')!.attributes('disabled')).toBeDefined()
+    expect(findButton(component, 'Abbrechen')).toBeFalsy()
+
+    // Steps the turn has finished show; it is still at work, and a lost request changes nothing.
+    server.messages = [QUESTION, { ...ANSWER, parts: [toolPart('list_decks', {}, [])] }]
+    await vi.waitFor(() => expect(component.text()).toContain('Listet deine Decks'), { timeout: 4000 })
+    expect(component.text().match(/Arbeitet…/g)).toHaveLength(1)
+    expect(findButton(component, 'Antwort neu erzeugen')).toBeFalsy()
+    server.online = false
+    const usageBefore = requests.calls('/api/assistant/usage')
+    const loads = requests.calls(MESSAGES_URL)
+    await vi.waitFor(() => expect(requests.calls(MESSAGES_URL)).toBeGreaterThan(loads), { timeout: 4000 })
+    expect(component.text()).toContain('Arbeitet…')
+
+    Object.assign(server, { messages: [QUESTION, ANSWER], running: false, online: true })
+    await vi.waitFor(() => expect(component.text()).toContain('Hallo zurück.'), { timeout: 4000 })
+    expect(component.text()).not.toContain('Arbeitet…')
+    expect(component.find('p[role="status"]').text()).toBe('Die Antwort ist fertig.')
+    expect(findButton(component, 'Senden')!.attributes('disabled')).toBeUndefined()
+    expect(findButton(component, 'Antwort neu erzeugen')).toBeTruthy()
+    expect(emitted(component, 'turnEnd')).toHaveLength(1)
+    expect(requests.calls('/api/assistant/usage')).toBe(usageBefore + 1)
+  }, 15_000)
+
+  it('stops asking once the thread is gone', async () => {
+    const requests = stubServer({ messages: [QUESTION], running: true })
+    const component = await mountThread()
+    component.unmount()
+    await new Promise(resolve => setTimeout(resolve, 2300))
+    expect(requests.calls(MESSAGES_URL)).toBe(1)
+  })
+
+  it('a retry shows the answer that came meanwhile instead of replacing it', async () => {
+    const server: Server = { messages: [QUESTION] }
+    stubServer(server)
+    const turns = stubTurns(answered)
+    const component = await mountThread()
+    expect(notice(component).attributes('data-kind')).toBe('unanswered')
+
+    server.messages = [QUESTION, ANSWER]
+    await retry(component)
+    await vi.waitFor(() => expect(component.text()).toContain('Hallo zurück.'))
+    expect(turns).not.toHaveBeenCalled()
+    expect(notice(component).exists()).toBe(false)
+  })
+
+  it('a retry waits for a turn that runs; a message the server never got goes back to the composer', async () => {
+    const server: Server = { messages: [QUESTION] }
+    stubServer(server)
+    const turns = stubTurns(() => Promise.resolve(httpErrorResponse(409, 'turn_in_progress')))
+    const component = await mountThread()
+    // Another tab asks at the same moment.
+    server.running = true
+    component.findComponent(AssistantComposer).vm.$emit('send', { text: 'Was ist das?', files: [PHOTO] })
+    await vi.waitFor(() => expect(notice(component).attributes('data-kind')).toBe('error'))
+
+    await retry(component)
+    await vi.waitFor(() => expect(component.find('[data-testid="assistant-thread"]').text()).toContain('Arbeitet…'))
+    await flushPromises()
+    expect(component.find('textarea').element.value).toBe('Was ist das?')
+    expect(component.findAll('form img')).toHaveLength(1)
+    expect(component.find('[data-testid="assistant-thread"]').text()).not.toContain('Was ist das?')
+    expect(turns).toHaveBeenCalledTimes(1)
+  })
+
+  it('a message lost on a dropped connection is sent again; the answer before it stays', async () => {
+    const server: Server = { messages: [QUESTION, ANSWER] }
+    stubServer(server)
+    const turns = stubTurns(connectionLost, answered)
+    const component = await mountThread()
+    await sendText(component, 'Und dann?')
+    await vi.waitFor(() => expect(notice(component).attributes('data-kind')).toBe('error'))
+
+    await retry(component)
+    await vi.waitFor(() => expect(component.text()).toContain('Neue Antwort.'))
+    expect(postedBody(turns)).toMatchObject({ trigger: 'submit-message', message: { id: (postedBody(turns, 0).message as { id: string }).id, parts: [{ type: 'text', text: 'Und dann?' }] } })
+    expect(component.text()).toContain('Hallo zurück.')
+    expect(component.findAll('article')).toHaveLength(4)
+  })
+
+  it('a message whose response got lost after the server stored it is answered, not sent twice', async () => {
+    const server: Server = { messages: [] }
+    stubServer(server)
+    const turns = stubTurns((init) => {
+      server.messages = [storedQuestion(init)]
+      return connectionLost()
+    }, answered)
+    const component = await mountThread()
+    await sendText(component, 'Hallo')
+    await vi.waitFor(() => expect(notice(component).exists()).toBe(true))
+    await retry(component)
+    await vi.waitFor(() => expect(component.text()).toContain('Neue Antwort.'))
+    expect(postedBody(turns)).toMatchObject({ trigger: 'regenerate-message', lastMessageId: server.messages[0]!.id })
+  })
+
+  it('keeps the error and the message while the server can\'t be asked, and says so for a stored question', async () => {
+    const server: Server = { messages: [QUESTION] }
+    stubServer(server)
+    const turns = stubTurns(connectionLost)
+    const component = await mountThread()
+    server.online = false
+    await retry(component)
+    await vi.waitFor(() => expect(notice(component).attributes('data-kind')).toBe('error'))
+    expect(notice(component).text()).toContain('Die Verbindung wurde unterbrochen.')
+    expect(turns).not.toHaveBeenCalled()
+
+    await sendText(component, 'Und dann?')
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await vi.waitFor(() => expect(findButton(component, 'Erneut versuchen')).toBeTruthy())
+      await retry(component)
+    }
+    await vi.waitFor(() => expect(notice(component).attributes('data-kind')).toBe('error'))
+    expect(turns).toHaveBeenCalledTimes(1)
+    expect(component.find('[data-testid="assistant-thread"]').text()).toContain('Und dann?')
+  })
+
+  it.each(['conversation_changed', 'regenerate_not_allowed'])('loads the thread again when the server refuses to regenerate with %s', async (code) => {
+    const server: Server = { messages: [QUESTION, ANSWER] }
+    stubServer(server)
+    const turns = stubTurns(() => {
+      server.messages = [QUESTION, ANSWER, { id: 'u2', role: 'user', parts: [{ type: 'text', text: 'Aus dem anderen Tab' }] }, { ...ANSWER, id: 'a2', parts: [{ type: 'text', text: 'Dort geantwortet.' }] }]
+      return Promise.resolve(httpErrorResponse(409, code))
+    })
+    const component = await mountThread()
+    await findButton(component, 'Antwort neu erzeugen')!.trigger('click')
+    await vi.waitFor(() => expect(component.text()).toContain('Dort geantwortet.'))
+    expect(postedBody(turns)).toMatchObject({ trigger: 'regenerate-message', lastMessageId: 'a1' })
+    expect(component.text()).toContain('Hallo zurück.')
+    expect(component.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('keeps the answer a refused regenerate didn\'t delete', async () => {
+    stubServer({ messages: [QUESTION, ANSWER] })
+    const turns = stubTurns(() => Promise.resolve(httpErrorResponse(409, 'turn_in_progress')), answered)
+    const component = await mountThread()
+    await findButton(component, 'Antwort neu erzeugen')!.trigger('click')
+    await vi.waitFor(() => expect(notice(component).text()).toContain('Es läuft bereits eine Anfrage.'))
+    expect(component.text()).toContain('Hallo zurück.')
+    await retry(component)
+    await vi.waitFor(() => expect(component.text()).toContain('Neue Antwort.'))
+    expect(postedBody(turns)).toMatchObject({ trigger: 'regenerate-message', lastMessageId: 'a1' })
+  })
+
+  it('keeps a question\'s photos after a cancel and sends them along with the retry', async () => {
+    const server: Server = { messages: [] }
+    stubServer(server)
+    const stream = controlledUiStream()
+    const turns = stubTurns((init) => {
+      server.messages = [storedQuestion(init), { id: 'a1', role: 'assistant', metadata: { cancelled: true }, parts: [] }]
+      return Promise.resolve(stream.response)
+    }, answered)
+    const component = await mountThread()
+    component.findComponent(AssistantComposer).vm.$emit('send', { text: 'Was ist das?', files: [PHOTO] })
+    await vi.waitFor(() => expect(turns).toHaveBeenCalledTimes(1))
+    await findButton(component, 'Abbrechen')!.trigger('click')
+    await vi.waitFor(() => expect(notice(component).attributes('data-kind')).toBe('cancelled'), { timeout: 3000 })
+    expect(component.find('[data-testid="assistant-thread"] img').attributes('src')).toBe(PHOTO.url)
+
+    await retry(component)
+    await vi.waitFor(() => expect(component.text()).toContain('Neue Antwort.'))
+    expect(postedBody(turns)).toMatchObject({ trigger: 'regenerate-message', lastMessageId: 'a1', files: [PHOTO] })
+  })
+
+  it.each([
+    ['de', 'Fotos werden nicht gespeichert', 'Erneut versuchen', 'Antwort neu erzeugen'],
+    ['en', 'Photos aren\'t stored', 'Try again', 'Regenerate the answer'],
+  ] as const)('doesn\'t answer a question again whose photos are gone (%s)', async (locale, hint, retryLabel, regenerateLabel) => {
+    await setTestLocale(locale)
+    const question: AssistantUIMessage = { ...QUESTION, parts: [...QUESTION.parts, { type: 'data-image', data: { index: 1 } }] }
+    stubServer({ messages: [question] })
+    const unanswered = await mountThread()
+    expect(notice(unanswered).text()).toContain(hint)
+    expect(findButton(unanswered, retryLabel)).toBeFalsy()
+    unanswered.unmount()
+
+    stubServer({ messages: [question, ANSWER] })
+    const component = await mountThread()
+    expect(component.text()).toContain('Hallo zurück.')
+    expect(findButton(component, regenerateLabel)).toBeFalsy()
+  })
+
+  it('a conversation that can\'t be loaded says so with a retry, then goes on with the message that waits', async () => {
+    const server: Server = { messages: [], online: false }
+    stubServer(server)
+    const turns = stubTurns(answered)
+    await handOver({ text: 'Hallo', files: [] })
+    const component = await mountThread({}, { route: THREAD_ROUTE })
+    expect(notice(component).attributes('data-kind')).toBe('error')
+    expect(notice(component).text()).toContain('Die Unterhaltung konnte nicht geladen werden.')
+
+    await retry(component)
+    await flushPromises()
+    expect(notice(component).exists()).toBe(true)
+    expect(turns).not.toHaveBeenCalled()
+
+    server.online = true
+    await retry(component)
+    await vi.waitFor(() => expect(component.text()).toContain('Neue Antwort.'))
+    expect(postedBody(turns).message).toMatchObject({ parts: [{ type: 'text', text: 'Hallo' }] })
+    expect(turns).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -924,29 +1200,45 @@ describe('AssistantChatThread: the usage budget (#203)', () => {
     stubMessages([])
     const streamFetch = vi.fn(() => Promise.resolve(uiStreamResponse(textAnswer('a1', 'Testantwort'))))
     vi.stubGlobal('fetch', streamFetch)
-    const draft = { text: 'Was ist das?', files: [{ mediaType: 'image/jpeg', url: 'data:image/jpeg;base64,AAA' }] }
-    const other = await mountInApp(defineComponent({
-      setup() {
-        useAssistantHandoff().give('conv-1', draft)
-        return () => null
-      },
-    }))
-    other.unmount()
+    await handOver({ text: 'Was ist das?', files: [PHOTO] })
 
-    // Not this conversation's message.
-    vi.mocked($fetch as unknown as () => unknown).mockImplementation(() => Promise.resolve({ conversation: conversationSummary({ id: 'conv-2' }), messages: [] }))
-    const elsewhere = await mountThread({ conversationId: 'conv-2' })
-    elsewhere.unmount()
-    expect(streamFetch).not.toHaveBeenCalled()
-
-    stubMessages([])
-    const first = await mountThread()
+    const first = await mountThread({}, { route: THREAD_ROUTE })
     await vi.waitFor(() => expect(first.text()).toContain('Testantwort'))
-    expect(postedBody(streamFetch).message).toMatchObject({ parts: [{ type: 'text', text: 'Was ist das?' }, { type: 'file', url: draft.files[0]!.url }] })
+    expect(postedBody(streamFetch).message).toMatchObject({ parts: [{ type: 'text', text: 'Was ist das?' }, { type: 'file', url: PHOTO.url }] })
     first.unmount()
 
-    await mountThread()
+    await mountThread({}, { route: THREAD_ROUTE })
     expect(streamFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['is gone', (thread: { unmount: () => void }) => thread.unmount()],
+    // The next page still loads its data: the address has changed, the thread is still mounted.
+    ['is still mounted', () => useRouter().push('/decks')],
+  ])('never sends the start page\'s message once the user left the thread, which %s; it waits as a draft (#203)', async (_, leave) => {
+    let load: (data: unknown) => void = () => {}
+    const slowLoad = new Promise(resolve => (load = resolve))
+    vi.stubGlobal('$fetch', vi.fn((url: string) => url.endsWith('/messages') ? slowLoad : Promise.resolve(null)))
+    const streamFetch = vi.fn()
+    vi.stubGlobal('fetch', streamFetch)
+    await handOver({ text: 'Was ist das?', files: [PHOTO] })
+    const left = await mountThread({}, { route: THREAD_ROUTE })
+    await leave(left)
+    load({ conversation: conversationSummary(), messages: [], running: false })
+    await flushPromises()
+
+    // Another conversation is none of its business.
+    stubMessages([])
+    vi.mocked($fetch as unknown as () => unknown).mockImplementation(() => Promise.resolve({ conversation: conversationSummary({ id: 'conv-2' }), messages: [] }))
+    const elsewhere = await mountThread({ conversationId: 'conv-2' }, { route: '/assistant/conv-2' })
+    expect(field(elsewhere).value).toBe('')
+    elsewhere.unmount()
+
+    stubMessages([])
+    const back = await mountThread({}, { route: THREAD_ROUTE })
+    expect(field(back).value).toBe('Was ist das?')
+    expect(back.findAll('form img')).toHaveLength(1)
+    expect(streamFetch).not.toHaveBeenCalled()
   })
 
   it('gives the start page\'s message back with its photos when the budget refuses it (#203)', async () => {
@@ -956,14 +1248,8 @@ describe('AssistantChatThread: the usage budget (#203)', () => {
       usage = blockedBudget()
       return Promise.resolve(httpErrorResponse(429, 'budget_exhausted', { resetsAt: null }))
     }))
-    const other = await mountInApp(defineComponent({
-      setup() {
-        useAssistantHandoff().give('conv-1', { text: 'Was ist das?', files: [{ mediaType: 'image/jpeg', url: 'data:image/jpeg;base64,AAA' }] })
-        return () => null
-      },
-    }))
-    other.unmount()
-    const component = await mountThread()
+    await handOver({ text: 'Was ist das?', files: [PHOTO] })
+    const component = await mountThread({}, { route: THREAD_ROUTE })
     await vi.waitFor(() => expect(component.find('[data-testid="assistant-usage-blocked"]').exists()).toBe(true))
     expect(field(component).value).toBe('Was ist das?')
     expect(component.findAll('form img')).toHaveLength(1)

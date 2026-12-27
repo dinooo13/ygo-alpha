@@ -74,7 +74,8 @@ afterEach(async () => {
   await setTestLocale('de')
   vi.unstubAllGlobals()
   // Shared state (`useAssistantUsage`).
-  clearNuxtState(['assistant-usage', 'assistant-handoff'])
+  clearNuxtState('assistant-usage')
+  useState('assistant-handoff').value = {}
   state.status = fakeStatus()
   state.conversations = { items: [] }
   state.query = {}
@@ -291,7 +292,7 @@ describe('assistant start page (#203)', () => {
     return component.find('textarea')
   }
 
-  /** What waits for this conversation's thread. */
+  /** The messages that wait for their conversation's thread. */
   function handedOver() {
     return useState<unknown>('assistant-handoff').value
   }
@@ -335,7 +336,7 @@ describe('assistant start page (#203)', () => {
     await field(component).trigger('keydown', { key: 'Enter' })
     await flushPromises()
     expect(server.created()).toBe(1)
-    expect(handedOver()).toEqual({ conversationId: 'new-conv', draft: { text: 'Was ist das?', files: [{ mediaType: 'image/jpeg', url: PHOTO }] } })
+    expect(handedOver()).toEqual({ 'new-conv': { send: true, draft: { text: 'Was ist das?', files: [{ mediaType: 'image/jpeg', url: PHOTO }] } } })
     expect(navigateToMock.mock.calls).toEqual([['/assistant/new-conv', { replace: true }]])
   })
 
@@ -350,7 +351,7 @@ describe('assistant start page (#203)', () => {
     expect(component.find('[role="alert"]').text()).toBe('Die Unterhaltung konnte nicht erstellt werden.')
     expect(field(component).element.value).toBe('Was ist das?')
     expect(component.findAll('form img')).toHaveLength(1)
-    expect(handedOver()).toBeNull()
+    expect(handedOver()).toEqual({})
     expect(navigateToMock).not.toHaveBeenCalled()
 
     fails = false
@@ -374,7 +375,7 @@ describe('assistant start page (#203)', () => {
     finish({ id: 'new-conv' })
     await flushPromises()
     expect(server.deleted()).toEqual(['/api/assistant/chat/new-conv'])
-    expect(handedOver()).toBeNull()
+    expect(handedOver()).toEqual({})
     expect(navigateToMock).not.toHaveBeenCalled()
   })
 
@@ -413,7 +414,7 @@ describe('assistant start page (#203)', () => {
     await field(component).setValue('')
     await findButton(component, 'Foto einer Karte hinzufügen')!.trigger('click')
     await flushPromises()
-    expect(handedOver()).toEqual({ conversationId: 'new-conv', draft: { text: 'Foto einer Karte hinzufügen', files: [{ mediaType: 'image/jpeg', url: PHOTO }] } })
+    expect(handedOver()).toEqual({ 'new-conv': { send: true, draft: { text: 'Foto einer Karte hinzufügen', files: [{ mediaType: 'image/jpeg', url: PHOTO }] } } })
   })
 
   it('goes on to the newest conversation, also from old ?deckId= / ?intent= links, without creating one', async () => {

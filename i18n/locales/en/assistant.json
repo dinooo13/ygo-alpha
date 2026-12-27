@@ -49,6 +49,7 @@
       "copyFailed": "Copying to the clipboard didn't work.",
       "cancelled": "Cancelled",
       "unanswered": "This message has no answer yet.",
+      "unansweredPhotos": "This message has no answer yet. Photos aren't stored: send your question again and add the photo once more.",
       "answering": "The assistant is answering…",
       "answered": "The answer is ready.",
       "errors": {

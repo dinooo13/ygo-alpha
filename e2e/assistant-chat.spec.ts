@@ -346,6 +346,76 @@ test.describe('Chat assistant on the AI SDK (#84)', () => {
     await expect(page.getByTestId('assistant-thread').getByText('langsame antwort bitte')).toHaveCount(1)
   })
 
+  test('a turn left running is waited for, in every tab, and a stale tab never replaces an answer (#203)', async ({ page, context }) => {
+    await registerAndLogin(page)
+    const id = await openNewConversation(page)
+    const thread = (tab: Page) => tab.getByTestId('assistant-thread')
+
+    await page.getByLabel('Nachricht', { exact: true }).fill('denk lange nach')
+    await page.getByRole('button', { name: 'Senden', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Abbrechen', exact: true })).toBeVisible()
+    const otherTab = await context.newPage()
+    await otherTab.goto(`/assistant/${id}`)
+    await page.getByRole('link', { name: 'Decks', exact: true }).click()
+    await expect(page).toHaveURL('/decks')
+    await page.getByRole('link', { name: 'Assistent', exact: true }).click()
+
+    for (const tab of [page, otherTab]) {
+      await expect(thread(tab).getByText('Arbeitet…')).toBeVisible()
+      await expect(tab.getByTestId('assistant-notice')).toHaveCount(0)
+    }
+    for (const tab of [page, otherTab]) {
+      await expect(thread(tab).getByText('Gründlich überlegt.')).toBeVisible({ timeout: 15_000 })
+      await expect(thread(tab).getByText('Arbeitet…')).toHaveCount(0)
+    }
+
+    await page.getByLabel('Nachricht', { exact: true }).fill('Noch etwas')
+    await page.getByRole('button', { name: 'Senden', exact: true }).click()
+    await expect(thread(page).getByText('Testantwort: Noch etwas')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Antwort neu erzeugen' })).toBeVisible()
+    const refused = otherTab.waitForResponse(/\/stream$/)
+    await otherTab.getByRole('button', { name: 'Antwort neu erzeugen' }).click()
+    expect((await refused).status()).toBe(409)
+    await expect(thread(otherTab).getByText('Testantwort: Noch etwas')).toBeVisible()
+    await expect(thread(otherTab).getByText('Gründlich überlegt.')).toBeVisible()
+    await expect(otherTab.getByRole('alert')).toHaveCount(0)
+  })
+
+  test('a cancelled question with a photo is answered again with it, until a reload loses the photo (#203)', async ({ page }) => {
+    await registerAndLogin(page)
+    await openNewConversation(page)
+    await page.locator('input[type="file"][aria-label="Foto hinzufügen"]').setInputFiles({
+      name: 'karte.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(ONE_PIXEL_PNG_BASE64, 'base64'),
+    })
+    await page.getByLabel('Nachricht', { exact: true }).fill('Was ist das?')
+    // Held back, so that it can be cancelled before the answer.
+    await page.route('**/stream', async (route) => {
+      await new Promise(resolve => setTimeout(resolve, 1500))
+      await route.continue().catch(() => {})
+    }, { times: 1 })
+    await page.getByRole('button', { name: 'Senden', exact: true }).click()
+    await page.getByRole('button', { name: 'Abbrechen', exact: true }).click()
+    const retry = page.getByTestId('assistant-notice').getByRole('button', { name: 'Erneut versuchen' })
+    await expect(page.getByTestId('assistant-thread').getByRole('img', { name: 'Foto 1' })).toBeVisible()
+    const request = page.waitForRequest(/\/stream$/)
+    await retry.click()
+    expect(JSON.stringify((await request).postDataJSON())).toContain('data:image/jpeg;base64,')
+    await expect(page.getByTestId('assistant-thread').getByText('Dark Magician').first()).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Antwort neu erzeugen' })).toBeVisible()
+
+    const regenerate = page.waitForRequest(/\/stream$/)
+    await page.getByRole('button', { name: 'Antwort neu erzeugen' }).click()
+    expect((await regenerate).postDataJSON()).toMatchObject({ trigger: 'regenerate-message', files: [{ type: 'file' }] })
+    await expect(page.getByRole('button', { name: 'Senden', exact: true })).toBeVisible()
+
+    await page.reload()
+    await waitForHydration(page)
+    await expect(page.getByTestId('assistant-thread').getByText('Dark Magician').first()).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Antwort neu erzeugen' })).toHaveCount(0)
+  })
+
   test('a failing provider shows in the thread; the question stays answerable, also after a reload', async ({ page }) => {
     await registerAndLogin(page)
     await openNewConversation(page)

@@ -104,7 +104,9 @@ apply/reject flow, the system prompt with the per-turn deck context (ADR
 lock, the request size limits and the configuration (ADR 0009).
 
 *Changed by [0039](0039-assistant-usage-budget.md): a cancelled answer is
-flagged in its metadata instead of getting a text appended.*
+flagged in its metadata instead of getting a text appended. "Regenerate" (8.)
+also takes the last message the client knows, so a stale page can't replace a
+newer answer, and the question's photos while the page still has them.*
 
 ## Consequences
 

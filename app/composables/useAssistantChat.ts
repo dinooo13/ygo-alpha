@@ -20,6 +20,8 @@ export interface UseAssistantChatOptions {
   onUsage?: () => void
   /** The budget refused a turn (429) before anything was stored: the thread is back as it was, and `draft` is the message to give back. */
   onBudgetExhausted?: (refused: { draft: AssistantDraft | null, resetsAt: string | null }) => void
+  /** A message the server never got, while another turn of this conversation runs: it can't be sent now, so it goes back to the composer. */
+  onUnsent?: (draft: AssistantDraft) => void
 }
 
 /** A message id the server accepts as its own (a UUID); `crypto.randomUUID` only exists in secure contexts. */
@@ -52,18 +54,15 @@ export function hasUnfinishedToolCall(message: AssistantUIMessage | undefined): 
     part.type.startsWith('tool-') && 'state' in part && (part.state === 'input-streaming' || part.state === 'input-available'))
 }
 
-/**
- * Whether the server has stored the turn that just ended midway: its answer
- * is the last message, with every tool call finished (the server closes the
- * open ones as failed), and a cancelled one is flagged as such.
- */
-export function isEndedTurnStored(stored: AssistantUIMessage[], cancelled: boolean): boolean {
-  const last = stored.at(-1)
-  return last?.role === 'assistant' && !hasUnfinishedToolCall(last) && (!cancelled || last.metadata?.cancelled === true)
+function lastQuestion(messages: AssistantUIMessage[]): AssistantUIMessage | undefined {
+  return messages.findLast(message => message.role === 'user')
 }
 
-const REFETCH_ATTEMPTS = 8
-const REFETCH_DELAY_MS = 300
+/** How soon, and how often at most, the thread asks for the answer of a turn that just ended midway. */
+const REFETCH_DELAY_MS = 200
+const REFETCH_ATTEMPTS = 12
+/** How often it asks for a turn this page doesn't stream. */
+const FOLLOW_DELAY_MS = 2000
 
 function wait(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms))
@@ -76,12 +75,16 @@ function wait(ms: number): Promise<void> {
  * server reads the history from the database — and exposes the SDK's
  * messages, status and error. On top of the SDK:
  * - the error as a text in the interface language (ADR 0014);
- * - "Abbrechen": after the stream is stopped, the stored turn is fetched
- *   again, so the server's partial answer shows with its `cancelled` flag —
- *   as is a turn that ended with a tool call still running (a timeout or an
- *   error), so no chip keeps loading;
- * - retry: a message the server never got is sent again, else the answer is
- *   regenerated, so a stored message is never sent twice;
+ * - what the server has stored wins (`applyConversation`): it is fetched again
+ *   after "Abbrechen" (the partial answer with its `cancelled` flag), after a
+ *   turn that ended with a tool call still running, before a retry, and when
+ *   the server refuses to regenerate from a stale view;
+ * - a turn of this conversation that runs without this page (it was left and
+ *   opened again, or another tab started it) is followed until it is done;
+ * - retry: a message the server never got is sent again, an answer that came
+ *   meanwhile is shown, else the question is answered anew;
+ * - photos are never stored (ADR 0010), but stay with their question as long
+ *   as this thread is open, and go along when it is answered anew;
  * - proposals applied or rejected in the thread (`updateAction`), which
  *   win over the streamed or loaded state of their `data-action` part;
  * - a turn the usage budget refuses (#203) is taken back: nothing was stored,
@@ -100,6 +103,13 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
   const conversation = shallowRef<AssistantConversationSummary | null>(null)
   const loadError = ref('')
   const isCancelling = ref(false)
+  /** A turn of this conversation runs on the server that this page doesn't stream. */
+  const isFollowing = ref(false)
+  /** The thread asks what the server has, before or after a retry. */
+  const isChecking = ref(false)
+  /** The thread waits for the server without a stream of its own. */
+  const isWaiting = computed(() => isFollowing.value || isChecking.value)
+  const checkError = ref('')
   const actionUpdates = shallowRef(new Map<string, AssistantActionView>())
   let isDisposed = false
   /** The thread before the turn that runs (a copy: the SDK adds to its own array), and its new message (none when an answer is regenerated). */
@@ -114,7 +124,7 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
         body: {
           trigger,
           ...(messageId ? { messageId } : {}),
-          ...(trigger === 'submit-message' ? { message: messages.at(-1) } : {}),
+          ...(trigger === 'submit-message' ? { message: messages.at(-1) } : regenerateFields(messages)),
         },
       }),
     }),
@@ -131,16 +141,66 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
     return $fetch<AssistantUIConversation>(`/api/assistant/chat/${conversationId}/messages`)
   }
 
+  /** What the server checks before it replaces an answer: the last message of the thread as it is here, and the question's photos. */
+  function regenerateFields(messages: AssistantUIMessage[]) {
+    const files = lastQuestion(messages)?.parts.filter(part => part.type === 'file') ?? []
+    return {
+      lastMessageId: beforeTurn.messages.at(-1)?.id,
+      ...(files.length > 0 ? { files } : {}),
+    }
+  }
+
+  /**
+   * Shows what the server has stored. A question it never got isn't dropped:
+   * it stays at the end, to be sent again, or goes back to the composer while
+   * another turn runs.
+   */
   function applyConversation(data: AssistantUIConversation) {
+    const known = new Map(chat.messages.value.map(message => [message.id, message]))
+    const question = lastQuestion(chat.messages.value)
+    const unsent = question && !data.messages.some(message => message.id === question.id) ? question : undefined
+    const stored = data.messages.map((message) => {
+      const parts = known.get(message.id)?.parts
+      return parts?.some(part => part.type === 'file') ? { ...message, parts } : message
+    })
     conversation.value = data.conversation
-    chat.messages.value = data.messages
+    chat.messages.value = unsent && !data.running ? [...stored, unsent] : stored
+    chat.clearError()
+    checkError.value = ''
     actionUpdates.value = new Map()
+    if (data.running) {
+      void follow()
+      if (unsent) {
+        options.onUnsent?.(draftOf(unsent))
+      }
+    }
+  }
+
+  /** Until the turn is over. A failed request only waits for the next one; after a restart of the server the turn is gone. */
+  async function follow() {
+    if (isFollowing.value || isDisposed) {
+      return
+    }
+    isFollowing.value = true
+    while (isFollowing.value) {
+      await wait(FOLLOW_DELAY_MS)
+      const data = isDisposed ? null : await fetchConversation().catch(() => null)
+      if (isDisposed) {
+        return
+      }
+      if (data) {
+        applyConversation(data)
+        isFollowing.value = data.running
+      }
+    }
+    options.onUsage?.()
+    await options.onTurnEnd?.()
   }
 
   async function load() {
-    loadError.value = ''
     try {
       applyConversation(await fetchConversation())
+      loadError.value = ''
     }
     catch (error) {
       loadError.value = apiError(error, 'assistant.thread.errors.load')
@@ -152,25 +212,16 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
    * it right after the stream closes (flagged as cancelled, open tool calls
    * closed) — fetched again once it's there.
    */
-  async function refetchEndedTurn(cancelled: boolean) {
+  async function refetchEndedTurn() {
     for (let attempt = 1; attempt <= REFETCH_ATTEMPTS; attempt++) {
-      await wait(attempt === 1 ? REFETCH_DELAY_MS / 2 : REFETCH_DELAY_MS)
-      if (isDisposed) {
-        return
-      }
-      let data: AssistantUIConversation
-      try {
-        data = await fetchConversation()
-      }
-      catch {
-        // Keep what the thread shows; the next load brings the stored state.
-        return
-      }
+      await wait(REFETCH_DELAY_MS)
+      // Without an answer the thread keeps what it shows; the next load brings the stored state.
+      const data = isDisposed ? null : await fetchConversation().catch(() => null)
       // Gone, or a new turn started meanwhile: that one owns the thread now.
-      if (isDisposed || chat.status.value === 'submitted' || chat.status.value === 'streaming') {
+      if (!data || isDisposed || chat.status.value === 'submitted' || chat.status.value === 'streaming') {
         return
       }
-      if (isEndedTurnStored(data.messages, cancelled) || attempt === REFETCH_ATTEMPTS) {
+      if (!data.running || attempt === REFETCH_ATTEMPTS) {
         applyConversation(data)
         return
       }
@@ -213,16 +264,37 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
     options.onBudgetExhausted?.({ draft: beforeTurn.draft, resetsAt: typeof resetsAt === 'string' ? resetsAt : null })
   }
 
-  async function afterTurn(isAbort: boolean, message: AssistantUIMessage, failed: boolean) {
-    if (failed && assistantChatErrorCode(chat.error.value) === 'budget_exhausted') {
-      takeBackRefusedTurn()
+  /**
+   * The server refused a turn before it began, so nothing was stored or
+   * deleted: the answer to regenerate is still there. If the thread here isn't
+   * the stored one any more, it is loaded again instead of offering the same
+   * retry; without a connection the error stays, and the retry checks again.
+   */
+  async function afterRefusedTurn(code: string | undefined) {
+    if (beforeTurn.draft === null) {
+      chat.messages.value = beforeTurn.messages
     }
-    try {
-      if (isAbort) {
-        await refetchEndedTurn(true)
+    if (code === 'conversation_changed' || code === 'regenerate_not_allowed') {
+      isChecking.value = true
+      const data = await fetchConversation().catch(() => null)
+      isChecking.value = false
+      if (data && !isDisposed) {
+        applyConversation(data)
       }
-      else if (hasUnfinishedToolCall(message) && !isAssistantHttpError(chat.error.value)) {
-        await refetchEndedTurn(false)
+    }
+  }
+
+  async function afterTurn(isAbort: boolean, message: AssistantUIMessage, failed: boolean) {
+    const code = failed ? assistantChatErrorCode(chat.error.value) : undefined
+    try {
+      if (code === 'budget_exhausted') {
+        takeBackRefusedTurn()
+      }
+      else if (failed && isAssistantHttpError(chat.error.value)) {
+        await afterRefusedTurn(code)
+      }
+      else if (isAbort || hasUnfinishedToolCall(message)) {
+        await refetchEndedTurn()
       }
     }
     finally {
@@ -236,7 +308,7 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
     }
   }
 
-  const isBusy = computed(() => chat.status.value === 'submitted' || chat.status.value === 'streaming' || isCancelling.value)
+  const isBusy = computed(() => chat.status.value === 'submitted' || chat.status.value === 'streaming' || isCancelling.value || isWaiting.value)
 
   async function send(input: AssistantDraft) {
     if (isBusy.value || (input.text === '' && input.files.length === 0)) {
@@ -248,6 +320,12 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
     ]
     beforeTurn = { messages: [...chat.messages.value], draft: input }
     await chat.sendMessage({ parts })
+  }
+
+  /** Sends a question of the thread that the server never got again, under its own id: whatever happened to the first request, it is stored once. */
+  async function sendAgain(question: AssistantUIMessage) {
+    beforeTurn = { messages: chat.messages.value.filter(message => message.id !== question.id), draft: draftOf(question) }
+    await chat.sendMessage({ parts: question.parts, messageId: question.id })
   }
 
   async function regenerateLast() {
@@ -264,22 +342,40 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
   }
 
   /**
-   * After a turn without an answer. A message the server never received (an
-   * HTTP error refused it before the turn began) is sent again; one it has
-   * stored is answered anew, also when an earlier retry was itself refused.
+   * After a turn without an answer: asks the server first what became of it,
+   * since a lost connection or another tab may have left this thread behind.
    */
   async function retry() {
     if (isBusy.value) {
       return
     }
-    const last = chat.messages.value.at(-1)
-    if (last?.role === 'user' && beforeTurn.draft !== null && isAssistantHttpError(chat.error.value)) {
-      chat.messages.value = chat.messages.value.slice(0, -1)
-      beforeTurn = { messages: [...chat.messages.value], draft: draftOf(last) }
-      await chat.sendMessage({ parts: last.parts })
+    const known = chat.messages.value
+    const question = lastQuestion(known)
+    // The stream broke off, so an answer known here may be longer by now.
+    const isCutOff = isAssistantConnectionError(chat.error.value)
+    checkError.value = ''
+    isChecking.value = true
+    const data = await fetchConversation().catch((error: unknown) => {
+      checkError.value = apiError(error, 'assistant.thread.errors.connectionLost')
+      return null
+    })
+    isChecking.value = false
+    if (!data || isDisposed) {
       return
     }
-    await regenerateLast()
+    applyConversation(data)
+    if (data.running) {
+      return
+    }
+    if (question && !data.messages.some(message => message.id === question.id)) {
+      await sendAgain(question)
+      return
+    }
+    const last = data.messages.at(-1)
+    const isAnswerKnown = !isCutOff && known.some(message => message.id === last?.id)
+    if (last && (last.role === 'user' || isAnswerKnown)) {
+      await regenerateLast()
+    }
   }
 
   /** Regenerates the last answer (the server allows it while all of its proposals are still pending). */
@@ -304,7 +400,7 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
   const errorText = computed(() => {
     const error = chat.error.value
     if (!error) {
-      return ''
+      return checkError.value
     }
     if (isAssistantConnectionError(error)) {
       return t('assistant.thread.errors.connectionLost')
@@ -327,6 +423,7 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
     loadError,
     isBusy,
     isCancelling,
+    isWaiting,
     load,
     send,
     stop,

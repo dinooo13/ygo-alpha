@@ -90,6 +90,29 @@ language. The summary stored with it is only the fallback for old proposals
 without card names. No state was added: `failed`, which an action gets when it
 no longer fits the user's data, shows as "Veraltet".
 
+### The thread trusts the server, not itself
+
+A page can fall behind: its connection broke, it was left while the turn went
+on (leaving doesn't stop one), or another tab wrote to the conversation. A retry
+from such a page could delete an answer nobody has seen.
+
+- **Running.** `GET …/messages` carries `running`, read from the turn lock,
+  which knows the conversation of each user's turn. The thread shows its
+  "working" line, sends nothing, and asks every 2 seconds until the turn is
+  done. After a restart of the server the lock is empty, so this ends by itself.
+- **Retry asks first.** The thread loads the stored state, then sends a question
+  the server never got again (under its own id, so it is stored once), shows an
+  answer that has arrived, or has the question answered again.
+- **Stale views are refused.** A regenerate names the last message its page
+  knows (`lastMessageId`, optional for tabs opened before). If the stored one is
+  another, the turn gets 409 `conversation_changed` before anything is deleted,
+  and the page loads the thread again.
+- **Photos go along.** They are still never stored
+  ([0010](0010-chat-assistant-with-tools.md)). While the thread is open it keeps
+  the photos sent from it and passes them with a regenerate (`files`, the same
+  limits, as many as the question had). Without them no retry is offered, since
+  the model would answer without seeing the photo.
+
 ## Not modelled
 
 - **Peak hours.** Go doubles this model's prices Monday to Friday 01:00–04:00
