@@ -620,7 +620,8 @@ stripes and dots next to the written card type. See
   worker.
 - **Accessibility.** WCAG AA contrast in both modes (checked by
   `e2e/a11y-axe.spec.ts`), a visible focus ring (violet in light, gold in
-  dark), the 44px touch targets below `lg`, decorative motion only without
+  dark), the 44px touch targets below `lg` (`tap-target` for buttons,
+  `tap-area` for a line of text that opens something), decorative motion only without
   `prefers-reduced-motion`, and a `forced-colors` fallback.
 
 ### Controls

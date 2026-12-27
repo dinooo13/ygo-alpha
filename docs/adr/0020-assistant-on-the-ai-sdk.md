@@ -103,6 +103,9 @@ apply/reject flow, the system prompt with the per-turn deck context (ADR
 (cut off, no answer, too many steps, cancelled, timeout), the per-user turn
 lock, the request size limits and the configuration (ADR 0009).
 
+*Changed by [0039](0039-assistant-usage-budget.md): a cancelled answer is
+flagged in its metadata instead of getting a text appended.*
+
 ## Consequences
 
 - New dependencies: `ai` and `@ai-sdk/openai-compatible` (84a),

@@ -70,6 +70,21 @@ unlocks by itself, after asking the server. A message the server refused goes
 back into the composer, since it was never stored. Reset times depend on the
 browser's time zone, so nothing about usage is rendered on the server.
 
+### What a turn leaves behind is data, not text
+
+The redesigned thread (part 3 of #203) shows two things that have to survive a
+reload:
+
+- **Cancelled.** An answer cut off by "Abbrechen" (or a closed page) is stored
+  with `metadata.cancelled` and the text as it was; the thread shows
+  "Abgebrochen" with a retry. Before, "… (abgebrochen)" was appended to the
+  text, in the language of that turn. It is kept even when nothing had come
+  yet. The model reads a note at the end of such an answer in its history
+  (`withCancelledNotes`). Older answers keep their marker in the text.
+- **Reasoning time.** The server measures each reasoning part and writes
+  `providerMetadata.ygo.durationMs` to its end chunk, which the AI SDK keeps on
+  the part ("Nachgedacht · 4 s"). Older and cut-off reasoning has none.
+
 ## Not modelled
 
 - **Peak hours.** Go doubles this model's prices Monday to Friday 01:00–04:00
