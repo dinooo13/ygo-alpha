@@ -116,6 +116,40 @@ test.describe('drawn printings (ADR 0038)', () => {
     })
   }
 
+  // The select's icon asks for the artwork too.
+  for (const [what, url, count] of [['the artwork', `**/api/catalog/artwork/${DARK_MAGICIAN}`, 2], ['a card asset', '**/card-mask.webp', 1]] as const) {
+    test(`a request for ${what} that never ends blocks neither the next try nor other cards`, async ({ page }) => {
+      await registerAndLogin(page)
+      await page.clock.install()
+      const dialog = await openCard(page, DARK_MAGICIAN, CARD.darkMagician)
+      let hangs = true
+      let unanswered = 0
+      await page.route(url, async (route) => {
+        if (!hangs) {
+          await route.continue()
+          return
+        }
+        unanswered++
+      })
+
+      await choose(page, /LOB-005/)
+      await expect.poll(() => unanswered).toBe(count)
+      // The time limit of a drawing and of each of its images.
+      await page.clock.fastForward(15_000)
+      await expect(dialog.getByText(FAILED)).toBeVisible()
+
+      // Not `unroute`: that would let the first request through.
+      hangs = false
+      await dialog.getByRole('button', { name: 'Erneut versuchen' }).click()
+      await expectDrawn(page, `${CARD.darkMagician}, Printing LOB-005`)
+
+      await page.keyboard.press('Escape')
+      await page.getByLabel(CARD.potOfGreed, { exact: true }).click()
+      await choose(page, /LOB-119/)
+      await expectDrawn(page, `${CARD.potOfGreed}, Printing LOB-119`)
+    })
+  }
+
   test('inventory: shows the printing of the opened row and offers only the owned ones', async ({ page }) => {
     await registerAndLogin(page)
     const add = async (data: Record<string, unknown>) => {

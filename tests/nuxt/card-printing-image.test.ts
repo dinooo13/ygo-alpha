@@ -197,8 +197,6 @@ describe('CardPrintingImage', () => {
     expect(wrapper.text()).not.toContain('Erneut versuchen')
     // The button is gone; the focus went to the select.
     expect(document.activeElement?.getAttribute('data-testid')).toBe('card-printing')
-    // Its own URL, or a hung request for the artwork would be reused.
-    expect(drawn().artwork).toMatch(/^\/api\/catalog\/artwork\/46986414\?retry=\d+$/)
   })
 
   it('counts a broken picture from the cache as a failure, and draws anew on request', async () => {
