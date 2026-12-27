@@ -80,6 +80,41 @@ test('another conversation opens after the start page was left while it loaded',
   await expect(page.getByTestId('assistant-thread')).toContainText('suche Mirror Force')
 })
 
+test('the start page works when a second click stops its redirect', async ({ page }) => {
+  await registerAndLogin(page)
+  const { newest } = await createConversations(page)
+
+  await page.goto('/catalog')
+  await waitForHydration(page)
+  // The first check is for /assistant, the second for the redirect: hold that one.
+  let checks = 0
+  let answer: () => void = () => {}
+  const answered = new Promise<void>(resolve => (answer = resolve))
+  let redirecting: () => void = () => {}
+  const isRedirecting = new Promise<void>(resolve => (redirecting = resolve))
+  await page.route('**/api/auth/get-session', async (route) => {
+    checks += 1
+    if (checks === 2) {
+      redirecting()
+      await answered
+    }
+    await route.continue()
+  })
+  const menu = page.getByRole('link', { name: 'Assistent', exact: true })
+  await menu.click()
+  await isRedirecting
+  await menu.click()
+  answer()
+
+  const field = page.getByLabel('Nachricht', { exact: true })
+  await expect(page).toHaveURL('/assistant')
+  await field.fill('suche Raigeki')
+  await field.press('Enter')
+  await expect(page).toHaveURL(/\/assistant\/[0-9a-f-]+$/)
+  expect(new URL(page.url()).pathname).not.toBe(newest)
+  await expect(page.getByTestId('assistant-thread')).toContainText('suche Raigeki')
+})
+
 test('a failed session check does not sign the user out', async ({ page }) => {
   await registerAndLogin(page)
   await page.route('**/api/auth/get-session', route => route.fulfill({ status: 429, json: { message: 'Too many requests' } }))

@@ -39,14 +39,15 @@ function newestConversation(query: LocationQuery): string | null {
   return newest ? `/assistant/${newest.id}` : null
 }
 // The user may have gone on while the list loaded: this page is gone then.
-const isHere = getCurrentScope()?.active === true
-const newest = isHere ? newestConversation(route.query) : null
-// Without this page (gone, or about to redirect) the current route is another
-// page's by the time a guard is registered. The guard would stay on that route:
-// on a conversation's, it would undo every switch to another conversation.
-const isStaying = isHere && !newest
+// Without it the current route is another page's, and a guard registered now
+// would stay on that route: on a conversation's, it would undo every switch to
+// another conversation.
+let isStaying = getCurrentScope()?.active === true
+const newest = isStaying ? newestConversation(route.query) : null
 if (newest) {
-  await navigateTo(newest, { replace: true })
+  const failure = await navigateTo(newest, { replace: true })
+  // Stopped, for example by a second click on the same link: the page stays.
+  isStaying = Boolean(failure) && getCurrentScope()?.active === true
 }
 if (isStaying) {
   // From `?new=1` the sidebar's "Assistent" leads to this same page, whose setup
