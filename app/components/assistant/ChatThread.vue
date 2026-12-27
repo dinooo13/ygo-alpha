@@ -46,6 +46,7 @@ const {
   errorText,
   loadError,
   isCancelling,
+  isWaiting,
   load,
   send,
   stop,
@@ -64,6 +65,7 @@ const {
       composer.value?.restoreDraft(draft)
     }
   },
+  onUnsent: draft => composer.value?.restoreDraft(draft),
 })
 
 const thread = useTemplateRef<HTMLElement>('thread')
@@ -109,15 +111,21 @@ watch(isBlocked, async (blocked) => {
   }
 })
 
-const isTurnRunning = computed(() => status.value === 'submitted' || status.value === 'streaming')
+/** While it waits for a turn it doesn't stream, the thread looks like one whose answer is about to start. */
+const threadStatus = computed(() => isWaiting.value ? 'submitted' : status.value)
+const isWorking = computed(() => threadStatus.value === 'submitted' || threadStatus.value === 'streaming')
 const lastMessage = computed(() => messages.value.at(-1))
 
-/** Whether the last answer may be replaced: while no turn runs, some budget is left, and none of its proposals was applied or rejected yet. */
+/** The last question's photos are gone (ADR 0010: only their number is stored), so answering it again would do without them. */
+const arePhotosGone = computed(() => messages.value.findLast(message => message.role === 'user')?.parts.some(part => part.type === 'data-image') === true)
+const canAnswerAgain = computed(() => !isBlocked.value && !arePhotosGone.value)
+
+/** Whether the last answer may be replaced: while no turn runs, some budget is left, its question is complete, and none of its proposals was applied or rejected yet. */
 function canRegenerate(message: AssistantUIMessage): boolean {
   return message.id === lastMessage.value?.id
-    && !isTurnRunning.value
+    && !isWorking.value
     && !isCancelling.value
-    && !isBlocked.value
+    && canAnswerAgain.value
     && status.value !== 'error'
     && message.parts.every(part => part.type !== 'data-action' || actionView(part.data).status === 'pending')
 }
@@ -132,14 +140,14 @@ type TurnNotice = { kind: 'error' | 'cancelled' | 'unanswered', text: string, ca
 /** How the thread's last turn ended, when that wasn't with an answer. Also for a question that was stored but never answered (or only with an empty message): its retry must not depend on an error, which a reload or a refused retry clears. */
 const lastTurnNotice = computed<TurnNotice | null>(() => {
   const last = lastMessage.value
-  if (isTurnRunning.value || isCancelling.value || !last) {
+  if (isWorking.value || isCancelling.value || !last) {
     return null
   }
   if (errorText.value !== '') {
-    return { kind: 'error', text: errorText.value, canRetry: !isBlocked.value }
+    return { kind: 'error', text: errorText.value, canRetry: canAnswerAgain.value }
   }
   return last.role === 'user' || (!hasContent(last) && !last.metadata?.cancelled)
-    ? { kind: 'unanswered', text: t('assistant.thread.unanswered'), canRetry: !isBlocked.value }
+    ? { kind: 'unanswered', text: t(arePhotosGone.value ? 'assistant.thread.unansweredPhotos' : 'assistant.thread.unanswered'), canRetry: canAnswerAgain.value }
     : null
 })
 
@@ -175,8 +183,9 @@ const threadMessages = computed<AssistantUIMessage[]>(() => {
   return last.parts.length > 0 ? list : [...list.slice(0, -1), { ...last, parts: NOTICE_ONLY }]
 })
 
+/** Of an answer the thread only waits for, the finished steps are stored: the "working" line under them says the rest. */
 function segmentsOf(message: AssistantUIMessage) {
-  return buildAnswerSegments(message.parts, isTurnRunning.value && message.id === lastMessage.value?.id)
+  return buildAnswerSegments(message.parts, isWorking.value && !isWaiting.value && message.id === lastMessage.value?.id)
 }
 
 function photosOf(message: AssistantUIMessage): Array<{ index: number, url?: string }> {
@@ -190,13 +199,19 @@ function textOf(message: AssistantUIMessage): string {
 
 // Said to screen readers instead of the streaming text. An error speaks for itself (`role="alert"`).
 const announcement = ref('')
-watch(status, (now, before) => {
-  if (now === 'submitted' || now === 'streaming') {
+watch(isWorking, (working) => {
+  if (working) {
     isRefused = false
     announcement.value = t('assistant.thread.answering')
   }
-  else if (before === 'submitted' || before === 'streaming') {
-    announcement.value = now === 'error' || isRefused ? '' : t(isCancelling.value ? 'assistant.thread.cancelled' : 'assistant.thread.answered')
+  else if (isRefused || lastTurnNotice.value?.kind === 'error') {
+    announcement.value = ''
+  }
+  else if (isCancelling.value || lastMessage.value?.metadata?.cancelled) {
+    announcement.value = t('assistant.thread.cancelled')
+  }
+  else {
+    announcement.value = lastTurnNotice.value?.text ?? t('assistant.thread.answered')
   }
 })
 
@@ -207,21 +222,32 @@ const autoScrollButton = computed(() => ({ 'aria-label': t('assistant.thread.scr
 // The thread shows once the budget is known too, so a blocked user never sees
 // a composer that works for a moment.
 const isReady = ref(false)
+const isReloading = ref(false)
+let isLeft = false
 
-onMounted(async () => {
+onBeforeUnmount(() => {
+  isLeft = true
+})
+
+/** Loads the conversation, then goes on with the message that waits for it; "Erneut versuchen" after a failed load does the same. */
+async function open() {
+  const isReload = isReady.value
+  isReloading.value = isReload
   await Promise.all([load(), refreshUsage()])
+  isReloading.value = false
   isReady.value = true
-  if (loadError.value) {
+  // Left meanwhile: the message stays with the handoff, as a draft.
+  if (loadError.value || isLeft) {
     return
   }
   // The start page's message, handed out only once.
   const started = handoff.take(props.conversationId)
-  const draft = started ?? (props.initialPrompt === '' ? null : { text: props.initialPrompt, files: [] })
-  if (!draft) {
-    return
-  }
+  const draft = started?.draft ?? (props.initialPrompt === '' ? null : { text: props.initialPrompt, files: [] })
   await nextTick()
-  if (isBlocked.value) {
+  if (isReload && isFocusLost()) {
+    handOnFocus()
+  }
+  if (draft && (isBlocked.value || started?.send === false)) {
     composer.value?.restoreDraft(draft)
     return
   }
@@ -229,8 +255,12 @@ onMounted(async () => {
     // The user was typing a moment ago and can go on.
     composer.value?.focus()
   }
-  await send(draft)
-})
+  if (draft) {
+    await send(draft)
+  }
+}
+
+onMounted(open)
 
 watch(conversation, (summary) => {
   if (summary) {
@@ -240,12 +270,19 @@ watch(conversation, (summary) => {
 </script>
 
 <template>
-  <p
+  <div
     v-if="loadError"
-    class="p-4 text-sm text-error"
+    class="py-4 sm:py-6"
+    :class="ASSISTANT_COLUMN_CLASS"
   >
-    {{ loadError }}
-  </p>
+    <AssistantTurnNotice
+      kind="error"
+      :text="loadError"
+      can-retry
+      :retrying="isReloading"
+      @retry="open"
+    />
+  </div>
 
   <template v-else-if="isReady">
     <p
@@ -274,7 +311,7 @@ watch(conversation, (summary) => {
 
         <UChatMessages
           :messages="threadMessages"
-          :status="status"
+          :status="threadStatus"
           should-auto-scroll
           :auto-scroll="autoScrollButton"
           :assistant="{ variant: 'naked', side: 'left' }"
@@ -376,6 +413,7 @@ watch(conversation, (summary) => {
       :class="ASSISTANT_COLUMN_CLASS"
       :status="status"
       :cancelling="isCancelling"
+      :waiting="isWaiting"
       :usage="usage"
       @send="onSend"
       @stop="onStop"

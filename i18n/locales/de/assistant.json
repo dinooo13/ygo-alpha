@@ -49,6 +49,7 @@
       "copyFailed": "Das Kopieren in die Zwischenablage hat nicht geklappt.",
       "cancelled": "Abgebrochen",
       "unanswered": "Diese Nachricht hat noch keine Antwort.",
+      "unansweredPhotos": "Diese Nachricht hat noch keine Antwort. Fotos werden nicht gespeichert: Schick die Frage noch einmal und füge das Foto wieder hinzu.",
       "answering": "Der Assistent antwortet…",
       "answered": "Die Antwort ist fertig.",
       "errors": {

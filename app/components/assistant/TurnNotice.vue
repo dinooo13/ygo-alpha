@@ -1,16 +1,29 @@
 <script setup lang="ts">
+import { isFocusLost } from '~/utils/focus'
+
 // How a turn ended when it didn't end in an answer (#203): failed, cancelled
-// or never answered. One quiet line in the thread, where the answer would
-// stand, with the way to go on.
-defineProps<{
+// or never answered. Also for a conversation that couldn't be loaded. One quiet
+// line in the thread, where the answer would stand, with the way to go on.
+const props = defineProps<{
   kind: 'error' | 'cancelled' | 'unanswered'
   text: string
   canRetry: boolean
+  /** The retry is under way and may fail again: the notice stays. */
+  retrying?: boolean
 }>()
 
 const emit = defineEmits<{ retry: [] }>()
 
 const { t } = useI18n()
+
+// Disabled while it works; after another failure the button gets the focus back.
+const button = useTemplateRef<{ $el: HTMLElement }>('button')
+watch(() => props.retrying, async (retrying) => {
+  await nextTick()
+  if (!retrying && isFocusLost()) {
+    button.value?.$el.focus({ preventScroll: true })
+  }
+})
 </script>
 
 <template>
@@ -35,11 +48,13 @@ const { t } = useI18n()
     </p>
     <UButton
       v-if="canRetry"
+      ref="button"
       icon="i-lucide-refresh-cw"
       :label="t('assistant.thread.retry')"
       color="neutral"
       variant="outline"
       size="xs"
+      :loading="retrying"
       class="tap-target"
       @click="emit('retry')"
     />

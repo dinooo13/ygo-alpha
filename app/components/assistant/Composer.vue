@@ -13,6 +13,8 @@ const props = withDefaults(defineProps<{
   status?: ChatStatus
   /** "Abbrechen" was pressed and the stopped turn is being fetched again. */
   cancelling?: boolean
+  /** The thread waits for a turn it doesn't stream: the next message can be written, not sent, and there is nothing to stop. */
+  waiting?: boolean
   /** The user's usage budget (#203); while it blocks, only a running turn can still be stopped. */
   usage?: AssistantUsage | null
   /** The start page creates the conversation this message is for: everything waits. */
@@ -24,6 +26,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   status: 'ready',
   cancelling: false,
+  waiting: false,
   usage: null,
   starting: false,
   keepDraft: false,
@@ -48,7 +51,7 @@ const cameraInput = ref<HTMLInputElement | null>(null)
 const galleryInput = ref<HTMLInputElement | null>(null)
 
 const isBlocked = computed(() => props.usage?.blocked === true)
-const isBusy = computed(() => props.starting || props.cancelling || props.status === 'submitted' || props.status === 'streaming')
+const isBusy = computed(() => props.starting || props.cancelling || props.waiting || props.status === 'submitted' || props.status === 'streaming')
 
 // A touch device (phone/tablet) gets a dedicated camera button *and* a
 // gallery one — `capture` on the camera input opens the camera directly,

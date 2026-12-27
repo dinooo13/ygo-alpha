@@ -143,6 +143,20 @@ describe('AssistantComposer', () => {
     expect(composer(component).emitted('stop')).toHaveLength(1)
   })
 
+  it('lets the next message be written, not sent, while the thread waits for a turn it doesn\'t stream (#203)', async () => {
+    const component = await mountInApp(AssistantComposer, { props: { waiting: true } })
+    const field = component.find('textarea')
+    await field.setValue('Und dann?')
+    await field.trigger('keydown', { key: 'Enter' })
+    expect(field.element.disabled).toBe(false)
+    expect(sendButton(component)!.attributes('disabled')).toBeDefined()
+    expect(findButton(component, 'Abbrechen')).toBeFalsy()
+    expect(composer(component).emitted('send')).toBeUndefined()
+    await component.setProps({ waiting: false })
+    expect(sendButton(component)!.attributes('disabled')).toBeUndefined()
+    expect(field.element.value).toBe('Und dann?')
+  })
+
   it('shows "Wird abgebrochen…" and disables the button while cancelling', async () => {
     const component = await mountInApp(AssistantComposer, { props: { status: 'ready', cancelling: true } })
 
