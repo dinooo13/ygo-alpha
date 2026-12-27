@@ -45,7 +45,7 @@ const total = computed(() => data.value?.total ?? 0)
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
 
 // The rows save on their own; the header shows one status for all of them (#199).
-const { pending: savesPending, failed: saveFailed, track: trackSave } = useSaveActivity()
+const { pending: savesPending, failed: saveFailed, track: trackSave, settled: savesSettled } = useSaveActivity()
 
 // A refresh after a removal or "Zum Inventar" keeps the list mounted: the skeleton would unmount
 // the other rows and drop the answers to their queued writes (#199). Answers
@@ -166,6 +166,9 @@ async function onAddedToInventory(result: { quantity: number, settleWish: boolea
   const title = t('wishlist.toast.addedToInventory', { name: cardName(item), count: formatNumber(result.quantity, 'integer') }, result.quantity)
   let description: string | undefined
   if (result.settleWish) {
+    // A row's stepper write still out would answer after the settlement and
+    // put the older quantity back on screen; let it land first.
+    await savesSettled()
     try {
       const left = await settleWish(item, addingWished.value, result.quantity)
       description = left === 0 ? t('wishlist.toast.wishDone') : count('wishlist.toast.wishLeft', left)

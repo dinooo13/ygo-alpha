@@ -75,4 +75,23 @@ describe('useSaveActivity', () => {
     expect(pending.value).toBe(0)
     expect(failed.value).toBe(false)
   })
+
+  it('settles once no tracked write is out', async () => {
+    const { track, settled } = useSaveActivity()
+    await settled()
+    const [first, second] = [deferred(), deferred()]
+    track(useQueuedWrites().enqueue(() => first.promise))
+    track(useQueuedWrites().enqueue(() => second.promise))
+    let done = false
+    void settled().then(() => {
+      done = true
+    })
+
+    first.resolve()
+    await flushPromises()
+    expect(done).toBe(false)
+    second.reject(new Error('offline'))
+    await flushPromises()
+    expect(done).toBe(true)
+  })
 })
