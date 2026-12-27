@@ -26,8 +26,8 @@ const title = computed(() => {
 })
 
 // An old link with a prompt: the thread sends it once it has loaded the
-// conversation. The start page hands its message over in memory instead
-// (`useAssistantHandoff`).
+// conversation. The start page hands its message over with
+// `useAssistantHandoff` instead.
 const initialPrompt = ref(typeof route.query.prompt === 'string' ? route.query.prompt : '')
 
 watch(conversationId, () => {

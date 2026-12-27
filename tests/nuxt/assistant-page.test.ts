@@ -30,11 +30,14 @@ const state = vi.hoisted(() => ({
 const navigateToMock = vi.hoisted(() => vi.fn())
 
 mockNuxtImport('navigateTo', () => navigateToMock)
-// There is no router view around a page mounted on its own.
-const leaveGuards = vi.hoisted(() => [] as Array<() => void>)
-mockNuxtImport('onBeforeRouteLeave', () => (guard: () => void) => {
+// There is no router view around a page mounted on its own: `goTo` calls its leave guards.
+const leaveGuards = vi.hoisted(() => [] as Array<(to: unknown) => void>)
+mockNuxtImport('onBeforeRouteLeave', () => (guard: (to: unknown) => void) => {
   leaveGuards.push(guard)
 })
+vi.mock('~/utils/session', () => ({
+  getAuthSession: vi.fn(() => Promise.resolve({ session: {}, user: { email: 'a@example.com', name: 'A' } })),
+}))
 
 mockNuxtImport('useFetch', () => {
   return (url: string | (() => string)) => {
@@ -75,11 +78,12 @@ afterEach(async () => {
   vi.unstubAllGlobals()
   // Shared state (`useAssistantUsage`).
   clearNuxtState('assistant-usage')
-  useState('assistant-handoff').value = {}
+  clearAssistantHandoff()
+  leaveGuards.length = 0
   state.status = fakeStatus()
   state.conversations = { items: [] }
   state.query = {}
-  navigateToMock.mockClear()
+  navigateToMock.mockReset()
   vi.restoreAllMocks()
 })
 
@@ -292,9 +296,20 @@ describe('assistant start page (#203)', () => {
     return component.find('textarea')
   }
 
-  /** The messages that wait for their conversation's thread. */
+  /** The message that waits for its conversation's thread, as a page load would find it. */
   function handedOver() {
-    return useState<unknown>('assistant-handoff').value
+    return JSON.parse(sessionStorage.getItem('assistant-handoff') ?? 'null') as unknown
+  }
+
+  /** Starts to leave the page with the real router; `meanwhile` holds the navigation after the leave guards, and may stop it. */
+  function goTo(path: string, meanwhile: () => unknown) {
+    const router = useRouter()
+    const stop = router.beforeEach(async (to) => {
+      stop()
+      leaveGuards.forEach(guard => guard(to))
+      return await meanwhile() as undefined | false
+    })
+    return router.push(path)
   }
 
   async function write(component: Component, text: string, photo?: string) {
@@ -336,7 +351,7 @@ describe('assistant start page (#203)', () => {
     await field(component).trigger('keydown', { key: 'Enter' })
     await flushPromises()
     expect(server.created()).toBe(1)
-    expect(handedOver()).toEqual({ 'new-conv': { send: true, draft: { text: 'Was ist das?', files: [{ mediaType: 'image/jpeg', url: PHOTO }] } } })
+    expect(handedOver()).toEqual({ conversationId: 'new-conv', draft: { text: 'Was ist das?', files: [{ mediaType: 'image/jpeg', url: PHOTO }] } })
     expect(navigateToMock.mock.calls).toEqual([['/assistant/new-conv', { replace: true }]])
   })
 
@@ -351,7 +366,7 @@ describe('assistant start page (#203)', () => {
     expect(component.find('[role="alert"]').text()).toBe('Die Unterhaltung konnte nicht erstellt werden.')
     expect(field(component).element.value).toBe('Was ist das?')
     expect(component.findAll('form img')).toHaveLength(1)
-    expect(handedOver()).toEqual({})
+    expect(handedOver()).toBeNull()
     expect(navigateToMock).not.toHaveBeenCalled()
 
     fails = false
@@ -371,12 +386,96 @@ describe('assistant start page (#203)', () => {
     await write(component, 'Hallo')
     await field(component).trigger('keydown', { key: 'Enter' })
     await flushPromises()
-    leaveGuards.at(-1)!()
+    // Still loading the other page when the conversation is there.
+    let load: (value?: unknown) => void = () => {}
+    const navigation = goTo('/decks', () => new Promise(resolve => (load = resolve)))
+    await flushPromises()
     finish({ id: 'new-conv' })
     await flushPromises()
-    expect(server.deleted()).toEqual(['/api/assistant/chat/new-conv'])
-    expect(handedOver()).toEqual({})
     expect(navigateToMock).not.toHaveBeenCalled()
+    load()
+    await navigation
+    await flushPromises()
+    expect(server.deleted()).toEqual(['/api/assistant/chat/new-conv'])
+    expect(handedOver()).toBeNull()
+    expect(navigateToMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['is stopped', () => false],
+    ['fails', () => {
+      throw new Error('no such page')
+    }],
+  ])('sends the message all the same when leaving the page %s', async (_label, outcome) => {
+    const server = stubServer()
+    const component = await mountStart()
+    await goTo('/decks', outcome).catch(() => {})
+    await write(component, 'Hallo')
+    await field(component).trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(server.created()).toBe(1)
+    expect(server.deleted()).toEqual([])
+    expect(navigateToMock).toHaveBeenCalledWith('/assistant/new-conv', { replace: true })
+  })
+
+  it.each([
+    ['resolves with a failure', () => navigateToMock.mockResolvedValueOnce(Object.assign(new Error('Navigation cancelled'), { type: 8 }))],
+    ['throws', () => navigateToMock.mockRejectedValueOnce(new Error('no such page'))],
+  ])('keeps the draft and leaves no conversation when the way to the thread %s; the next try works', async (_label, fail) => {
+    const server = stubServer()
+    const component = await mountStart()
+    await write(component, 'Was ist das?', PHOTO)
+    fail()
+    await field(component).trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(component.find('[role="alert"]').exists()).toBe(true)
+    expect(field(component).element.value).toBe('Was ist das?')
+    expect(field(component).element.disabled).toBe(false)
+    expect(component.findAll('form img')).toHaveLength(1)
+    expect(server.deleted()).toEqual(['/api/assistant/chat/new-conv'])
+    expect(handedOver()).toBeNull()
+
+    await field(component).trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(server.created()).toBe(2)
+    expect(navigateToMock).toHaveBeenCalledTimes(2)
+    expect(handedOver()).toMatchObject({ conversationId: 'new-conv' })
+  })
+
+  it('can be used again when the user comes back before the thread was there', async () => {
+    const server = stubServer()
+    const component = await mountStart()
+    const router = useRouter()
+    const start = router.currentRoute.value.fullPath
+    navigateToMock.mockImplementationOnce((to: string) => router.push(to))
+    await write(component, 'Hallo')
+    await field(component).trigger('keydown', { key: 'Enter' })
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/assistant/new-conv'))
+    await flushPromises()
+    expect(field(component).element.disabled).toBe(true)
+
+    await router.push(start)
+    await flushPromises()
+    expect(field(component).element.disabled).toBe(false)
+    await field(component).trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(server.created()).toBe(2)
+  })
+
+  it('keeps the conversation and the message when Nuxt loads the thread as a page, since its code is gone after a deploy', async () => {
+    const server = stubServer()
+    const component = await mountStart()
+    const error = new Error('Failed to fetch dynamically imported module')
+    navigateToMock.mockImplementationOnce(async () => {
+      await useNuxtApp().callHook('app:chunkError', { error })
+      throw error
+    })
+    await write(component, 'Hallo')
+    await field(component).trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(server.deleted()).toEqual([])
+    expect(handedOver()).toEqual({ conversationId: 'new-conv', draft: { text: 'Hallo', files: [] } })
+    expect(component.find('[role="alert"]').exists()).toBe(false)
   })
 
   it('starts nothing while the usage budget is used up, and says when it can again', async () => {
@@ -414,7 +513,7 @@ describe('assistant start page (#203)', () => {
     await field(component).setValue('')
     await findButton(component, 'Foto einer Karte hinzufügen')!.trigger('click')
     await flushPromises()
-    expect(handedOver()).toEqual({ 'new-conv': { send: true, draft: { text: 'Foto einer Karte hinzufügen', files: [{ mediaType: 'image/jpeg', url: PHOTO }] } } })
+    expect(handedOver()).toEqual({ conversationId: 'new-conv', draft: { text: 'Foto einer Karte hinzufügen', files: [{ mediaType: 'image/jpeg', url: PHOTO }] } })
   })
 
   it('sends an example that a failed try left in the field, instead of adding it again', async () => {
@@ -430,7 +529,7 @@ describe('assistant start page (#203)', () => {
     await findButton(component, example)!.trigger('click')
     await flushPromises()
     expect(server.created()).toBe(2)
-    expect(handedOver()).toEqual({ 'new-conv': { send: true, draft: { text: example, files: [] } } })
+    expect(handedOver()).toEqual({ conversationId: 'new-conv', draft: { text: example, files: [] } })
   })
 
   it('goes on to the newest conversation, also from old ?deckId= / ?intent= links, without creating one', async () => {

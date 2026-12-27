@@ -58,6 +58,7 @@ const NAV_UI = {
 
 async function onLogout() {
   await authClient.signOut()
+  clearAssistantHandoff()
   // Volle Navigation, damit kein gecachter Session-Zustand übrig bleibt.
   await navigateTo('/login', { external: true })
 }

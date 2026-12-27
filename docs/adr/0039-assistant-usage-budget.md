@@ -119,6 +119,11 @@ from such a page could delete an answer nobody has seen.
   limits, as many as the question had). Without them no retry is offered, since
   the model would answer without seeing the photo; the thread asks to attach it
   again.
+- **The first message survives a page load.** The start page hands it to the new
+  thread in memory. After a deploy Nuxt turns that navigation into a page load,
+  so a copy waits in `sessionStorage` (without its photos if they don't fit). It
+  comes back as a draft, is never sent by itself, and not at all if the thread
+  already has the message. It goes once the message was sent, and on sign-out.
 
 ## Not modelled
 

@@ -167,6 +167,60 @@ test('a first message whose thread is left before it went out isn\'t sent; it wa
   expect(turns).toHaveLength(1)
 })
 
+test('a deploy meanwhile: the way to the thread becomes a page load, and the message waits there as a draft until sign-out', async ({ page }) => {
+  await registerAndLogin(page)
+  const turns = trackTurns(page)
+  await page.goto('/assistant')
+  await waitForHydration(page)
+  // The thread's code is gone from the server, until the page is loaded anew.
+  let isDeployed = false
+  page.on('request', request => (isDeployed ||= request.isNavigationRequest() && CONVERSATION_URL.test(request.url())))
+  await page.route('**/_nuxt/**', route => isDeployed ? route.continue() : route.fulfill({ status: 404 }))
+
+  const field = page.getByLabel('Nachricht', { exact: true })
+  await field.fill('Nach dem Deploy')
+  await field.press('Enter')
+  await expect(page).toHaveURL(CONVERSATION_URL)
+  await waitForHydration(page)
+  expect(isDeployed).toBe(true)
+  await expect(field).toHaveValue('Nach dem Deploy')
+  expect(turns).toHaveLength(0)
+  expect(await conversationCount(page)).toBe(1)
+  await field.press('Enter')
+  await expect(page.getByText('Testantwort: Nach dem Deploy')).toBeVisible()
+  expect(turns).toHaveLength(1)
+
+  const stored = () => page.evaluate(() => JSON.stringify({ ...sessionStorage }))
+  expect(await stored()).not.toContain('Nach dem Deploy')
+  // Another one still waits when the user signs out.
+  await page.evaluate(() => sessionStorage.setItem('assistant-handoff', JSON.stringify({ conversationId: 'x', draft: { text: 'Noch da', files: [] } })))
+  await page.getByRole('button', { name: 'Abmelden' }).click()
+  await expect(page).toHaveURL('/login')
+  expect(await stored()).not.toContain('Noch da')
+})
+
+test('leaving the start page that comes to nothing doesn\'t keep the message from being sent', async ({ page }) => {
+  await registerAndLogin(page)
+  await page.goto('/assistant')
+  await waitForHydration(page)
+  const field = page.getByLabel('Nachricht', { exact: true })
+  await field.fill('Hallo')
+  // Stopped once the leave guards, the other guards and the page's code are done.
+  await page.evaluate(() => {
+    type Root = Element & { __vue_app__: { config: { globalProperties: { $router: { beforeResolve: (guard: () => boolean) => () => void } } } } }
+    const router = (document.querySelector('#__nuxt') as Root).__vue_app__.config.globalProperties.$router
+    const stop = router.beforeResolve(() => {
+      stop()
+      return false
+    })
+  })
+  await page.getByRole('link', { name: 'Decks', exact: true }).click()
+  await expect(page).toHaveURL('/assistant')
+  await field.press('Enter')
+  await expect(page.getByText('Testantwort: Hallo')).toBeVisible()
+  expect(await conversationCount(page)).toBe(1)
+})
+
 test('on a phone the list opens from the title row, and its menu is there without hovering', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   const page = await context.newPage()
