@@ -45,9 +45,9 @@ export function assistantChatErrorParams(error: unknown): Record<string, unknown
   return isRecord(params) ? params : undefined
 }
 
-/** Whether the request never got an answer (offline, connection dropped) rather than an error from the server. */
+/** Whether the request never got an answer (offline, connection dropped) rather than an error from the server. Firefox: "Error in input stream" when the answer breaks off midway. */
 export function isAssistantConnectionError(error: unknown): boolean {
-  return error instanceof TypeError && /fetch|network|load failed/i.test(error.message)
+  return error instanceof TypeError && /fetch|network|load failed|input stream/i.test(error.message)
 }
 
 /** Whether the server answered with an HTTP error before the turn began (nothing of the turn was stored). */

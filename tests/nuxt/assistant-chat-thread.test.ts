@@ -813,6 +813,50 @@ describe('AssistantChatThread: the server\'s state wins (#203)', () => {
     expect(notice(component).exists()).toBe(false)
   })
 
+  // Chrome's and Firefox's error when an answer breaks off midway.
+  it.each(['network error', 'Error in input stream'])('a connection lost during a tool call ("%s"): the answer the server finished is the outcome, without an error', async (message) => {
+    const server: Server = { messages: [] }
+    stubServer(server)
+    const stream = controlledUiStream()
+    const turns = stubTurns((init) => {
+      server.messages = [storedQuestion(init), ANSWER]
+      return Promise.resolve(stream.response)
+    })
+    const component = await mountThread()
+    await sendText(component, 'Hallo')
+    stream.push({ type: 'start', messageId: 'a1' })
+    stream.push({ type: 'start-step' })
+    stream.push({ type: 'tool-input-start', toolCallId: 'c1', toolName: 'search_catalog' })
+    await flushPromises()
+    stream.fail(new TypeError(message))
+    await vi.waitFor(() => expect(component.text()).toContain('Hallo zurück.'), { timeout: 3000 })
+    expect(notice(component).exists()).toBe(false)
+    expect(turns).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['network error', 'Error in input stream'])('a connection lost in the middle of a text ("%s"): the retry first shows what the server finished', async (message) => {
+    const server: Server = { messages: [] }
+    stubServer(server)
+    const stream = controlledUiStream()
+    const turns = stubTurns((init) => {
+      server.messages = [storedQuestion(init), ANSWER]
+      return Promise.resolve(stream.response)
+    })
+    const component = await mountThread()
+    await sendText(component, 'Hallo')
+    textAnswer('a1', 'Hal').slice(0, 4).forEach(stream.push)
+    await flushPromises()
+    stream.fail(new TypeError(message))
+    await vi.waitFor(() => expect(notice(component).exists()).toBe(true))
+    expect(notice(component).text()).toContain('Die Verbindung wurde unterbrochen')
+
+    await retry(component)
+    await vi.waitFor(() => expect(component.text()).toContain('Hallo zurück.'))
+    await flushPromises()
+    expect(notice(component).exists()).toBe(false)
+    expect(turns).toHaveBeenCalledTimes(1)
+  })
+
   it('a retry never answers another tab\'s question; that one\'s own state shows', async () => {
     const server: Server = { messages: [QUESTION] }
     stubServer(server)
@@ -1419,6 +1463,20 @@ describe('AssistantChatThread: the usage budget (#203)', () => {
       textAnswer('a1', 'Testantwort').forEach(stream.push)
       stream.close()
       await vi.waitFor(() => expect(sessionStorage.getItem('assistant-handoff')).toBeNull())
+    })
+
+    it('brings back a message the server refused, until it is in the thread', async () => {
+      stubMessages([])
+      vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(httpErrorResponse(409, 'turn_in_progress'))))
+      await handOver(DRAFT)
+      const component = await mountThread({}, { route: THREAD_ROUTE })
+      await vi.waitFor(() => expect(component.text()).toContain('Es läuft bereits eine Anfrage.'))
+      expect(sessionStorage.getItem('assistant-handoff')).toContain('Was ist das?')
+      component.unmount()
+
+      const back = await mountThread({}, { route: THREAD_ROUTE })
+      expect(field(back).value).toBe('Was ist das?')
+      expect(back.findAll('form img')).toHaveLength(1)
     })
 
     it('keeps the text when the photos don\'t fit, and goes on without storage', async () => {
