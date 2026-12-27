@@ -156,7 +156,10 @@ test.describe('drawn printings (ADR 0038)', () => {
     await registerAndLogin(page)
     await openCard(page, DARK_MAGICIAN, CARD.darkMagician)
 
-    await choose(page, /LOB-005/)
+    // Without `scroll`, Playwright itself scrolls the select to the top when it
+    // has to retry the click because the dialog is still opening.
+    await picker(page).click({ scroll: 'none' })
+    await page.getByRole('option', { name: /LOB-005/ }).click({ scroll: 'none' })
 
     await expectDrawn(page, `${CARD.darkMagician}, Printing LOB-005`)
     await expect(page.getByRole('dialog').getByRole('img', { name: `${CARD.darkMagician}, Printing LOB-005` })).toBeInViewport({ ratio: 1 })
