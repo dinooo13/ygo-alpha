@@ -401,8 +401,8 @@ ORed, and an empty filter matches every card.
 list, one card per line (`app/components/formats/CardListModal.vue`). It is
 matched by quick entry's `POST /api/inventory/entry/suggest`, 50 lines per
 request. A line that names exactly one card by name (German or English), set
-code or passcode goes straight into the rule; similar names and lines without a
-match stay in the dialog until a card is picked or they are skipped. Quantities
+code or passcode goes straight into the rule; similar names, a set code beside
+another card's name and lines without a match stay in the dialog until a card is picked or they are skipped. Quantities
 are ignored, cards already in the rule are left out, and a rule holds at most
 200 cards (`MAX_FILTER_ENTRIES`).
 

@@ -33,7 +33,9 @@ function candidate(cardId: number, overrides: Partial<EntryCandidate> = {}): Ent
 }
 
 function result(raw: string, ...candidates: EntryCandidate[]): EntrySuggestResult {
-  return { input: { raw, quantity: 1, query: raw }, candidates }
+  const setCode = /[A-Z]{3}-\d{3}/.exec(raw)?.[0]
+  const query = raw.replace(/ \(.*\)$/, '')
+  return { input: { raw, quantity: 1, query, ...(setCode ? { setCode } : {}) }, candidates }
 }
 
 describe('cardListLines', () => {
@@ -83,6 +85,18 @@ describe('sortCardListMatches', () => {
 
     expect(cards).toEqual([])
     expect(open.map(row => row.selectedCardId)).toEqual([null, null])
+  })
+
+  it('trusts a set code beside a name only when that card has the name', () => {
+    const line = (query: string) => ({
+      input: { raw: `${query} (LOB-001)`, quantity: 1, query, setCode: 'LOB-001' },
+      candidates: [candidate(1, { matchedBy: 'set_code' }), candidate(2, { score: 0.86, matchedBy: 'fuzzy' })],
+    })
+
+    expect(sortCardListMatches([line('Crd 2')], [])).toMatchObject({ cards: [], open: [{ raw: 'Crd 2 (LOB-001)' }] })
+    for (const query of ['card 1', 'Karte 1', 'LOB-001']) {
+      expect(sortCardListMatches([line(query)], []).cards.map(card => card.cardId), query).toEqual([1])
+    }
   })
 
   it('shows an open line once when two batches return it', () => {
@@ -148,7 +162,7 @@ describe('"Liste einfügen" in a card rule', () => {
     expect(picker.emitted('update:modelValue')).toHaveLength(1)
     expect(toast.add).toHaveBeenCalledWith(expect.objectContaining({
       title: '119 Karten hinzugefügt',
-      description: '1 Karte war schon in der Regel',
+      description: '1 Karte war schon in der Regel oder doppelt',
     }))
     expect(dialog()).toBeNull()
   })
@@ -166,6 +180,8 @@ describe('"Liste einfügen" in a card rule', () => {
     expect(dialog()!.textContent).toContain('Nonsense')
     expect(dialog()!.textContent).toContain('Kein Treffer')
     expect(dialog()!.textContent).toContain('1 Zeile hat noch keine Karte')
+    // The preselected similar name is not called certain.
+    expect(dialog()!.textContent).not.toContain('Sicher')
     // A rule has no copies, so the rows have no stepper.
     expect(dialog()!.querySelector('[role="spinbutton"]')).toBeNull()
 

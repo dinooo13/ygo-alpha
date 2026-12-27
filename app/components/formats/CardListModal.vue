@@ -248,7 +248,7 @@ function addPicked() {
           >
             <DecksDeckImportRow
               :row="row"
-              hide-quantity
+              card-only
               @update="patch => updateRow(row.id, patch)"
               @remove="skipRow(row.id)"
             />
