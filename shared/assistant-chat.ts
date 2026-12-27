@@ -25,6 +25,34 @@ export interface AssistantStatus {
   visionModel: string | null
 }
 
+export type AssistantUsageWindowKey = '5h' | 'week' | 'month'
+
+/** One rolling window of the usage budget (the last 5 hours, 7 days or 30 days). */
+export interface AssistantUsageWindow {
+  key: AssistantUsageWindowKey
+  /** The used share, 0–100; 100 only when it is used up. */
+  percent: number
+  exhausted: boolean
+  /**
+   * ISO time the window frees up again: used up, when a turn is possible
+   * again; else when the share starts to fall. null = nothing used yet, or
+   * the window never frees up (a budget of 0).
+   */
+  resetsAt: string | null
+}
+
+/** `GET /api/assistant/usage` — the caller's usage budget (#203). */
+export interface AssistantUsage {
+  /** false = no budget (none configured, or the user is exempt): `windows` is empty. */
+  limited: boolean
+  /** The configured windows, shortest first. */
+  windows: AssistantUsageWindow[]
+  /** A window is used up: no turn can start. */
+  blocked: boolean
+  /** ISO time a turn is possible again; null when not blocked, or when no time is known. */
+  blockedUntil: string | null
+}
+
 /** A tool call as the former engine persisted it (`assistant_message.tool_calls`) and as a chip names it — arguments already parsed to an object. */
 export interface AssistantToolCallView {
   id: string
@@ -278,6 +306,7 @@ export const ASSISTANT_ERROR_CODES = [
   'assistant_unreachable',
   'regenerate_not_allowed',
   'assistant_model_unavailable',
+  'budget_exhausted',
   'unexpected',
 ] as const
 

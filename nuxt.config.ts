@@ -130,6 +130,13 @@ export default defineNuxtConfig({
         historyMessages: 120,
         historyChars: 160_000,
         timeoutMs: 300_000,
+        // Usage budget per user (#203), in US dollars for the last 5 hours,
+        // 7 days and 30 days: NUXT_ASSISTANT_LIMITS_BUDGET_5H / _WEEK /
+        // _MONTH. '' = that window is off. Nested, because a flat `budget5h`
+        // would map to BUDGET5H. See server/utils/assistant-budget.ts.
+        budget: { '5h': '', 'week': '', 'month': '' },
+        // Comma-separated e-mail addresses of users without a budget.
+        exemptEmails: '',
       },
     },
     public: {

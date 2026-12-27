@@ -5,7 +5,8 @@
 // `runtimeConfig.assistant.limits` (see nuxt.config.ts for the defaults and
 // .env.example for the six `NUXT_ASSISTANT_LIMITS_*` overrides), consumed by
 // the turn (assistant-turn.ts), the history window (assistant-ui-messages.ts)
-// and the tool layer (assistant-tools.ts).
+// and the tool layer (assistant-tools.ts). The usage budget next to them
+// (`limits.budget`, `limits.exemptEmails`) is read by assistant-budget.ts.
 //
 // The app currently has a single user who watches costs, not an untrusted
 // multi-tenant crowd — so a garbage/missing override falls back to a

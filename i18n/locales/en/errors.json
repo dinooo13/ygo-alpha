@@ -72,6 +72,7 @@
       "assistant_unreachable": "The AI assistant is currently unreachable.",
       "regenerate_not_allowed": "This answer can't be regenerated because one of its proposals was already resolved.",
       "assistant_model_unavailable": "The AI model isn't enabled or available at the provider. Check the provider setup.",
+      "budget_exhausted": "You've reached your assistant usage limit.",
       "move_same_collection": "These cards are already in this collection.",
       "move_quantity_exceeds": "There aren't that many copies left (at most {max}).",
       "set_code_not_found": "This card has no such set code.",

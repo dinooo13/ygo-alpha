@@ -244,6 +244,23 @@ describe('generateConversationTitle', () => {
       .toMatchObject([{ userId: 'user-a', kind: 'title', model: 'fake', inputTokens: 200, cachedInputTokens: 0, outputTokens: 10 }])
   })
 
+  it('makes no call once the usage budget is used up (#203): the first message stays the title', async () => {
+    const { limits } = useRuntimeConfig().assistant as unknown as { limits: { budget: Record<string, unknown> } }
+    const original = limits.budget
+    const conversation = createConversation(db, 'user-a')
+    addTurn(conversation.id, 'suche Dark Magician')
+    const { titleModel, calls } = mockTitleModel('Dark Magician gesucht')
+    try {
+      limits.budget = { '5h': 0 }
+      const result = await generateConversationTitle({ db, userId: 'user-a', conversationId: conversation.id, locale: 'de', titleModel })
+      expect(result).toMatchObject({ generated: false, conversation: { title: 'suche Dark Magician' } })
+      expect(calls).toHaveLength(0)
+    }
+    finally {
+      limits.budget = original
+    }
+  })
+
   it('answers 404 for another user\'s conversation', async () => {
     const conversation = createConversation(db, 'user-a')
     addTurn(conversation.id, 'suche Dark Magician')

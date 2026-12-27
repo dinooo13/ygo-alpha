@@ -5,7 +5,7 @@ import { requireOwnConversation } from '../../../../utils/assistant-chat'
 import { getAssistantStatus, useAssistantLanguageModel } from '../../../../utils/assistant-model'
 import { startAssistantTurn } from '../../../../utils/assistant-turn'
 import { validateAssistantTurnRequest } from '../../../../utils/assistant-ui-messages'
-import { claimTurnLock, isTurnInFlight, releaseTurnLock } from '../../../../utils/assistant-turn-lock'
+import { claimTurn, releaseTurnLock } from '../../../../utils/assistant-turn-lock'
 import { requireUser } from '../../../../utils/session'
 import { resolveCardLocale, resolveUiLocale } from '../../../../utils/ui-locale'
 import { ASSISTANT_MESSAGE_TOTAL_BYTES_MAX } from '../../../../../shared/assistant-chat'
@@ -20,8 +20,9 @@ const MAX_REQUEST_BODY_BYTES = ASSISTANT_MESSAGE_TOTAL_BYTES_MAX + 8192
  * (docs/adr/0020-assistant-on-the-ai-sdk.md). The body is what the AI SDK's
  * chat transport sends — only the newest message plus `trigger`; the history
  * comes from the database. Errors before the stream opens are HTTP errors
- * with `data.code` (404, 503, 409, 413, 400); errors during the turn arrive
- * as the stream's `error` chunk carrying the code.
+ * with `data.code` (404, 503, 409, 429 with the usage budget's
+ * reset time, 413, 400); errors during the turn arrive as the stream's
+ * `error` chunk carrying the code.
  */
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
@@ -42,12 +43,9 @@ export default defineEventHandler(async (event) => {
   const locale = await resolveUiLocale(event)
   const cardLocale = await resolveCardLocale(event)
 
-  // Claimed right after the check, before `readBody`: two near-simultaneous
-  // submits must not both start a turn. Every exit path releases it once.
-  if (isTurnInFlight(user.id)) {
-    throw createError({ statusCode: 409, statusMessage: 'A turn is already in progress', data: { code: 'turn_in_progress' } })
-  }
-  claimTurnLock(user.id)
+  // Before `readBody`, so a refused turn stores nothing. Every exit path
+  // from here on releases the lock once.
+  claimTurn(db, user.id)
   let released = false
   const release = () => {
     if (!released) {
