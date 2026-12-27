@@ -251,7 +251,7 @@ watch(conversation, (summary) => {
                   <!-- The photo itself is never stored (ADR 0010). -->
                   <span
                     v-else
-                    class="inline-flex items-center gap-1.5 rounded-lg bg-elevated px-2.5 py-1 text-xs text-muted"
+                    class="inline-flex items-center gap-1.5 rounded-lg bg-accented px-2.5 py-1 text-xs text-default dark:bg-elevated"
                   >
                     <UIcon
                       name="i-lucide-image"
@@ -264,7 +264,7 @@ watch(conversation, (summary) => {
               <AssistantMessageText
                 v-if="textOf(message) !== ''"
                 :text="textOf(message)"
-                class="max-w-full rounded-2xl bg-elevated px-3.5 py-2 text-default"
+                class="max-w-full rounded-2xl bg-accented px-3.5 py-2 text-default dark:bg-elevated"
               />
             </div>
 

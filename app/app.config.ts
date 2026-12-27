@@ -98,13 +98,13 @@ export default defineAppConfig({
     chatMessage: {
       slots: {
         content: 'text-sm leading-6',
-        actions: 'static mt-1 -ms-1.5 empty:hidden [@media(hover:hover)]:has-focus-visible:opacity-100 motion-reduce:transition-none',
+        actions: 'static mt-1 -ms-3.5 lg:-ms-1.5 empty:hidden [@media(hover:hover)]:has-focus-visible:opacity-100 motion-reduce:transition-none',
       },
       variants: {
         side: {
           right: {
             container: 'max-w-[85%]',
-            actions: 'justify-end ms-0 -me-1.5',
+            actions: 'justify-end ms-0 lg:ms-0 -me-3.5 lg:-me-1.5',
           },
         },
         compact: {
