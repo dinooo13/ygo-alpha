@@ -2,6 +2,7 @@
   "assistant": {
     "title": "Assistant",
     "index": {
+      "start": "Where do we start?",
       "intro": "Ask the assistant about your inventory or your decks, or let it recognize a card from a photo — it proposes changes that you confirm first.",
       "examples": {
         "inventory": "Which Blue-Eyes cards do I have?",
@@ -15,9 +16,16 @@
     },
     "conversations": {
       "title": "Conversations",
-      "new": "New conversation",
+      "new": "New chat",
       "empty": "No conversations yet.",
-      "deleteLabel": "Delete \"{title}\"",
+      "age": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "lastWeek": "Last 7 days",
+        "older": "Older"
+      },
+      "menu": "Options",
+      "options": "Options for \"{title}\"",
       "confirmDelete": {
         "title": "Delete conversation",
         "description": "Delete \"{title}\"? This can't be undone."

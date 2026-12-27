@@ -4,6 +4,7 @@ import type { DOMWrapper } from '@vue/test-utils'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import AssistantConversationPage from '~/pages/assistant/[id].vue'
 import AssistantIndexPage from '~/pages/assistant/index.vue'
+import AssistantComposer from '~/components/assistant/Composer.vue'
 import type {
   AssistantConversationListItem,
   AssistantConversationSummary,
@@ -29,6 +30,11 @@ const state = vi.hoisted(() => ({
 const navigateToMock = vi.hoisted(() => vi.fn())
 
 mockNuxtImport('navigateTo', () => navigateToMock)
+// There is no router view around a page mounted on its own.
+const leaveGuards = vi.hoisted(() => [] as Array<() => void>)
+mockNuxtImport('onBeforeRouteLeave', () => (guard: () => void) => {
+  leaveGuards.push(guard)
+})
 
 mockNuxtImport('useFetch', () => {
   return (url: string | (() => string)) => {
@@ -49,7 +55,7 @@ mockNuxtImport('useRoute', () => {
 })
 
 function findButton(component: Awaited<ReturnType<typeof mountInApp>>, label: string) {
-  return component.findAll('button').find((button: DOMWrapper<Element>) => button.text().includes(label))
+  return component.findAll('button').find((button: DOMWrapper<Element>) => button.text().includes(label) || button.attributes('aria-label') === label)
 }
 
 /** `$fetch` answering `GET …/messages` with this conversation, and `extra` for anything else. */
@@ -68,7 +74,7 @@ afterEach(async () => {
   await setTestLocale('de')
   vi.unstubAllGlobals()
   // Shared state (`useAssistantUsage`).
-  clearNuxtState('assistant-usage')
+  clearNuxtState(['assistant-usage', 'assistant-handoff'])
   state.status = fakeStatus()
   state.conversations = { items: [] }
   state.query = {}
@@ -223,7 +229,7 @@ describe('assistant chat page', () => {
     expect(text).toContain('at least 2 cards')
     expect(component.find('textarea').attributes('placeholder')).toBe('Message the assistant…')
     expect(findButton(component, 'Send')).toBeTruthy()
-    expect(findButton(component, 'New conversation')).toBeTruthy()
+    expect(component.find('a[href="/assistant?new=1"]').text()).toBe('New chat')
   })
 
   it('shows the English empty thread', async () => {
@@ -254,103 +260,193 @@ function deckToolMessages(): AssistantUIMessage[] {
   ]
 }
 
-describe('assistant empty-state page', () => {
-  it('shows a primary "Neue Unterhaltung" button alongside the example prompts when there are no conversations yet', async () => {
-    vi.stubGlobal('$fetch', vi.fn(() => Promise.resolve(null)))
+const EXISTING = { id: 'existing-conv', title: 'Bestehend', updatedAt: '2025-01-01T00:00:00.000Z' }
 
-    const component = await mountInApp(AssistantIndexPage)
-    await flushPromises()
+describe('assistant start page (#203)', () => {
+  type Component = Awaited<ReturnType<typeof mountInApp>>
 
-    expect(findButton(component, 'Neue Unterhaltung')).toBeTruthy()
-    expect(component.text()).toContain('Welche Karten habe ich von Blue-Eyes?')
-  })
-
-  it('starts an empty conversation and navigates to it, without sending any message', async () => {
-    const fetchMock = vi.fn((url: string, options?: { method?: string }) => {
-      if (url === '/api/assistant/chat' && options?.method === 'POST') {
-        return Promise.resolve({ id: 'new-conv' })
+  /** The server as the start page sees it: the budget, and conversations being created and deleted. */
+  function stubServer(options: { usage?: () => unknown, create?: () => Promise<unknown> } = {}) {
+    const fetchMock = vi.fn((url: string, request?: { method?: string }): Promise<unknown> => {
+      if (url === '/api/assistant/usage') {
+        return Promise.resolve(options.usage?.() ?? usageBudget())
+      }
+      if (url === '/api/assistant/chat' && request?.method === 'POST') {
+        return options.create?.() ?? Promise.resolve({ id: 'new-conv' })
       }
       return Promise.resolve(null)
     })
     vi.stubGlobal('$fetch', fetchMock)
+    const requests = (method: string) => fetchMock.mock.calls.filter(([, request]) => request?.method === method).map(([url]) => url)
+    return { created: () => requests('POST').length, deleted: () => requests('DELETE') }
+  }
 
+  async function mountStart() {
     const component = await mountInApp(AssistantIndexPage)
     await flushPromises()
+    return component
+  }
 
-    const createButton = findButton(component, 'Neue Unterhaltung')
-    expect(createButton).toBeTruthy()
-    await createButton!.trigger('click')
-    await flushPromises()
+  function field(component: Component) {
+    return component.find('textarea')
+  }
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/assistant/chat', expect.objectContaining({ method: 'POST' }))
-    expect(navigateToMock).toHaveBeenCalledWith('/assistant/new-conv')
+  /** What waits for this conversation's thread. */
+  function handedOver() {
+    return useState<unknown>('assistant-handoff').value
+  }
+
+  async function write(component: Component, text: string, photo?: string) {
+    if (photo) {
+      const draft = { text: '', files: [{ mediaType: 'image/jpeg', url: photo }] }
+      ;(component.findComponent(AssistantComposer).vm as unknown as { restoreDraft: (value: unknown) => void }).restoreDraft(draft)
+    }
+    await field(component).setValue(text)
+  }
+
+  const PHOTO = 'data:image/jpeg;base64,AAA'
+
+  it('shows the composer and three examples, and no list for a new account', async () => {
+    const server = stubServer()
+    const component = await mountStart()
+    expect(field(component).exists()).toBe(true)
+    expect(component.text()).toContain('Womit fangen wir an?')
+    expect(findButton(component, 'Welche Karten habe ich von Blue-Eyes?')).toBeTruthy()
+    expect(component.find('aside').exists()).toBe(false)
+    expect(server.created()).toBe(0)
   })
 
-  it('starts nothing while the usage budget is used up, and says when it can again (#203)', async () => {
-    const fetchMock = vi.fn((url: string, _options?: { method?: string }) => Promise.resolve(url === '/api/assistant/usage' ? blockedBudget() : null))
-    vi.stubGlobal('$fetch', fetchMock)
-
-    const component = await mountInApp(AssistantIndexPage)
+  it('creates the conversation with the first message and hands it over with its photos, once, however often Enter is pressed', async () => {
+    let finish: (conversation: unknown) => void = () => {}
+    const server = stubServer({ create: () => new Promise((resolve) => {
+      finish = resolve
+    }) })
+    const component = await mountStart()
+    await write(component, 'Was ist das?', PHOTO)
+    await field(component).trigger('keydown', { key: 'Enter' })
+    await field(component).trigger('keydown', { key: 'Enter' })
     await flushPromises()
+    await findButton(component, 'Wird gesendet…')!.trigger('click')
+    await field(component).trigger('keydown', { key: 'Enter' })
+    expect(navigateToMock).not.toHaveBeenCalled()
 
-    expect(component.find('[role="status"]').text()).toMatch(/^Limit erreicht – wieder verfügbar am /)
-    expect(findButton(component, 'Neue Unterhaltung')!.attributes('disabled')).toBeDefined()
-    expect(findButton(component, 'Blue-Eyes')!.attributes('disabled')).toBeDefined()
+    finish({ id: 'new-conv' })
+    await flushPromises()
+    await field(component).trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(server.created()).toBe(1)
+    expect(handedOver()).toEqual({ conversationId: 'new-conv', draft: { text: 'Was ist das?', files: [{ mediaType: 'image/jpeg', url: PHOTO }] } })
+    expect(navigateToMock.mock.calls).toEqual([['/assistant/new-conv', { replace: true }]])
   })
 
-  it.each(['Neue Unterhaltung', 'Blue-Eyes'])('"%s" creates no conversation when the budget was used up since the page loaded (#203)', async (label) => {
-    let usage = usageBudget()
-    const fetchMock = vi.fn((url: string, _options?: { method?: string }) => Promise.resolve(url === '/api/assistant/usage' ? usage : null))
-    vi.stubGlobal('$fetch', fetchMock)
-    const component = await mountInApp(AssistantIndexPage)
+  it('keeps the text and photos and says why when the conversation can\'t be created; the next try works', async () => {
+    let fails = true
+    const server = stubServer({ create: () => fails ? Promise.reject(new Error('offline')) : Promise.resolve({ id: 'new-conv' }) })
+    const component = await mountStart()
+    await write(component, 'Was ist das?', PHOTO)
+    await field(component).trigger('keydown', { key: 'Enter' })
     await flushPromises()
 
-    usage = blockedBudget()
-    await findButton(component, label)!.trigger('click')
-    await flushPromises()
+    expect(component.find('[role="alert"]').text()).toBe('Die Unterhaltung konnte nicht erstellt werden.')
+    expect(field(component).element.value).toBe('Was ist das?')
+    expect(component.findAll('form img')).toHaveLength(1)
+    expect(handedOver()).toBeNull()
+    expect(navigateToMock).not.toHaveBeenCalled()
 
-    expect(component.find('[data-testid="assistant-usage-blocked"]').exists()).toBe(true)
-    expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
+    fails = false
+    await findButton(component, 'Senden')!.trigger('click')
+    await flushPromises()
+    expect(component.find('[role="alert"]').exists()).toBe(false)
+    expect(server.created()).toBe(2)
+    expect(navigateToMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves nothing behind when the user goes elsewhere before the conversation exists', async () => {
+    let finish: (conversation: unknown) => void = () => {}
+    const server = stubServer({ create: () => new Promise((resolve) => {
+      finish = resolve
+    }) })
+    const component = await mountStart()
+    await write(component, 'Hallo')
+    await field(component).trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    leaveGuards.at(-1)!()
+    finish({ id: 'new-conv' })
+    await flushPromises()
+    expect(server.deleted()).toEqual(['/api/assistant/chat/new-conv'])
+    expect(handedOver()).toBeNull()
     expect(navigateToMock).not.toHaveBeenCalled()
   })
 
-  it('redirects straight to the newest conversation instead of showing the empty state when one already exists', async () => {
-    state.conversations = { items: [{ id: 'existing-conv', title: 'Bestehend', updatedAt: '2025-01-01T00:00:00.000Z' }] }
-    vi.stubGlobal('$fetch', vi.fn(() => Promise.resolve(null)))
+  it('starts nothing while the usage budget is used up, and says when it can again', async () => {
+    stubServer({ usage: () => blockedBudget() })
+    const component = await mountStart()
+    expect(component.find('[role="status"]').text()).toMatch(/^Limit erreicht – wieder verfügbar am /)
+    expect(field(component).element.disabled).toBe(true)
+    expect(findButton(component, 'Blue-Eyes')!.attributes('disabled')).toBeDefined()
+  })
 
-    await mountInApp(AssistantIndexPage)
+  it('creates no conversation when the budget was used up since the page loaded, and keeps the draft', async () => {
+    let usage = usageBudget()
+    const server = stubServer({ usage: () => usage })
+    const component = await mountStart()
+    await write(component, 'Hallo')
+    usage = blockedBudget()
+    await field(component).trigger('keydown', { key: 'Enter' })
     await flushPromises()
 
-    expect(navigateToMock).toHaveBeenCalledWith('/assistant/existing-conv')
+    expect(component.find('[data-testid="assistant-usage-blocked"]').exists()).toBe(true)
+    expect(field(component).element.value).toBe('Hallo')
+    expect(server.created()).toBe(0)
+    expect(navigateToMock).not.toHaveBeenCalled()
+  })
+
+  it('sends an example with the photos attached; to text already written it is only added', async () => {
+    const server = stubServer()
+    const component = await mountStart()
+    await write(component, 'Halber Satz', PHOTO)
+    await findButton(component, 'Foto einer Karte hinzufügen')!.trigger('click')
+    await flushPromises()
+    expect(field(component).element.value).toBe('Foto einer Karte hinzufügen\n\nHalber Satz')
+    expect(server.created()).toBe(0)
+
+    await field(component).setValue('')
+    await findButton(component, 'Foto einer Karte hinzufügen')!.trigger('click')
+    await flushPromises()
+    expect(handedOver()).toEqual({ conversationId: 'new-conv', draft: { text: 'Foto einer Karte hinzufügen', files: [{ mediaType: 'image/jpeg', url: PHOTO }] } })
+  })
+
+  it('goes on to the newest conversation, also from old ?deckId= / ?intent= links, without creating one', async () => {
+    state.conversations = { items: [EXISTING] }
+    for (const query of [{}, { deckId: 'deck-1' }, { intent: 'new-deck' }] as Array<Record<string, string>>) {
+      state.query = query
+      navigateToMock.mockClear()
+      const server = stubServer()
+      await mountStart()
+      expect(navigateToMock.mock.calls, JSON.stringify(query)).toEqual([['/assistant/existing-conv', { replace: true }]])
+      expect(server.created()).toBe(0)
+    }
+  })
+
+  it('stays on ?new=1 ("Neuer Chat") with the list beside it, and creates nothing', async () => {
+    state.conversations = { items: [EXISTING] }
+    state.query = { new: '1' }
+    const server = stubServer()
+    const component = await mountStart()
+    expect(navigateToMock).not.toHaveBeenCalled()
+    expect(server.created()).toBe(0)
+    const newChat = component.find('aside a[href="/assistant?new=1"]')
+    expect(newChat.text()).toBe('Neuer Chat')
+    expect(newChat.attributes('aria-current')).toBe('page')
+    expect(component.find('aside a[href="/assistant/existing-conv"]').attributes('aria-current')).toBeUndefined()
   })
 
   it('shows the "nicht verfügbar" notice without env var names when the assistant is disabled', async () => {
     state.status = DISABLED_STATUS
-    vi.stubGlobal('$fetch', vi.fn(() => Promise.resolve(null)))
-
-    const component = await mountInApp(AssistantIndexPage)
-    await flushPromises()
-
+    stubServer()
+    const component = await mountStart()
     expect(component.text()).toContain('Assistent nicht verfügbar')
     expect(component.html()).not.toContain('NUXT_')
-    expect(findButton(component, 'Neue Unterhaltung')).toBeFalsy()
+    expect(field(component).exists()).toBe(false)
   })
-
-  it('ignores old ?deckId= / ?intent= links and goes to the newest conversation', async () => {
-    state.conversations = { items: [{ id: 'existing-conv', title: 'Bestehend', updatedAt: '2025-01-01T00:00:00.000Z' }] }
-    for (const query of [{ deckId: 'deck-1' }, { intent: 'new-deck' }] as Array<Record<string, string>>) {
-      state.query = query
-      navigateToMock.mockClear()
-      const fetchMock = vi.fn((_url: string, _options?: { method?: string }) => Promise.resolve(null))
-      vi.stubGlobal('$fetch', fetchMock)
-
-      const component = await mountInApp(AssistantIndexPage)
-      await flushPromises()
-
-      expect(navigateToMock, JSON.stringify(query)).toHaveBeenCalledWith('/assistant/existing-conv')
-      expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
-      expect(component.text()).not.toContain('Unterhaltung wird vorbereitet')
-    }
-  })
-
 })

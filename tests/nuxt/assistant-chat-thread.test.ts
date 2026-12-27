@@ -869,6 +869,56 @@ describe('AssistantChatThread: the usage budget (#203)', () => {
     expect(streamFetch).not.toHaveBeenCalled()
   })
 
+  it('sends the start page\'s message once, photos included, and never again on a second visit (#203)', async () => {
+    stubMessages([])
+    const streamFetch = vi.fn(() => Promise.resolve(uiStreamResponse(textAnswer('a1', 'Testantwort'))))
+    vi.stubGlobal('fetch', streamFetch)
+    const draft = { text: 'Was ist das?', files: [{ mediaType: 'image/jpeg', url: 'data:image/jpeg;base64,AAA' }] }
+    const other = await mountInApp(defineComponent({
+      setup() {
+        useAssistantHandoff().give('conv-1', draft)
+        return () => null
+      },
+    }))
+    other.unmount()
+
+    // Not this conversation's message.
+    vi.mocked($fetch as unknown as () => unknown).mockImplementation(() => Promise.resolve({ conversation: conversationSummary({ id: 'conv-2' }), messages: [] }))
+    const elsewhere = await mountThread({ conversationId: 'conv-2' })
+    elsewhere.unmount()
+    expect(streamFetch).not.toHaveBeenCalled()
+
+    stubMessages([])
+    const first = await mountThread()
+    await vi.waitFor(() => expect(first.text()).toContain('Testantwort'))
+    expect(postedBody(streamFetch).message).toMatchObject({ parts: [{ type: 'text', text: 'Was ist das?' }, { type: 'file', url: draft.files[0]!.url }] })
+    first.unmount()
+
+    await mountThread()
+    expect(streamFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives the start page\'s message back with its photos when the budget refuses it (#203)', async () => {
+    let usage = usageBudget()
+    stubMessages([], url => url === USAGE_URL ? usage : null)
+    vi.stubGlobal('fetch', vi.fn(() => {
+      usage = blockedBudget()
+      return Promise.resolve(httpErrorResponse(429, 'budget_exhausted', { resetsAt: null }))
+    }))
+    const other = await mountInApp(defineComponent({
+      setup() {
+        useAssistantHandoff().give('conv-1', { text: 'Was ist das?', files: [{ mediaType: 'image/jpeg', url: 'data:image/jpeg;base64,AAA' }] })
+        return () => null
+      },
+    }))
+    other.unmount()
+    const component = await mountThread()
+    await vi.waitFor(() => expect(component.find('[data-testid="assistant-usage-blocked"]').exists()).toBe(true))
+    expect(field(component).value).toBe('Was ist das?')
+    expect(component.findAll('form img')).toHaveLength(1)
+    expect(component.findAll('article')).toHaveLength(0)
+  })
+
   it('a turn that is running can still be stopped once the budget is used up', async () => {
     let usage = usageBudget()
     stubMessages([], url => url === USAGE_URL ? usage : null)
