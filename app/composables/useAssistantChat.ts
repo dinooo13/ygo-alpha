@@ -55,20 +55,11 @@ export function hasUnfinishedToolCall(message: AssistantUIMessage | undefined): 
 /**
  * Whether the server has stored the turn that just ended midway: its answer
  * is the last message, with every tool call finished (the server closes the
- * open ones as failed), and — for a cancelled turn whose answer had started
- * streaming here — it now reads differently (the server appended
- * "(abgebrochen)" to it).
+ * open ones as failed), and a cancelled one is flagged as such.
  */
-export function isEndedTurnStored(local: AssistantUIMessage[], stored: AssistantUIMessage[], cancelled: boolean): boolean {
+export function isEndedTurnStored(stored: AssistantUIMessage[], cancelled: boolean): boolean {
   const last = stored.at(-1)
-  if (last?.role !== 'assistant' || hasUnfinishedToolCall(last)) {
-    return false
-  }
-  if (!cancelled) {
-    return true
-  }
-  const streamed = local.find(message => message.id === last.id)
-  return !streamed || messageText(streamed) !== messageText(last)
+  return last?.role === 'assistant' && !hasUnfinishedToolCall(last) && (!cancelled || last.metadata?.cancelled === true)
 }
 
 const REFETCH_ATTEMPTS = 8
@@ -86,11 +77,11 @@ function wait(ms: number): Promise<void> {
  * messages, status and error. On top of the SDK:
  * - the error as a text in the interface language (ADR 0014);
  * - "Abbrechen": after the stream is stopped, the stored turn is fetched
- *   again, so the server's partial answer with "(abgebrochen)" shows — as
- *   is a turn that ended with a tool call still running (a timeout or an
+ *   again, so the server's partial answer shows with its `cancelled` flag —
+ *   as is a turn that ended with a tool call still running (a timeout or an
  *   error), so no chip keeps loading;
- * - retry after an error: a message the server never got is sent again,
- *   else the answer is regenerated;
+ * - retry: a message the server never got is sent again, else the answer is
+ *   regenerated, so a stored message is never sent twice;
  * - proposals applied or rejected in the thread (`updateAction`), which
  *   win over the streamed or loaded state of their `data-action` part;
  * - a turn the usage budget refuses (#203) is taken back: nothing was stored,
@@ -158,11 +149,10 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
 
   /**
    * After a turn that ended midway: the server stores the answer as it got
-   * it right after the stream closes (with "(abgebrochen)", open tool calls
+   * it right after the stream closes (flagged as cancelled, open tool calls
    * closed) — fetched again once it's there.
    */
   async function refetchEndedTurn(cancelled: boolean) {
-    const local = chat.messages.value
     for (let attempt = 1; attempt <= REFETCH_ATTEMPTS; attempt++) {
       await wait(attempt === 1 ? REFETCH_DELAY_MS / 2 : REFETCH_DELAY_MS)
       if (isDisposed) {
@@ -180,7 +170,7 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
       if (isDisposed || chat.status.value === 'submitted' || chat.status.value === 'streaming') {
         return
       }
-      if (isEndedTurnStored(local, data.messages, cancelled) || attempt === REFETCH_ATTEMPTS) {
+      if (isEndedTurnStored(data.messages, cancelled) || attempt === REFETCH_ATTEMPTS) {
         applyConversation(data)
         return
       }
@@ -273,13 +263,17 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
     void chat.stop()
   }
 
-  /** After an error: a message the server never received (an HTTP error before the turn began) is sent again; otherwise the answer is regenerated. */
+  /**
+   * After a turn without an answer. A message the server never received (an
+   * HTTP error refused it before the turn began) is sent again; one it has
+   * stored is answered anew, also when an earlier retry was itself refused.
+   */
   async function retry() {
     if (isBusy.value) {
       return
     }
     const last = chat.messages.value.at(-1)
-    if (last?.role === 'user' && isAssistantHttpError(chat.error.value)) {
+    if (last?.role === 'user' && beforeTurn.draft !== null && isAssistantHttpError(chat.error.value)) {
       chat.messages.value = chat.messages.value.slice(0, -1)
       beforeTurn = { messages: [...chat.messages.value], draft: draftOf(last) }
       await chat.sendMessage({ parts: last.parts })

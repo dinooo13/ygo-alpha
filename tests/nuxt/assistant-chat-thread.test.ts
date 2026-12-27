@@ -1,20 +1,20 @@
 // The assistant's thread on the AI SDK's chat client (ChatThread.vue +
 // useAssistantChat, docs/adr/0020-assistant-on-the-ai-sdk.md): what a turn
 // sends, how streamed parts render (text, chips, proposals), the German
-// plurals (#70), the error texts, retry, cancel, regenerate, card
-// names in chips and collapsed reasoning (#128), and the title request after
+// plurals (#70), the error texts, retry, cancel, regenerate, the work log and
+// copying (#203), card names in tool calls and collapsed reasoning (#128), and the title request after
 // a turn (#129). The stream endpoint is a stubbed `fetch` answering with the
 // UI message stream protocol; `GET …/messages` is a stubbed `$fetch`.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import type { DOMWrapper } from '@vue/test-utils'
-import { mountSuspended } from '@nuxt/test-utils/runtime'
 import ChatThread from '~/components/assistant/ChatThread.vue'
 import AssistantComposer from '~/components/assistant/Composer.vue'
 import type { AssistantUIMessage } from '~~/shared/assistant-ui'
 import { isEndedTurnStored } from '~/composables/useAssistantChat'
 import { assistantChatErrorCode } from '~/utils/assistant-chat-error'
+import { mountInApp } from './fixtures/app'
 import { setTestLocale } from './fixtures/locale'
 import {
   blockedBudget,
@@ -29,10 +29,10 @@ import {
   usageBudget,
 } from './fixtures/assistant-ui'
 
-type Component = Awaited<ReturnType<typeof mountSuspended>>
+type Component = Awaited<ReturnType<typeof mountInApp>>
 
 function findButton(component: Component, label: string) {
-  return component.findAll('button').find((button: DOMWrapper<Element>) => button.text().includes(label))
+  return component.findAll('button').find((button: DOMWrapper<Element>) => button.text().includes(label) || button.attributes('aria-label') === label)
 }
 
 function stubMessages(messages: AssistantUIMessage[] | (() => AssistantUIMessage[]), extra: (url: string, options?: { method?: string }) => unknown = () => null) {
@@ -47,9 +47,13 @@ function stubMessages(messages: AssistantUIMessage[] | (() => AssistantUIMessage
 }
 
 async function mountThread(props: Record<string, unknown> = {}) {
-  const component = await mountSuspended(ChatThread, { props: { conversationId: 'conv-1', ...props } })
+  const component = await mountInApp(ChatThread, { props: { conversationId: 'conv-1', ...props } })
   await flushPromises()
   return component
+}
+
+function emitted(component: Component, event: string) {
+  return component.findComponent(ChatThread).emitted(event)
 }
 
 async function sendText(component: Component, text: string) {
@@ -114,7 +118,7 @@ describe('AssistantChatThread: a turn', () => {
     expect(text.indexOf('Wartet auf Bestätigung')).toBeLessThan(text.indexOf('Ich habe einen Vorschlag angelegt.'))
     // The thread stayed mounted through the turn.
     expect(component.find('[data-testid="assistant-thread"]').element).toBe(thread)
-    expect(component.emitted('turnEnd')).toHaveLength(1)
+    expect(emitted(component, 'turnEnd')).toHaveLength(1)
   })
 
   it('sends photos as file parts and shows them above the message', async () => {
@@ -145,25 +149,25 @@ describe('AssistantChatThread: a turn', () => {
       { id: 'm2', role: 'assistant', parts: [{ type: 'step-start' }, { type: 'reasoning', text: 'Der Nutzer grüßt.', state: 'done' }, { type: 'text', text: 'Hallo!', state: 'done' }] },
     ])
     const component = await mountThread()
-    const reasoning = component.find('[data-slot="trigger"]')
+    const reasoning = component.find('[data-testid="assistant-reasoning"] button')
     expect(reasoning.exists()).toBe(true)
     expect(reasoning.attributes('aria-expanded')).toBe('false')
     expect(component.text()).toContain('Hallo!')
   })
 })
 
-describe('AssistantChatThread: tool chips and German plurals (#70)', () => {
+describe('AssistantChatThread: tool calls and German plurals (#70)', () => {
   it.each([
-    [[{ id: 1 }], 'Sucht im Katalog: Dark — 1 Ergebnis'],
-    [[{ id: 1 }, { id: 2 }], 'Sucht im Katalog: Dark — 2 Ergebnisse'],
-    [{ items: [{ id: 1 }, { id: 2 }], truncated: true }, 'Sucht im Katalog: Dark — mindestens 2 Ergebnisse'],
+    [[{ id: 1 }], 'Sucht im Katalog: Dark · 1 Karte'],
+    [[{ id: 1 }, { id: 2 }], 'Sucht im Katalog: Dark · 2 Karten'],
+    [{ items: [{ id: 1 }, { id: 2 }], truncated: true }, 'Sucht im Katalog: Dark · mindestens 2 Karten'],
   ])('counts %j as "%s"', async (result, expected) => {
     stubMessages([
       { id: 'm1', role: 'user', parts: [{ type: 'text', text: 'suche Dark' }] },
       { id: 'm2', role: 'assistant', parts: [toolPart('search_catalog', { query: 'Dark' }, result)] },
     ])
     const component = await mountThread()
-    expect(component.find('[data-testid="assistant-tool"]').text().replace(/\s*—\s*/, ' — ')).toBe(expected)
+    expect(component.find('[data-testid="assistant-tool"]').text()).toBe(expected)
   })
 
   it('writes proposal summaries with real plurals', async () => {
@@ -245,20 +249,22 @@ describe('AssistantChatThread: errors, retry and cancel', () => {
 
   it('a message typed after an error is sent, not retried', async () => {
     stubMessages([])
-    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(httpErrorResponse(503, 'assistant_not_configured'))))
+    const fetchMock = vi.fn(() => Promise.resolve(httpErrorResponse(503, 'assistant_not_configured')))
+    vi.stubGlobal('fetch', fetchMock)
     const component = await mountThread()
     await sendText(component, 'Hallo')
     await vi.waitFor(() => expect(findButton(component, 'Erneut versuchen')).toBeTruthy())
 
     await component.find('textarea').setValue('Etwas anderes')
-    expect(findButton(component, 'Erneut versuchen')).toBeFalsy()
-    expect(findButton(component, 'Senden')).toBeTruthy()
+    await findButton(component, 'Senden')!.trigger('click')
+    await flushPromises()
+    expect(postedBody(fetchMock)).toMatchObject({ trigger: 'submit-message', message: { parts: [{ type: 'text', text: 'Etwas anderes' }] } })
   })
 
-  it('"Abbrechen" stops the stream and shows the stored partial answer with "(abgebrochen)"', async () => {
+  it('"Abbrechen" stops the stream and shows the stored partial answer as "Abgebrochen", with a retry', async () => {
     const partial: AssistantUIMessage[] = [
       { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Erzähl' }] },
-      { id: 'a1', role: 'assistant', parts: [{ type: 'text', text: 'Es war einmal … (abgebrochen)', state: 'done' }] },
+      { id: 'a1', role: 'assistant', metadata: { cancelled: true }, parts: [{ type: 'text', text: 'Es war einmal', state: 'done' }] },
     ]
     let stored: AssistantUIMessage[] = []
     const fetchMock = stubMessages(() => stored)
@@ -281,25 +287,76 @@ describe('AssistantChatThread: errors, retry and cancel', () => {
 
     await findButton(component, 'Abbrechen')!.trigger('click')
     await flushPromises()
-    await vi.waitFor(() => expect(component.text()).toContain('Es war einmal … (abgebrochen)'), { timeout: 3000 })
+    await vi.waitFor(() => expect(component.find('[data-kind="cancelled"]').text()).toContain('Abgebrochen'), { timeout: 3000 })
+    expect(component.find('p[role="status"]').text()).toBe('Abgebrochen')
     expect(fetchMock.mock.calls.filter(([url]) => url === '/api/assistant/chat/conv-1/messages').length).toBeGreaterThanOrEqual(2)
     await vi.waitFor(() => expect(findButton(component, 'Senden')).toBeTruthy())
+    // One way to go on, not two.
+    expect(findButton(component, 'Antwort neu erzeugen')).toBeFalsy()
+    expect(findButton(component, 'Erneut versuchen')).toBeTruthy()
+  })
+
+  it('shows a turn cancelled before anything came as "Abgebrochen", also in the middle of a thread', async () => {
+    stubMessages([
+      { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Eins' }] },
+      { id: 'a1', role: 'assistant', metadata: { cancelled: true }, parts: [{ type: 'step-start' }] },
+      { id: 'u2', role: 'user', parts: [{ type: 'text', text: 'Zwei' }] },
+      { id: 'a2', role: 'assistant', metadata: { cancelled: true }, parts: [] },
+    ])
+    const component = await mountThread()
+    const notices = component.findAll('[data-testid="assistant-notice"]')
+    expect(notices.map(notice => notice.attributes('data-kind'))).toEqual(['cancelled', 'cancelled'])
+    expect(notices.map(notice => notice.find('button').exists())).toEqual([false, true])
+  })
+
+  it('offers a stored question without an answer for a retry, also after the budget refused one, and never sends it twice', async () => {
+    let usage = usageBudget()
+    stubMessages([{ id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Hallo' }] }], url => url === '/api/assistant/usage' ? usage : null)
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(() => {
+        usage = blockedBudget()
+        return Promise.resolve(httpErrorResponse(429, 'budget_exhausted', { resetsAt: null }))
+      })
+      .mockResolvedValueOnce(httpErrorResponse(409, 'turn_in_progress'))
+      .mockResolvedValueOnce(uiStreamResponse(textAnswer('a1', 'Jetzt klappt es.')))
+    vi.stubGlobal('fetch', fetchMock)
+    const component = await mountThread()
+    const notice = () => component.find('[data-testid="assistant-notice"]')
+    expect(notice().text()).toContain('Diese Nachricht hat noch keine Antwort.')
+
+    // Refused by the budget: the offer stays, without its button while that lasts.
+    await findButton(component, 'Erneut versuchen')!.trigger('click')
+    await vi.waitFor(() => expect(component.find('[data-testid="assistant-usage-blocked"]').exists()).toBe(true))
+    expect(notice().attributes('data-kind')).toBe('unanswered')
+    expect(notice().find('button').exists()).toBe(false)
+    expect(component.find('textarea').element.value).toBe('')
+
+    usage = usageBudget()
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.waitFor(() => expect(notice().find('button').exists()).toBe(true))
+
+    // Refused before it began: the question is stored, so it isn't sent again.
+    await findButton(component, 'Erneut versuchen')!.trigger('click')
+    await vi.waitFor(() => expect(notice().attributes('data-kind')).toBe('error'))
+    await findButton(component, 'Erneut versuchen')!.trigger('click')
+    await vi.waitFor(() => expect(component.text()).toContain('Jetzt klappt es.'))
+    expect([0, 1, 2].map(index => postedBody(fetchMock, index).trigger)).toEqual(Array(3).fill('regenerate-message'))
+    expect(notice().exists()).toBe(false)
+    expect(component.findAll('article')).toHaveLength(2)
   })
 
   it('knows when a cancelled turn is stored', () => {
     const user: AssistantUIMessage = { id: 'u', role: 'user', parts: [{ type: 'text', text: 'x' }] }
-    const streamed: AssistantUIMessage = { id: 'a', role: 'assistant', parts: [{ type: 'text', text: 'Teil' }] }
-    const stored: AssistantUIMessage = { id: 'a', role: 'assistant', parts: [{ type: 'text', text: 'Teil … (abgebrochen)' }] }
-    expect(isEndedTurnStored([user, streamed], [user, streamed], true)).toBe(false)
-    expect(isEndedTurnStored([user, streamed], [user], true)).toBe(false)
-    expect(isEndedTurnStored([user, streamed], [user, stored], true)).toBe(true)
-    // Stopped before the answer started: any stored answer will do.
-    expect(isEndedTurnStored([user], [user, stored], true)).toBe(true)
+    const running: AssistantUIMessage = { id: 'a', role: 'assistant', parts: [{ type: 'text', text: 'Teil' }] }
+    const stored: AssistantUIMessage = { ...running, metadata: { cancelled: true } }
+    expect(isEndedTurnStored([user, running], true)).toBe(false)
+    expect(isEndedTurnStored([user], true)).toBe(false)
+    expect(isEndedTurnStored([user, stored], true)).toBe(true)
     // A turn that timed out: stored once no tool call is open any more.
     const open: AssistantUIMessage = { id: 'a', role: 'assistant', parts: [{ type: 'tool-validate_deck', toolCallId: 'c', state: 'input-available', input: {} }] }
     const closed: AssistantUIMessage = { id: 'a', role: 'assistant', parts: [{ type: 'tool-validate_deck', toolCallId: 'c', state: 'output-error', input: {}, errorText: 'cancelled' }] }
-    expect(isEndedTurnStored([user, open], [user, open], false)).toBe(false)
-    expect(isEndedTurnStored([user, open], [user, closed], false)).toBe(true)
+    expect(isEndedTurnStored([user, open], false)).toBe(false)
+    expect(isEndedTurnStored([user, closed], false)).toBe(true)
   })
 
   it('fetches a turn that ended with a tool call still running again, so its chip stops loading', async () => {
@@ -340,6 +397,99 @@ describe('AssistantChatThread: errors, retry and cancel', () => {
     expect(assistantChatErrorCode(new Error('assistant_misconfigured'))).toBe('assistant_misconfigured')
     expect(assistantChatErrorCode(new Error('Failed to fetch the chat response.'))).toBeUndefined()
     expect(assistantChatErrorCode('nope')).toBeUndefined()
+  })
+})
+
+describe('AssistantChatThread: the work log (#203)', () => {
+  const search = toolPart('search_catalog', { query: 'Dark' }, [{ id: 1 }, { id: 2 }])
+  const failed = { type: 'tool-get_card', toolCallId: 'f', state: 'output-error', input: { id: 5 }, errorText: 'Card not found.' } as AssistantUIMessage['parts'][number]
+  const answer = { type: 'text' as const, text: 'Fertig.', state: 'done' as const }
+
+  function stubAnswer(parts: AssistantUIMessage['parts']) {
+    stubMessages([{ id: 'm1', role: 'user', parts: [{ type: 'text', text: 'x' }] }, { id: 'm2', role: 'assistant', parts }])
+  }
+
+  it('folds several steps into "N Schritte" with the failed ones, and opens on click', async () => {
+    stubAnswer([search, failed, toolPart('list_decks', {}, []), answer])
+    const component = await mountThread()
+    const summary = component.find('[data-testid="assistant-work-summary"]')
+    expect(summary.text().replace(/\s+/g, ' ')).toBe('3 Schritte · 1 fehlgeschlagen')
+    expect(summary.attributes('aria-expanded')).toBe('false')
+    await summary.trigger('click')
+    expect(summary.attributes('aria-expanded')).toBe('true')
+
+    const rows = component.findAll('[data-testid="assistant-tool"]')
+    expect(rows.map(row => row.attributes('data-outcome'))).toEqual(['ok', 'error', 'ok'])
+    expect(rows[2]!.text()).toBe('Listet deine Decks · 0 Decks')
+    // The model's own error text, on click.
+    const detail = rows[1]!.find('button')
+    expect(detail.text()).toContain('Fehlgeschlagen')
+    await detail.trigger('click')
+    expect(detail.attributes('aria-expanded')).toBe('true')
+    expect(rows[1]!.text()).toContain('Card not found.')
+  })
+
+  it('leaves a single step as its line', async () => {
+    stubAnswer([search, answer])
+    const component = await mountThread()
+    expect(component.find('[data-testid="assistant-work-summary"]').exists()).toBe(false)
+    expect(component.find('[data-testid="assistant-tool"]').text()).toBe('Sucht im Katalog: Dark · 2 Karten')
+  })
+
+  it.each([[4200, 'Nachgedacht · 4 s'], [65_000, 'Nachgedacht · 1 min 5 s'], [300, 'Nachgedacht']])('says after %i ms of reasoning "%s"', async (durationMs, expected) => {
+    stubAnswer([{ type: 'reasoning', text: 'Hm.', state: 'done', providerMetadata: { ygo: { durationMs } } }, answer])
+    const component = await mountThread()
+    expect(component.find('[data-testid="assistant-reasoning"] button').text()).toBe(expected)
+  })
+
+  it('is open while the turn runs and folds once the answer starts; opened by hand it stays open', async () => {
+    stubMessages([])
+    const streams = [controlledUiStream(), controlledUiStream()]
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(streams[0]!.response).mockResolvedValueOnce(streams[1]!.response))
+    const component = await mountThread()
+    const summary = () => component.findAll('[data-testid="assistant-work-summary"]').at(-1)!
+
+    for (const [index, stream] of streams.entries()) {
+      await sendText(component, 'recherche')
+      stream.push({ type: 'start', messageId: `a${index}` })
+      stream.push({ type: 'tool-input-available', toolCallId: `${index}-1`, toolName: 'list_decks', input: {} })
+      stream.push({ type: 'tool-output-available', toolCallId: `${index}-1`, output: { result: [] } })
+      stream.push({ type: 'tool-input-available', toolCallId: `${index}-2`, toolName: 'list_formats', input: {} })
+      await vi.waitFor(() => expect(component.findAll('[data-testid="assistant-work-summary"]')).toHaveLength(index + 1))
+      expect(summary().text()).toBe('Arbeitet…')
+      expect(summary().attributes('aria-expanded')).toBe('true')
+      if (index === 1) {
+        await summary().trigger('click')
+        await summary().trigger('click')
+      }
+      stream.push({ type: 'tool-output-available', toolCallId: `${index}-2`, output: { result: [] } })
+      stream.push({ type: 'text-start', id: 't' })
+      stream.push({ type: 'text-delta', id: 't', delta: 'Fertig.' })
+      stream.push({ type: 'text-end', id: 't' })
+      stream.push({ type: 'finish', finishReason: 'stop' })
+      stream.close()
+      await vi.waitFor(() => expect(findButton(component, 'Senden')).toBeTruthy())
+      expect(summary().text()).toBe('2 Schritte')
+      expect(summary().attributes('aria-expanded')).toBe(index === 1 ? 'true' : 'false')
+    }
+  })
+})
+
+describe('AssistantChatThread: copy (#203)', () => {
+  it('copies a message as it was written and says so for a moment', async () => {
+    stubMessages([
+      { id: 'm1', role: 'user', parts: [{ type: 'text', text: 'Frage' }] },
+      { id: 'm2', role: 'assistant', parts: [{ type: 'text', text: '**Fett**' }, toolPart('list_decks', {}, []), { type: 'text', text: 'Ende.' }] },
+    ])
+    const writeText = vi.fn(() => Promise.resolve())
+    vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(writeText)
+    const component = await mountThread()
+    const buttons = component.findAll('button[aria-label="Nachricht kopieren"]')
+    expect(buttons).toHaveLength(2)
+    await buttons[1]!.trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith('**Fett**\n\nEnde.')
+    expect(buttons[1]!.attributes('aria-label')).toBe('Kopiert')
   })
 })
 
@@ -427,10 +577,8 @@ describe('AssistantChatThread: card names in chips and collapsed reasoning (#128
       .mockResolvedValueOnce(first.response)
       .mockResolvedValueOnce(second.response))
     const component = await mountThread()
-    const trigger = () => component.findAll('[data-testid="assistant-reasoning"] [data-slot="trigger"]').at(-1)!
-    // Nuxt UI's own label (its locale comes from <UApp> in app.vue, which a
-    // mounted component lacks, so it is the English one here).
-    const THINKING = /Denkt nach…|Thinking…/
+    const trigger = () => component.findAll('[data-testid="assistant-reasoning"] button').at(-1)!
+    const THINKING = 'Denkt nach…'
 
     await sendText(component, 'denk nach')
     first.push({ type: 'start', messageId: 'a1' })
@@ -441,7 +589,7 @@ describe('AssistantChatThread: card names in chips and collapsed reasoning (#128
     await vi.waitFor(() => expect(component.find('[data-testid="assistant-reasoning"]').exists()).toBe(true))
     await flushPromises()
     expect(trigger().attributes('aria-expanded')).toBe('false')
-    expect(trigger().text()).toMatch(THINKING)
+    expect(trigger().text()).toContain(THINKING)
 
     await trigger().trigger('click')
     await flushPromises()
@@ -457,11 +605,8 @@ describe('AssistantChatThread: card names in chips and collapsed reasoning (#128
     first.close()
     await flushPromises()
     await vi.waitFor(() => expect(findButton(component, 'Senden')).toBeTruthy())
-    // No auto-close once it's done (Nuxt UI's default closes it after 500 ms).
-    await new Promise(resolve => setTimeout(resolve, 600))
-    await flushPromises()
     expect(trigger().attributes('aria-expanded')).toBe('true')
-    expect(trigger().text()).not.toMatch(THINKING)
+    expect(trigger().text()).toBe('Nachgedacht')
 
     // The next turn's reasoning starts collapsed again.
     await sendText(component, 'denk nach')
@@ -473,7 +618,7 @@ describe('AssistantChatThread: card names in chips and collapsed reasoning (#128
     await vi.waitFor(() => expect(component.findAll('[data-testid="assistant-reasoning"]')).toHaveLength(2))
     await flushPromises()
     expect(trigger().attributes('aria-expanded')).toBe('false')
-    expect(trigger().text()).toMatch(THINKING)
+    expect(trigger().text()).toContain(THINKING)
     second.push({ type: 'reasoning-end', id: 'r2' })
     second.push({ type: 'finish', finishReason: 'stop' })
     second.close()
@@ -486,9 +631,9 @@ describe('AssistantChatThread: card names in chips and collapsed reasoning (#128
       { id: 'm2', role: 'assistant', parts: [{ type: 'reasoning', text: 'Der Nutzer grüßt.', state: 'streaming' }] },
     ])
     const component = await mountThread()
-    const trigger = component.find('[data-testid="assistant-reasoning"] [data-slot="trigger"]')
+    const trigger = component.find('[data-testid="assistant-reasoning"] button')
     expect(trigger.attributes('aria-expanded')).toBe('false')
-    expect(trigger.text()).not.toMatch(/Denkt nach…|Thinking…/)
+    expect(trigger.text()).toBe('Nachgedacht')
   })
 })
 
@@ -505,11 +650,11 @@ describe('AssistantChatThread: the title request after a turn (#129)', () => {
 
     const component = await mountThread()
     await sendText(component, 'Hallo')
-    await vi.waitFor(() => expect(component.emitted('titleChange')).toHaveLength(1))
+    await vi.waitFor(() => expect(emitted(component, 'titleChange')).toHaveLength(1))
     expect(titleCalls(fetchMock)).toEqual([['/api/assistant/chat/conv-1/title', { method: 'POST' }]])
-    expect(component.emitted('turnEnd')).toHaveLength(1)
+    expect(emitted(component, 'turnEnd')).toHaveLength(1)
     // The thread's summary follows (the page's header reads it).
-    expect(component.emitted('loaded')!.at(-1)).toEqual([conversationSummary({ title: 'Thema: Hallo' })])
+    expect(emitted(component, 'loaded')!.at(-1)).toEqual([conversationSummary({ title: 'Thema: Hallo' })])
   })
 
   it('reports nothing when the title stayed', async () => {
@@ -522,7 +667,7 @@ describe('AssistantChatThread: the title request after a turn (#129)', () => {
     await sendText(component, 'Hallo')
     await vi.waitFor(() => expect(titleCalls(fetchMock)).toHaveLength(1))
     await flushPromises()
-    expect(component.emitted('titleChange')).toBeUndefined()
+    expect(emitted(component, 'titleChange')).toBeUndefined()
   })
 
   it.each([
@@ -533,7 +678,7 @@ describe('AssistantChatThread: the title request after a turn (#129)', () => {
     vi.stubGlobal('fetch', vi.fn(answer))
     const component = await mountThread()
     await sendText(component, 'Hallo')
-    await vi.waitFor(() => expect(component.emitted('turnEnd')).toHaveLength(1))
+    await vi.waitFor(() => expect(emitted(component, 'turnEnd')).toHaveLength(1))
     await flushPromises()
     expect(titleCalls(fetchMock)).toHaveLength(0)
   })
@@ -552,7 +697,7 @@ describe('AssistantChatThread: the title request after a turn (#129)', () => {
     await vi.waitFor(() => expect(component.text()).toContain('Es war einmal'))
 
     await findButton(component, 'Abbrechen')!.trigger('click')
-    await vi.waitFor(() => expect(component.emitted('turnEnd')).toHaveLength(1), { timeout: 4000 })
+    await vi.waitFor(() => expect(emitted(component, 'turnEnd')).toHaveLength(1), { timeout: 4000 })
     await flushPromises()
     expect(titleCalls(fetchMock)).toHaveLength(0)
   })
@@ -566,7 +711,7 @@ describe('AssistantChatThread: the title request after a turn (#129)', () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(uiStreamResponse(textAnswer('a4', 'Antwort 4')))))
     const component = await mountThread()
     await sendText(component, 'Frage 4')
-    await vi.waitFor(() => expect(component.emitted('turnEnd')).toHaveLength(1))
+    await vi.waitFor(() => expect(emitted(component, 'turnEnd')).toHaveLength(1))
     await flushPromises()
     expect(titleCalls(fetchMock)).toHaveLength(0)
   })
@@ -582,7 +727,7 @@ describe('AssistantChatThread: the title request after a turn (#129)', () => {
     await vi.waitFor(() => expect(titleCalls(fetchMock)).toHaveLength(1))
     await flushPromises()
     expect(component.find('[role="alert"]').exists()).toBe(false)
-    expect(component.emitted('titleChange')).toBeUndefined()
+    expect(emitted(component, 'titleChange')).toBeUndefined()
     expect(findButton(component, 'Senden')).toBeTruthy()
   })
 })

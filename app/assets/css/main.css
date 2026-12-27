@@ -196,6 +196,23 @@
   }
 }
 
+/* The same 44px for a line of text that opens something (#203): only the hit
+   area grows, over the lines around it, so a dense list keeps its rhythm. */
+@utility tap-area {
+  position: relative;
+
+  @media (width < 64rem) {
+    &::after {
+      content: "";
+      position: absolute;
+      inset-inline: 0;
+      top: 50%;
+      height: max(100%, 2.75rem);
+      transform: translateY(-50%);
+    }
+  }
+}
+
 /* ------------------------------------------------------------------------
  * Building blocks (ADR 0016). Ceremony at the edges, calm in the middle:
  * `panel` is the standard surface; the canvas, lit surfaces, hairlines and the

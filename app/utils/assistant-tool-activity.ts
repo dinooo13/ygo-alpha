@@ -1,5 +1,5 @@
-// Structured data and text for the tool chips of the chat thread
-// (`ToolPart.vue`, ADR 0014/0020).
+// Structured data, icon and text for the tool calls in the chat thread's work
+// log (`ToolPart.vue`, ADR 0014/0020).
 //
 // A tool call is a `tool-<name>` part of an assistant message (AI SDK
 // UIMessage): its input, its state (running, done, failed) and — once done —
@@ -14,11 +14,11 @@
 // built here, in the interface language.
 
 import { isAssistantToolName, summarizeToolResult, toolCallDetail } from '~~/shared/assistant-chat'
-import type { AssistantToolCallView, AssistantToolOutcome } from '~~/shared/assistant-chat'
+import type { AssistantToolCallView, AssistantToolName, AssistantToolOutcome } from '~~/shared/assistant-chat'
 import type { AssistantUIMessagePart } from '~~/shared/assistant-ui'
 import type { CardNameFields } from '~~/shared/card-text'
 
-/** A tool call as a chip shows it: the tool, its input, the deck's name (#53) and the card's name (#128). */
+/** A tool call as the work log shows it: the tool, its input, the deck's name (#53) and the card's name (#128). */
 export type ToolActivityCall = Pick<AssistantToolCallView, 'name' | 'arguments' | 'deckName'> & { cardName?: string }
 
 type Translate = (key: string, named?: Record<string, unknown>, plural?: number) => string
@@ -36,23 +36,53 @@ export function toolCallLabel(t: Translate, call: ToolActivityCall): string {
   return detail ? t('assistant.tool.withDetail', { label, detail: truncate(detail, DETAIL_MAX_LENGTH) }) : label
 }
 
+/** What a tool works on, with the icon the app's navigation uses for it. */
+const TOOL_ICONS: Record<AssistantToolName, string> = {
+  search_catalog: 'i-lucide-book-open',
+  get_card: 'i-lucide-rectangle-vertical',
+  search_inventory: 'i-lucide-archive',
+  list_collections: 'i-lucide-folder',
+  list_decks: 'i-lucide-layers',
+  get_deck: 'i-lucide-layers',
+  list_formats: 'i-lucide-scroll-text',
+  validate_deck: 'i-lucide-shield-check',
+  add_to_inventory: 'i-lucide-package-plus',
+  create_deck: 'i-lucide-layers-plus',
+  update_deck_cards: 'i-lucide-replace',
+  set_deck_format: 'i-lucide-scroll-text',
+}
+
+export function toolIcon(name: string): string {
+  return isAssistantToolName(name) ? TOOL_ICONS[name] : 'i-lucide-wrench'
+}
+
+/** What a tool's result count counts ("12 Karten"). */
+const COUNT_NOUN: Partial<Record<string, 'cards' | 'collections' | 'decks' | 'formats'>> = {
+  search_catalog: 'cards',
+  search_inventory: 'cards',
+  list_collections: 'collections',
+  list_decks: 'decks',
+  list_formats: 'formats',
+}
+
 /**
- * The text after a finished chip: the result count, a pending proposal, or
- * "failed" (the raw error goes into the chip's body, see ToolPart.vue).
- * `formatCount` formats the number in the interface language.
+ * The text after a finished call: what it found ("12 Karten"), a pending
+ * proposal, or "failed" (the raw error goes into the line's detail, see
+ * ToolPart.vue); undefined when there is nothing to add. `formatCount` formats
+ * the number in the interface language.
  */
-export function toolOutcomeSummary(t: Translate, ok: boolean, outcome: AssistantToolOutcome, formatCount: (count: number) => string): string {
+export function toolOutcomeSummary(t: Translate, name: string, ok: boolean, outcome: AssistantToolOutcome, formatCount: (count: number) => string): string | undefined {
   if (!ok) {
     return t('assistant.tool.failed')
   }
   if (outcome.count !== undefined) {
-    const key = outcome.truncated ? 'assistant.tool.outcome.atLeast' : 'assistant.tool.outcome.results'
-    return t(key, { count: formatCount(outcome.count) }, outcome.count)
+    const count = t(`assistant.tool.count.${COUNT_NOUN[name] ?? 'results'}`, { count: formatCount(outcome.count) }, outcome.count)
+    return outcome.truncated ? t('assistant.tool.outcome.atLeast', { count }) : count
   }
   if (outcome.pending) {
     return t('assistant.tool.outcome.pending')
   }
-  return t('assistant.tool.outcome.done')
+  return undefined
 }
 
 // --- Tool parts (AI SDK UIMessage) ------------------------------------------
