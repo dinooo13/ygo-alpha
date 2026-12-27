@@ -142,7 +142,7 @@ test('in English: the blocked thread, and a start page that starts nothing', asy
   await page.goto('/assistant')
   await waitForHydration(page)
   await expect(blocked).toBeVisible()
-  await expect(page.getByRole('button', { name: 'New conversation', exact: true })).toBeDisabled()
+  await expect(page.getByLabel('Message', { exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Which Blue-Eyes cards do I have?' })).toBeDisabled()
 
   expect(hydrationWarnings).toEqual([])

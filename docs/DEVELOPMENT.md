@@ -436,8 +436,10 @@ and [`docs/adr/0021-no-deck-link-in-assistant-conversations.md`](adr/0021-no-dec
 `/assistant` is a persisted, multi-turn chat with tools over the user's own
 catalog, inventory, and decks — it replaced the Foto and Sprache modes of
 [Schnellerfassung](#schnellerfassung) and is also the app's deck assistant.
-Every conversation is saved and listed in a sidebar (titled from its first
-message), with a "Neue Unterhaltung" button and per-conversation deletion.
+Every conversation is saved and listed beside the thread (titled from its first
+message), by age, with deletion in each row's ⋯ menu. "Neuer Chat" opens the
+start page (`/assistant?new=1`), which creates a conversation only with its
+first message; plain `/assistant` goes on to the newest conversation.
 
 For deck building the assistant prefers the user's inventory — `search_inventory`
 reports each owned card's type/stats, whether it's an Extra Deck card, and
