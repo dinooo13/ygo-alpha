@@ -10,7 +10,9 @@ export const MAX_ENTRY_QUANTITY = 99
 // named like that ("TG-SX1", "TG1-EM1").
 const SET_CODE_SOURCE = '[A-Z0-9]{2,5}-(?:[A-Z]{0,3}\\d{3}|[A-Z]{2,3}\\d{2}|[A-Z]{4}\\d)'
 export const SET_CODE_EXACT = new RegExp(`^${SET_CODE_SOURCE}$`, 'i')
-const SET_CODE_AT_END = new RegExp(`(?:^|\\s)${SET_CODE_SOURCE}$`, 'i')
+// "L26D-ENX43": the X belongs to the code. Only this shape, since a card name
+// with its count can look like a set code too ("Kinka-byox3").
+const SET_CODE_WITH_X_AT_END = /(?:^|\s)[A-Z0-9]{2,5}-ENX\d{2}$/i
 const SET_CODE_PARENTHESIZED = new RegExp(`\\((${SET_CODE_SOURCE})\\)`, 'i')
 // YGOPRODeck passcodes are 8 digits (the catalog card id).
 const PASSCODE_EXACT = /^\d{8}$/
@@ -59,8 +61,7 @@ export function parseEntryLine(line: string): ParsedEntryLine {
   let quantity = 1
 
   const leadingMultiplier = rest.match(/^(\d{1,3})\s*[x×*]\s*(.+)$/i)
-  // The "X43" of "L26D-ENX43" is part of the code, not 43 copies.
-  const trailingMultiplier = SET_CODE_AT_END.test(rest) ? null : rest.match(/^(.+?)\s*[x×*]\s*(\d{1,3})$/i)
+  const trailingMultiplier = SET_CODE_WITH_X_AT_END.test(rest) ? null : rest.match(/^(.+?)\s*[x×*]\s*(\d{1,3})$/i)
   const leadingCount = rest.match(/^(\d{1,3})\s+(.+)$/)
 
   if (leadingMultiplier) {

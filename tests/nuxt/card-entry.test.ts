@@ -114,6 +114,11 @@ describe('parseEntryLine', () => {
     expect(parseEntryLine('3xSDY-006')).toMatchObject({ quantity: 3, setCode: 'SDY-006' })
   })
 
+  it('reads the count attached to a hyphenated name (#208)', () => {
+    expect(parseEntryLine('Kinka-byox3')).toEqual({ raw: 'Kinka-byox3', quantity: 3, query: 'Kinka-byo' })
+    expect(parseEntryLine('Draco Face-Offx3')).toEqual({ raw: 'Draco Face-Offx3', quantity: 3, query: 'Draco Face-Off' })
+  })
+
   it.each(['TG-SX1', 'TG1-EM1', 'TGX3-DX2'])('reads the card name %s as a name', (name) => {
     expect(parseEntryLine(name)).not.toHaveProperty('setCode')
   })
