@@ -7,7 +7,8 @@ import { cardNameMatches, cardTextMatches } from './card-name-search'
 import { primaryImageUrlSql } from './card-image-sql'
 import { cardNameDeSql } from './card-translation-sql'
 import { parseQueryFlag } from './query-flag'
-import { UNASSIGNED_COLLECTION_ID } from '../../shared/inventory'
+import { inventoryGallerySort, UNASSIGNED_COLLECTION_ID } from '../../shared/inventory'
+import type { InventoryGallerySort } from '../../shared/inventory'
 import type { CardKind } from '../../shared/card-kind'
 import { UNKNOWN_PRINTING_FILTER } from '../../shared/printing'
 
@@ -15,10 +16,8 @@ export { UNASSIGNED_COLLECTION_ID }
 
 type Db = ReturnType<typeof useDb>
 
-export type InventorySearchSort = 'name' | '-name' | 'quantity' | 'newest'
+export type InventorySearchSort = InventoryGallerySort
 
-const SORT_VALUES: readonly InventorySearchSort[] = ['name', '-name', 'quantity', 'newest']
-const DEFAULT_SORT: InventorySearchSort = 'name'
 const DEFAULT_PAGE = 1
 const DEFAULT_PAGE_SIZE = 24
 const MAX_PAGE_SIZE = 60
@@ -86,13 +85,6 @@ function toTrimmedString(raw: unknown): string | undefined {
   return trimmed === '' ? undefined : trimmed
 }
 
-function toSort(raw: unknown): InventorySearchSort {
-  const value = Array.isArray(raw) ? raw[0] : raw
-  return typeof value === 'string' && (SORT_VALUES as readonly string[]).includes(value)
-    ? (value as InventorySearchSort)
-    : DEFAULT_SORT
-}
-
 function toPositiveInt(raw: unknown, fallback: number): number {
   const value = Array.isArray(raw) ? raw[0] : raw
   if (value === undefined || value === null || value === '') {
@@ -128,7 +120,7 @@ export function parseInventorySearchQuery(rawQuery: Record<string, unknown>): In
     set: toStringArray(rawQuery.set),
     collectionId: toTrimmedString(rawQuery.collectionId),
     scoped: parseQueryFlag(rawQuery.scoped),
-    sort: toSort(rawQuery.sort),
+    sort: inventoryGallerySort(Array.isArray(rawQuery.sort) ? rawQuery.sort[0] : rawQuery.sort),
     page: toPositiveInt(rawQuery.page, DEFAULT_PAGE),
     pageSize,
   }

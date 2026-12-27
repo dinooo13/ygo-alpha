@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { registerAndLogin, waitForHydration } from './helpers/auth'
+import { registerAndLogin, trackHydrationWarnings, waitForHydration } from './helpers/auth'
 import { CARD } from './helpers/cards'
 import { acceptConfirm, cancelConfirm } from './helpers/confirm'
 
@@ -320,7 +320,7 @@ test.describe('inventory detail panel', () => {
     await expect(panel.getByRole('spinbutton', { name: 'Anzahl in Ohne Sammlung' })).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(page).toHaveURL(/\/inventory$/)
+    await expect(page).toHaveURL(/\/inventory\?view=list$/)
   })
 
   test('the list filters by type, and stays the list (#145)', async ({ page }) => {
@@ -402,7 +402,56 @@ test.describe('inventory detail panel', () => {
     // A page number past the end shows the last page.
     await page.goto('/inventory?page=5')
     await waitForHydration(page)
-    await expect(page).toHaveURL(/\/inventory$/)
+    await expect(page).toHaveURL(/\/inventory\?view=list$/)
     await expect(cardButton(page)).toHaveCount(1)
+  })
+
+  test('sorts the list; `/inventory` opens in the last used view, a link with a view wins (#216)', async ({ page }) => {
+    const hydrationWarnings = trackHydrationWarnings(page)
+    await registerAndLogin(page)
+    const add = async (data: Record<string, unknown>) => {
+      const response = await page.request.post('/api/inventory', { data: { quantity: 1, ...data } })
+      expect(response.ok()).toBe(true)
+    }
+    // Three rarities of one card; Pot of Greed ("Topf der Gier") is in between.
+    await add({ catalog_card_id: DARK_MAGICIAN, rarity: 'ur' })
+    await add({ catalog_card_id: DARK_MAGICIAN, rarity: 'scr' })
+    await add({ catalog_card_id: 55144522, quantity: 9 })
+    await add({ catalog_card_id: DARK_MAGICIAN, rarity: 'c' })
+    const rows = page.locator('main li button[aria-haspopup="dialog"]')
+    const sort = page.getByRole('combobox', { name: 'Sortierung' })
+
+    await page.goto('/inventory')
+    await waitForHydration(page)
+    await expect(sort).toHaveText('Zuletzt geändert')
+    await expect(rows).toHaveCount(4)
+
+    await sort.click()
+    await page.getByRole('option', { name: 'Anzahl', exact: true }).click()
+    await expect(rows.first()).toHaveText(CARD.potOfGreed)
+    await sort.click()
+    await page.getByRole('option', { name: 'Name (A-Z)', exact: true }).click()
+    await expect(page).toHaveURL(/\/inventory\?view=list&sort=name$/)
+    const byName = [CARD.darkMagician, CARD.darkMagician, CARD.darkMagician, CARD.potOfGreed].sort((a, b) => a.localeCompare(b, 'de'))
+    await expect(rows).toHaveText(byName)
+    await page.reload()
+    await waitForHydration(page)
+    await expect(sort).toHaveText('Name (A-Z)')
+    await expect(rows).toHaveText(byName)
+
+    // The gallery is remembered, and server-rendered at once.
+    await page.getByRole('button', { name: 'Galerie', exact: true }).click()
+    await expect(page).toHaveURL(/view=gallery/)
+    await expect(page.locator('main article')).toHaveCount(2)
+    expect(await (await page.request.get('/inventory')).text()).toContain('<article')
+    await page.goto('/inventory')
+    await waitForHydration(page)
+    await expect(page.getByRole('button', { name: 'Galerie', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(sort).toHaveText('Name (A-Z)')
+
+    await page.goto('/inventory?view=list')
+    await waitForHydration(page)
+    await expect(rows).toHaveCount(4)
+    expect(hydrationWarnings).toEqual([])
   })
 })

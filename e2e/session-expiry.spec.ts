@@ -16,9 +16,9 @@ test('an API 401 on a protected page goes to /login and back (#148)', async ({ p
 
   await page.getByRole('checkbox', { name: 'Auch im Kartentext suchen' }).click()
   await expect(page).toHaveURL(/\/login\?redirect=/)
-  expect(new URL(page.url()).searchParams.get('redirect')).toBe('/inventory?inText=1')
+  expect(new URL(page.url()).searchParams.get('redirect')).toBe('/inventory?view=list&inText=1')
 
   await loginViaForm(page, user)
-  await expect(page).toHaveURL('/inventory?inText=1')
+  await expect(page).toHaveURL('/inventory?view=list&inText=1')
   await expect(page.getByRole('checkbox', { name: 'Auch im Kartentext suchen' })).toBeChecked()
 })

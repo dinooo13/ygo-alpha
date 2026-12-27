@@ -53,7 +53,7 @@ test.describe('collections on the inventory page', () => {
 
     // Back to all cards, assign Dark Magician to Box 1 in its detail panel (#135).
     await pickScope(page, /^Alle Sammlungen/)
-    await expect(page).toHaveURL(/\/inventory$/)
+    await expect(page).toHaveURL(/\/inventory\?view=list$/)
     await expect(heading).toHaveText('Alle Karten')
     await cardButton(page, CARD.darkMagician).click()
     const panel = page.getByRole('dialog')
@@ -85,7 +85,7 @@ test.describe('collections on the inventory page', () => {
     await expect(page.locator('article').getByRole('button', { name: CARD.potOfGreed, exact: true })).toBeVisible()
     await expect(cardButton(page, CARD.darkMagician)).toHaveCount(0)
     await page.getByRole('button', { name: 'Liste' }).click()
-    await expect(page).not.toHaveURL(/view=/)
+    await expect(page).toHaveURL(/view=list/)
     await expect(page.locator('li').getByRole('button', { name: CARD.potOfGreed, exact: true })).toBeVisible()
     await expect(cardButton(page, CARD.darkMagician)).toHaveCount(0)
 
@@ -119,7 +119,7 @@ test.describe('collections on the inventory page', () => {
     // Delete: back to all cards, the cards stay.
     await openCollectionMenu(page, 'Binder', 'Löschen')
     await acceptConfirm(page)
-    await expect(page).toHaveURL('/inventory')
+    await expect(page).toHaveURL('/inventory?view=list')
     await expect(heading).toHaveText('Alle Karten')
     await expect(cardButton(page, CARD.darkMagician)).toBeVisible()
   })

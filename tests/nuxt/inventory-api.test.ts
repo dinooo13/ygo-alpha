@@ -158,6 +158,7 @@ describe('inventory validation', () => {
       race: [],
       level: [],
       set: [],
+      sort: 'recent',
     })
     for (const catalogCardId of ['abc', '0', '-3', '1.5', '']) {
       expect(parseInventoryListQuery({ catalogCardId }).catalogCardId).toBeUndefined()
@@ -177,6 +178,15 @@ describe('inventory validation', () => {
       level: [],
       inText: false,
     })
+  })
+
+  it('reads the sort; an unknown one is "recently changed" (#216)', () => {
+    for (const sort of ['recent', 'name', '-name', 'quantity', 'newest']) {
+      expect(parseInventoryListQuery({ sort }).sort).toBe(sort)
+    }
+    for (const sort of ['foo', '', undefined, ['name']]) {
+      expect(parseInventoryListQuery({ sort }).sort).toBe('recent')
+    }
   })
 
   it('reads `inText` like the catalog: `1` and `true` are on (#148)', () => {
@@ -346,6 +356,45 @@ describe('inventory persistence helpers', () => {
     expect(setCodes(parseInventoryListQuery({ set: '__unknown__' }))).toEqual(['-'])
     expect(setCodes(parseInventoryListQuery({ set: 'starter-deck-yugi,__unknown__' }))).toEqual(['-', 'SDY-006'])
     expect(listOwnedCards(db, 'user-a', parseInventoryListQuery({ set: 'starter-deck-yugi' })).total).toBe(1)
+  })
+
+  it('sorts the list, keeping a card\'s rows together, with filters and paging (#216)', async () => {
+    const setDate = (id: number, tcgDate: string) =>
+      db.update(schema.catalogCard).set({ tcgDate }).where(eq(schema.catalogCard.id, id)).run()
+    setDate(46986414, '2002-03-08')
+    setDate(55144522, '2004-01-01')
+    seedGermanNames(db, { 46986414: 'Zauberer', 55144522: 'Topf der Gier' })
+    db.insert(schema.collection).values({ id: 'box', userId: 'user-a', name: 'Box', createdAt: new Date(), updatedAt: new Date() }).run()
+
+    // Dark Magician's copies, apart when sorted by "recently changed".
+    const rows: Array<[card: number, setCode: string | null, rarity: string | null, quantity: number, collectionId: string | null]> = [
+      [46986414, null, null, 1, null],
+      [46986414, 'SDY-006', 'ur', 2, 'box'],
+      [55144522, 'LOB-119', 'r', 5, 'box'],
+      [46986414, 'LOB-005', 'ur', 3, 'box'],
+      [55144522, null, null, 1, null],
+      [46986414, 'LOB-005', 'c', 3, null],
+    ]
+    rows.forEach(([catalogCardId, setCode, rarity, quantity, collectionId], index) => {
+      const at = new Date(2026, 0, index + 1)
+      db.insert(schema.ownedCard).values({ id: `row-${index}`, userId: 'user-a', catalogCardId, setCode, rarity, quantity, collectionId, createdAt: at, updatedAt: at }).run()
+    })
+    const ids = (query: Record<string, unknown>, locale: 'de' | 'en' = 'en') =>
+      listOwnedCards(db, 'user-a', parseInventoryListQuery(query), locale).items.map(item => Number(item.id.slice(4)))
+
+    expect(ids({})).toEqual([5, 4, 3, 2, 1, 0])
+    // By set code, then rarity; the copies without a set code last.
+    expect(ids({ sort: 'name' })).toEqual([5, 3, 1, 0, 2, 4])
+    expect(ids({ sort: '-name' })).toEqual([2, 4, 5, 3, 1, 0])
+    expect(ids({ sort: 'quantity' })).toEqual([2, 5, 3, 1, 0, 4])
+    expect(ids({ sort: 'newest' })).toEqual([2, 4, 5, 3, 1, 0])
+    // By the name in the card language.
+    expect(ids({ sort: 'name' }, 'de')).toEqual([2, 4, 5, 3, 1, 0])
+
+    expect(ids({ sort: 'name', collectionId: 'box' })).toEqual([3, 1, 2])
+    expect(ids({ sort: 'name', type: 'Spell Card' })).toEqual([2, 4])
+    expect(ids({ sort: '-name', q: 'magic' })).toEqual([5, 3, 1, 0])
+    expect(['1', '2', '3'].flatMap(page => ids({ sort: 'name', page, pageSize: '2' }))).toEqual([5, 3, 1, 0, 2, 4])
   })
 
   it('lists the attribute and the start of the card text for the "Liste" rows (#135)', async () => {

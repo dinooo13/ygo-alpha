@@ -28,6 +28,7 @@ afterEach(() => {
   confirm.value?.resolve(false)
   confirm.value = null
   document.body.innerHTML = ''
+  document.cookie = 'inventory_view=; max-age=0; path=/'
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   state.searchTotal = 0
@@ -149,7 +150,7 @@ describe('the detail panel in the URL (#145)', () => {
 
     component.findComponent(CardDetailModal).vm.$emit('update:open', false)
     await vi.waitFor(() => {
-      expect(route.value.query).toEqual({})
+      expect(route.value.query).toEqual({ view: 'list' })
     })
   })
 
@@ -221,21 +222,38 @@ describe('filters in "Liste" (#145)', () => {
     expect(lastQuery('/api/inventory')).toMatchObject({ type: 'Spell Card', level: '4,7', inText: 1, page: 1 })
     // No "only in Galerie" hint, and no switch to "Galerie".
     expect(component.text()).not.toContain('nur in "Galerie"')
-    expect(route.value.query.view).toBeUndefined()
+    await vi.waitFor(() => {
+      expect(route.value.query.view).toBe('list')
+    })
     const listToggle = component.findAll('button').find(btn => btn.text() === 'Liste')!
     expect(listToggle.attributes('aria-pressed')).toBe('true')
   })
 
-  it('shows the sort only in "Galerie"', async () => {
-    state.inventory = { items: [listRow], total: 1 }
+  it('sorts the list, its default "recently changed" is unset (#216)', async () => {
+    state.inventory = { items: [listRow], total: 45 }
+    state.calls = []
 
-    const list = await mountInApp(InventoryPage, { route: '/inventory' })
-    expect(list.text()).not.toContain('Sortierung')
-    expect(list.findComponent(InventorySearchPanel).props('showSort')).toBe(false)
-    list.unmount()
+    const component = await mountInApp(InventoryPage, { route: '/inventory?page=2' })
+    const route = useRouter().currentRoute
+    const select = component.findComponent(InventorySearchPanel).findComponent({ name: 'USelect' })
+    expect(select.props('modelValue')).toBe('recent')
+    expect((select.props('items') as Array<{ label: string }>).map(item => item.label))
+      .toEqual(['Zuletzt geändert', 'Name (A-Z)', 'Name (Z-A)', 'Anzahl', 'Neueste'])
+    expect(lastQuery('/api/inventory')).toMatchObject({ sort: 'recent', page: 2 })
+    expect(lastQuery('/api/inventory/search')).toMatchObject({ sort: 'name' })
 
-    const gallery = await mountInApp(InventoryPage, { route: '/inventory?view=gallery' })
-    expect(gallery.text()).toContain('Sortierung')
+    // The gallery's default is a choice of its own here; page 1 again.
+    select.vm.$emit('update:modelValue', 'name')
+    await vi.waitFor(() => {
+      expect(route.value.query).toEqual({ view: 'list', sort: 'name' })
+    })
+    expect(lastQuery('/api/inventory')).toMatchObject({ sort: 'name', page: 1 })
+
+    select.vm.$emit('update:modelValue', 'recent')
+    await vi.waitFor(() => {
+      expect(route.value.query).toEqual({ view: 'list' })
+    })
+    expect(lastQuery('/api/inventory')).toMatchObject({ sort: 'recent' })
   })
 })
 
@@ -271,7 +289,7 @@ describe('closing the detail panel (#148)', () => {
     component.findComponent(CardDetailModal).vm.$emit('update:open', false)
 
     await vi.waitFor(() => {
-      expect(router.currentRoute.value.query).toEqual({ q: 'Blue' })
+      expect(router.currentRoute.value.query).toEqual({ view: 'list', q: 'Blue' })
     })
     expect(back).not.toHaveBeenCalled()
   })
@@ -301,12 +319,12 @@ describe('the search in the URL (#148)', () => {
 
     await component.find('[role="checkbox"]').trigger('click')
     await vi.waitFor(() => {
-      expect(route.value.query).toEqual({ inText: '1' })
+      expect(route.value.query).toEqual({ view: 'list', inText: '1' })
     })
 
     await component.find('[role="checkbox"]').trigger('click')
     await vi.waitFor(() => {
-      expect(route.value.query).toEqual({})
+      expect(route.value.query).toEqual({ view: 'list' })
     })
   })
 
@@ -340,13 +358,13 @@ describe('the search in the URL (#148)', () => {
     const pagination = component.findComponent({ name: 'UPagination' })
     pagination.vm.$emit('update:page', 3)
     await vi.waitFor(() => {
-      expect(route.value.query).toEqual({ page: '3' })
+      expect(route.value.query).toEqual({ view: 'list', page: '3' })
     })
     expect(lastQuery('/api/inventory')).toMatchObject({ page: 3 })
 
     await component.find('[role="checkbox"]').trigger('click')
     await vi.waitFor(() => {
-      expect(route.value.query).toEqual({ inText: '1' })
+      expect(route.value.query).toEqual({ view: 'list', inText: '1' })
     })
     expect(lastQuery('/api/inventory')).toMatchObject({ page: 1 })
   })
@@ -371,7 +389,7 @@ describe('the search in the URL (#148)', () => {
     const route = useRouter().currentRoute
 
     await vi.waitFor(() => {
-      expect(route.value.query).toEqual({ page: '3' })
+      expect(route.value.query).toEqual({ view: 'list', page: '3' })
     })
     expect(lastQuery('/api/inventory')).toMatchObject({ page: 3 })
   })

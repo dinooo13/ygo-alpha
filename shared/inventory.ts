@@ -16,3 +16,24 @@ export const MAX_OWNED_QUANTITY = 999
  * clamps it to two lines and adds "…" when the text was cut.
  */
 export const CARD_TEXT_EXCERPT_LENGTH = 240
+
+export type InventoryView = 'list' | 'gallery'
+
+/** The sorts of the gallery (`GET /api/inventory/search`); the first one is its default. */
+export const INVENTORY_GALLERY_SORTS = ['name', '-name', 'quantity', 'newest'] as const
+
+/** The list's sorts (`GET /api/inventory`): the gallery's and, as the default, "recently changed". */
+export const INVENTORY_LIST_SORTS = ['recent', ...INVENTORY_GALLERY_SORTS] as const
+
+export type InventoryGallerySort = typeof INVENTORY_GALLERY_SORTS[number]
+export type InventoryListSort = typeof INVENTORY_LIST_SORTS[number]
+
+/** `value` when the gallery has that sort, else its default. */
+export function inventoryGallerySort(value: unknown): InventoryGallerySort {
+  return INVENTORY_GALLERY_SORTS.find(sort => sort === value) ?? 'name'
+}
+
+/** `value` when the list has that sort, else its default. */
+export function inventoryListSort(value: unknown): InventoryListSort {
+  return INVENTORY_LIST_SORTS.find(sort => sort === value) ?? 'recent'
+}

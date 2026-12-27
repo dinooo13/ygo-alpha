@@ -211,7 +211,7 @@ test.describe('catalog card overlay', () => {
     // Closing stays in the inventory; Back returns to the catalog.
     await page.keyboard.press('Escape')
     await expect(panel).toBeHidden()
-    await expect(page).toHaveURL('/inventory')
+    await expect(page).toHaveURL('/inventory?view=list')
     await page.goBack()
     await expect(page).toHaveURL(/\/catalog\?q=Dark/)
     await expect(tileLink).toBeVisible()
