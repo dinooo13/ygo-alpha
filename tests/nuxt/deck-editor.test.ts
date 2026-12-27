@@ -3,7 +3,7 @@ import { DOMWrapper as BodyWrapper, enableAutoUnmount, flushPromises } from '@vu
 import type { DOMWrapper } from '@vue/test-utils'
 import type { Ref } from 'vue'
 import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
-import { DecksDeckAddMissingToWishlistModal, DecksDeckFormModal, InventoryAddToInventoryModal, SharingShareButton, SharingShareModal, SharingVisibilityBadge, UApp, UButton, UDropdownMenu, USelect } from '#components'
+import { DecksDeckAddMissingToWishlistModal, DecksDeckFormModal, DecksDeckTestHand, InventoryAddToInventoryModal, SharingShareButton, SharingShareModal, SharingVisibilityBadge, UApp, UButton, UDropdownMenu, USelect } from '#components'
 import DeckEditorPage from '~/pages/decks/[id].vue'
 import { optionLabels, selectWithOption } from './fixtures/select-wrapper'
 import type { DeckValidation } from '~~/shared/rule-formats'
@@ -435,6 +435,20 @@ describe('deck editor mutations', () => {
     }))
     return { mock, resolvers }
   }
+
+  it('hands the shown Main Deck to the test hand, unsaved changes included (#195)', async () => {
+    state.source = { items: [], total: 0 }
+    state.deck = darkMagicianDeck(1)
+    deferredWrites()
+
+    const component = await mountSuspended(DeckEditorPage)
+    await component.find(plusLabel).trigger('click')
+    await flushPromises()
+
+    // The write never answers, so the server still has 1.
+    expect(component.findComponent(DecksDeckTestHand).props('cards'))
+      .toMatchObject([{ catalogCardId: 46986414, quantity: 2 }])
+  })
 
   it('queues the writes and keeps the controls enabled (#148)', async () => {
     state.source = {
@@ -1401,6 +1415,7 @@ describe('deck editor header toolbar (#198)', () => {
       'Format',
       'Physisches oder virtuelles Deck',
       'Karten hinzufügen',
+      'Testhand',
       'Teilen · Öffentlich',
       'Exportieren',
       'Weitere Aktionen',

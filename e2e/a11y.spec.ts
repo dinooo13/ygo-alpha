@@ -80,6 +80,7 @@ test.describe('accessibility basics', () => {
       `Optionen für ${CARD.darkMagician}`,
       `${CARD.darkMagician} aus dem Main Deck entfernen`,
       'Karten hinzufügen',
+      'Testhand',
       'Teilen · Privat',
       'Exportieren',
       'Weitere Aktionen',

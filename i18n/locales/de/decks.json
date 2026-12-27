@@ -218,6 +218,28 @@
         "other": "Sonstige"
       }
     },
+    "testHand": {
+      "open": "Testhand",
+      "title": "Testhand",
+      "description": "Mischt dein Main Deck und zieht eine Starthand.",
+      "turn": {
+        "label": "Wer beginnt?",
+        "first": "Ich beginne ({count})",
+        "second": "Gegner beginnt ({count})"
+      },
+      "draw": "Karte ziehen",
+      "newHand": "Neue Hand",
+      "inHand": "{count} Karte auf der Hand | {count} Karten auf der Hand",
+      "inDeck": "{count} im Deck",
+      "handLabel": "Hand",
+      "empty": "Dein Main Deck ist leer. Füge Karten hinzu, dann kannst du hier eine Testhand ziehen.",
+      "shortDeck": "Dein Main Deck hat nur {count} Karte. Sie ist auf der Hand. | Dein Main Deck hat nur {count} Karten. Alle sind auf der Hand.",
+      "deckEmpty": "Alle {count} Karten sind gezogen. Das Deck ist leer.",
+      "announce": {
+        "dealt": "Neue Hand: {cards}. Noch {rest} im Deck.",
+        "drawn": "Gezogen: {card}. {hand} Karten auf der Hand, noch {rest} im Deck."
+      }
+    },
     "import": {
       "title": "Deck importieren",
       "description": "Füge eine Deckliste ein oder lade eine .ydk-Datei hoch. Erkannt werden YDK, ydke://-Links, YGO-Omega-Deckcodes und Textlisten (Rezept).",

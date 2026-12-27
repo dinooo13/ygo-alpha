@@ -218,6 +218,28 @@
         "other": "Other"
       }
     },
+    "testHand": {
+      "open": "Test hand",
+      "title": "Test hand",
+      "description": "Shuffles your Main Deck and draws an opening hand.",
+      "turn": {
+        "label": "Who goes first?",
+        "first": "Going first ({count})",
+        "second": "Going second ({count})"
+      },
+      "draw": "Draw a card",
+      "newHand": "New hand",
+      "inHand": "{count} card in hand | {count} cards in hand",
+      "inDeck": "{count} left in the deck",
+      "handLabel": "Hand",
+      "empty": "Your Main Deck is empty. Add cards, then you can draw a test hand here.",
+      "shortDeck": "Your Main Deck has only {count} card. It is in your hand. | Your Main Deck has only {count} cards. All of them are in your hand.",
+      "deckEmpty": "All {count} cards are drawn. The deck is empty.",
+      "announce": {
+        "dealt": "New hand: {cards}. {rest} left in the deck.",
+        "drawn": "Drew {card}. {hand} cards in hand, {rest} left in the deck."
+      }
+    },
     "import": {
       "title": "Import deck",
       "description": "Paste a deck list or upload a .ydk file. YDK, ydke:// links, YGO Omega deck codes and text lists (recipe) are recognized.",

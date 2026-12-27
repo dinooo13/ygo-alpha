@@ -131,6 +131,14 @@ test.describe('axe: no WCAG A/AA violations', () => {
         violations.push(...await axeCurrent(page, `inventory card overlay (${label})`))
       }
 
+      // The deck editor's test hand (#195); all 3 copies are drawn, so "Karte ziehen" is off.
+      await page.goto(`/decks/${deck.id}`)
+      await waitForHydration(page)
+      await page.getByRole('button', { name: 'Testhand', exact: true }).click()
+      await expect(page.getByTestId('test-hand').getByRole('listitem')).toHaveCount(3)
+      await settleAnimations(page)
+      violations.push(...await axeCurrent(page, 'deck test hand'))
+
       // "Zum Inventar" stacks the add dialog on top of the catalog overlay.
       await page.goto(`/catalog?card=${DARK_MAGICIAN}`)
       await waitForHydration(page)
