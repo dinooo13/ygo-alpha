@@ -47,19 +47,30 @@ const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)
 // The rows save on their own; the header shows one status for all of them (#199).
 const { pending: savesPending, failed: saveFailed, track: trackSave } = useSaveActivity()
 
-function onUpdated(updated: WishlistItemView) {
+// A refresh after a removal keeps the list mounted: the skeleton would unmount
+// the other rows and drop the answers to their queued writes (#199). Answers
+// that arrive while it runs are kept, and laid over its possibly older list.
+const quietRefreshes = ref(0)
+const refreshingQuietly = computed(() => quietRefreshes.value > 0)
+const updatedDuringRefresh = new Map<string, WishlistItemView>()
+
+function applyUpdates(updates: Iterable<WishlistItemView>) {
   if (!data.value) {
     return
   }
+  const byId = new Map([...updates].map(updated => [updated.id, updated]))
   data.value = {
     ...data.value,
-    items: data.value.items.map(item => (item.id === updated.id ? updated : item)),
+    items: data.value.items.map(item => byId.get(item.id) ?? item),
   }
 }
 
-// A refresh after a removal keeps the list mounted: the skeleton would unmount
-// the other rows and drop the answers to their queued writes (#199).
-const refreshingQuietly = ref(false)
+function onUpdated(updated: WishlistItemView) {
+  if (refreshingQuietly.value) {
+    updatedDuringRefresh.set(updated.id, updated)
+  }
+  applyUpdates([updated])
+}
 
 async function onRemoved(id: string) {
   if (!data.value) {
@@ -76,12 +87,16 @@ async function onRemoved(id: string) {
     page.value -= 1
   }
   else {
-    refreshingQuietly.value = true
+    quietRefreshes.value += 1
     try {
       await refresh()
     }
     finally {
-      refreshingQuietly.value = false
+      quietRefreshes.value -= 1
+      applyUpdates(updatedDuringRefresh.values())
+      if (quietRefreshes.value === 0) {
+        updatedDuringRefresh.clear()
+      }
     }
   }
 }

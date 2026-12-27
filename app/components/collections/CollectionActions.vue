@@ -78,7 +78,7 @@ const toast = useToast()
 async function onDelete(collection: CollectionItem) {
   const confirmed = await confirm({
     title: t('collections.confirm.delete.title'),
-    description: t('collections.confirm.delete.description', { name: collection.name }),
+    description: t('collections.confirm.delete.description', { name: collection.name, target: t('inventory.noCollection') }),
   })
   if (!confirmed) {
     return
