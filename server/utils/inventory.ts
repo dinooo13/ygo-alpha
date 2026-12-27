@@ -607,6 +607,69 @@ export async function deleteOwnedCard(db: Db, userId: string, id: string) {
   }
 }
 
+export const INVENTORY_DELETE_MAX_ITEMS = 200
+
+export interface InventoryDeleteResult {
+  /** Rows deleted. */
+  entries: number
+  /** The copies those rows had. */
+  copies: number
+}
+
+/** Validates `{ ownedCardIds: [...] }`; an id given twice counts once. */
+export function validateInventoryDeleteInput(body: unknown): string[] {
+  if (!isRecord(body)) {
+    badRequest('Request body must be an object')
+  }
+
+  const rawIds = body.ownedCardIds ?? body.owned_card_ids
+  if (!Array.isArray(rawIds)) {
+    badRequest('ownedCardIds must be an array')
+  }
+  if (rawIds.length === 0) {
+    badRequest('ownedCardIds must contain at least one id')
+  }
+  if (rawIds.length > INVENTORY_DELETE_MAX_ITEMS) {
+    badRequest(
+      `ownedCardIds must contain at most ${INVENTORY_DELETE_MAX_ITEMS} ids`,
+      'too_many_entries_to_delete',
+      { max: INVENTORY_DELETE_MAX_ITEMS },
+    )
+  }
+
+  return [...new Set(rawIds.map((id) => {
+    if (typeof id !== 'string' || id.trim() === '') {
+      badRequest('ownedCardIds must contain only ids')
+    }
+    return id.trim()
+  }))]
+}
+
+/**
+ * Deletes whole rows in one transaction (all or nothing): if one of them is
+ * gone or belongs to another user, none is deleted.
+ */
+export function deleteOwnedCards(db: Db, userId: string, ids: string[]): InventoryDeleteResult {
+  return db.transaction((tx) => {
+    const deleted = tx
+      .delete(ownedCard)
+      .where(and(eq(ownedCard.userId, userId), inArray(ownedCard.id, ids)))
+      .returning({ quantity: ownedCard.quantity })
+      .all()
+
+    if (deleted.length !== ids.length) {
+      // Throwing rolls the transaction back.
+      throw createError({
+        statusCode: 404,
+        statusMessage: 'Some owned cards were not found',
+        data: { code: 'owned_cards_not_found' },
+      })
+    }
+
+    return { entries: deleted.length, copies: deleted.reduce((sum, row) => sum + row.quantity, 0) }
+  })
+}
+
 export const INVENTORY_MOVE_MAX_ITEMS = 200
 
 /** One move: `quantity` copies of an owned-card stack into another collection (`null` = none). */

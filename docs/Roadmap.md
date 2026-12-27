@@ -226,6 +226,11 @@ Tester-Feedback Nov 2026 (#185): the inventory links to Cardmarket too.
       to the printing, because Cardmarket's per-printing URLs can't be
       derived from set code and rarity.
 
+Tester-Feedback Dec 2026 (#202): editing many cards at once.
+
+- [x] "Löschen" for a selection in the "Liste" (#217): whole stacks, after a
+      confirmation with the number of entries and copies.
+
 ### Phase 2: Faster Card Entry
 
 Goal: Make it faster and easier to add many cards to the inventory.

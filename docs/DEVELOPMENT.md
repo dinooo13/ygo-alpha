@@ -276,6 +276,9 @@ Collections are built by moving copies:
   or merged into the target's stack (notes joined, target first).
 - The "Liste" of `/inventory` has a "Verschieben" button per row and "Auswählen"
   for a selection of whole stacks; the target can be a new collection.
+- "Löschen" in the same selection bar removes the selected stacks with all
+  their copies after a confirmation: `POST /api/inventory/delete` takes up to
+  200 `ownedCardIds` and deletes all of them or none.
 - `POST /api/decks/:id/fill-collection` (`{ collectionId, sourceCollectionIds?,
   dryRun? }`) moves what a deck needs (main + extra + side per card, copies
   already in the target counted) into a collection, taking from the sources in

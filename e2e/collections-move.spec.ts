@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { APIResponse, Page } from '@playwright/test'
 import { registerAndLogin, waitForHydration } from './helpers/auth'
 import { CARD } from './helpers/cards'
+import { acceptConfirm } from './helpers/confirm'
 
 // Passcodes from the seeded E2E catalog fixture
 // (server/db/fixtures/catalog-fixture.ts).
@@ -143,6 +144,66 @@ test.describe('collections built from the inventory', () => {
     expect(quantityIn(owned, DARK_MAGICIAN, boxC)).toBe(1)
     expect(quantityIn(owned, DARK_MAGICIAN, boxA)).toBe(2)
     expect(owned.reduce((sum, row) => sum + row.quantity, 0)).toBe(4)
+  })
+
+  test('inventory: deletes a selection across pages, and inside a collection', async ({ page }) => {
+    await registerAndLogin(page)
+    const boxA = await createCollection(page, 'Box A')
+    const boxB = await createCollection(page, 'Box B')
+    // 11 cards in two collections: 22 rows on two pages (20 per page).
+    const cards = (await json<{ items: Array<{ id: number }> }>(await page.request.get('/api/catalog/cards'))).items.slice(0, 11)
+    expect(cards).toHaveLength(11)
+    expect((await page.request.post('/api/inventory/bulk', {
+      data: { items: [boxA, boxB].flatMap(collectionId => cards.map(card => ({ catalogCardId: card.id, quantity: 2, collectionId }))) },
+    })).ok()).toBe(true)
+
+    const dialog = page.getByRole('dialog', { name: 'Einträge löschen' })
+    const bar = page.getByRole('region', { name: 'Auswahl' })
+    const deleteButton = bar.getByRole('button', { name: 'Löschen' })
+
+    await page.goto('/inventory')
+    await waitForHydration(page)
+    await page.getByRole('button', { name: 'Auswählen', exact: true }).click()
+    await expect(deleteButton).toBeDisabled()
+    await bar.getByRole('button', { name: 'Alle auf dieser Seite' }).click()
+    await expect(bar).toContainText('20 Einträge ausgewählt')
+    await page.getByRole('button', { name: 'Page 2' }).click()
+    await expect(page.getByRole('main').getByRole('checkbox', { name: /auswählen$/ })).toHaveCount(2)
+    await page.getByRole('main').getByRole('checkbox', { name: /auswählen$/ }).first().click()
+
+    // Canceling keeps the rows and the selection.
+    await deleteButton.click()
+    await expect(dialog).toContainText('21 Einträge mit 42 Kopien löschen?')
+    await dialog.getByRole('button', { name: 'Abbrechen' }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(bar).toContainText('21 Einträge ausgewählt')
+    expect(await ownedRows(page)).toHaveLength(22)
+
+    await deleteButton.click()
+    await acceptConfirm(page)
+    await expect(page.getByText('21 Einträge mit 42 Kopien gelöscht').first()).toBeVisible()
+    await expect(bar).toHaveCount(0)
+    // The page that is gone gives way to the first one; the count follows.
+    await expect(page.getByRole('main').getByRole('button', { name: /verschieben$/ })).toHaveCount(1)
+    await expect(page.getByRole('main')).toContainText('2 Karten')
+    expect(await ownedRows(page)).toHaveLength(1)
+
+    // Inside a collection: only its row goes, the same card elsewhere stays.
+    for (const row of await ownedRows(page)) {
+      await page.request.delete(`/api/inventory/${row.id}`)
+    }
+    await own(page, DARK_MAGICIAN, 3, boxA)
+    await own(page, DARK_MAGICIAN, 1, boxB)
+    await page.goto(`/inventory?collectionId=${boxA}`)
+    await waitForHydration(page)
+    await page.getByRole('button', { name: 'Auswählen', exact: true }).click()
+    await page.getByRole('checkbox', { name: `${CARD.darkMagician} auswählen` }).click()
+    await deleteButton.click()
+    await expect(dialog).toContainText('1 Eintrag mit 3 Kopien löschen?')
+    await acceptConfirm(page)
+    await expect(page.getByText('Noch keine Karten in dieser Sammlung')).toBeVisible()
+    const rows = await ownedRows(page)
+    expect(rows.map(row => [row.collectionId, row.quantity])).toEqual([[boxB, 1]])
   })
 
   test('deck builder: the source is restricted to one collection, with that collection\'s counts', async ({ page }) => {

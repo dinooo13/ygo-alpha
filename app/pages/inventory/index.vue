@@ -6,6 +6,7 @@ import type { InventorySearchFilters } from '~/components/inventory/InventorySea
 import type { MoveEntry } from '~/components/inventory/MoveCopiesModal.vue'
 import type { CardDetailPreview, CardDetailSummary, OwnedPrinting } from '~/utils/card-detail'
 import type { InventorySearchResultItem } from '~/utils/inventory-search-result'
+import { apiErrorCode } from '~/utils/card-entry'
 import { isPreviousHistoryEntry } from '~/utils/history-entry'
 import { csvQueryValue, queryList } from '~/utils/query-list'
 import { printingLabel } from '~~/shared/printing'
@@ -605,6 +606,62 @@ async function onMoved() {
   stopSelecting()
   await refreshAll()
 }
+
+// The rows on the page are newer than what was selected (a quantity changed
+// in the detail panel), so "Löschen" asks about the copies there are now.
+watch(items, (rows) => {
+  const changed = rows.filter(row => selection.value[row.id])
+  if (changed.length > 0) {
+    selection.value = { ...selection.value, ...Object.fromEntries(changed.map(row => [row.id, row])) }
+  }
+})
+
+const { confirm } = useConfirm()
+const toast = useToast()
+const apiError = useApiError()
+const isDeleting = ref(false)
+
+function deleteCounts(entries: number, copies: number) {
+  return { entries: count('inventory.delete.entries', entries), copies: count('inventory.delete.copies', copies) }
+}
+
+// Deletes the selected rows with all their copies, in one request (all or
+// nothing). An error keeps the selection.
+async function deleteSelection() {
+  const rows = Object.values(selection.value)
+  const confirmed = await confirm({
+    title: t('inventory.delete.title'),
+    description: t('inventory.delete.confirm', deleteCounts(rows.length, rows.reduce((sum, row) => sum + row.quantity, 0))),
+  })
+  if (!confirmed) {
+    return
+  }
+
+  isDeleting.value = true
+  try {
+    const deleted = await $fetch<{ entries: number, copies: number }>('/api/inventory/delete', {
+      method: 'POST',
+      body: { ownedCardIds: rows.map(row => row.id) },
+    })
+    toast.add({
+      title: t('inventory.delete.success', deleteCounts(deleted.entries, deleted.copies)),
+      icon: 'i-lucide-check',
+      color: 'success',
+    })
+    stopSelecting()
+    await refreshAll()
+  }
+  catch (error) {
+    toast.add({ title: apiError(error, 'inventory.delete.failed'), color: 'error' })
+    // Rows are gone (deleted in another tab): show what is left.
+    if (apiErrorCode(error) === 'owned_cards_not_found') {
+      await refreshAll()
+    }
+  }
+  finally {
+    isDeleting.value = false
+  }
+}
 </script>
 
 <template>
@@ -829,6 +886,15 @@ async function onMoved() {
             :label="t('inventory.move.toCollection')"
             :disabled="selectedCount === 0"
             @click="() => openMove(Object.values(selection).map(moveEntryFor))"
+          />
+          <UButton
+            icon="i-lucide-trash-2"
+            color="error"
+            variant="outline"
+            :label="t('common.delete')"
+            :disabled="selectedCount === 0"
+            :loading="isDeleting"
+            @click="deleteSelection"
           />
           <UButton
             color="neutral"

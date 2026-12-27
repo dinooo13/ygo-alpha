@@ -118,6 +118,14 @@
       "success": "{count} Kopie nach „{collection}“ verschoben | {count} Kopien nach „{collection}“ verschoben",
       "failed": "Die Karten konnten nicht verschoben werden."
     },
+    "delete": {
+      "title": "Einträge löschen",
+      "entries": "{count} Eintrag | {count} Einträge",
+      "copies": "{count} Kopie | {count} Kopien",
+      "confirm": "{entries} mit {copies} löschen?",
+      "success": "{entries} mit {copies} gelöscht",
+      "failed": "Die Einträge konnten nicht gelöscht werden."
+    },
     "printing": {
       "label": "Printings",
       "unknown": "Printing unbekannt",
