@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { CardKind } from '~~/shared/card-kind'
 import type { CardFacetOptions } from '~/components/card/CardFacetFilters.vue'
+import { INVENTORY_GALLERY_SORTS, INVENTORY_LIST_SORTS, inventoryGallerySort, inventoryListSort } from '~~/shared/inventory'
+import type { InventoryListSort, InventoryView } from '~~/shared/inventory'
 import { UNKNOWN_PRINTING_FILTER } from '~~/shared/printing'
 
 export interface InventorySearchFilters {
@@ -11,7 +13,8 @@ export interface InventorySearchFilters {
   level: number[]
   /** Set ids and/or `UNKNOWN_PRINTING_FILTER` ("Printing unbekannt", ADR 0034). */
   set: string[]
-  sort: 'name' | '-name' | 'quantity' | 'newest'
+  /** Unset = the view's default ("recently changed" in "Liste", the name in "Galerie"). */
+  sort?: InventoryListSort
 }
 
 /** The card facets plus the sets of the owned printings (`GET /api/inventory/search/facets`). */
@@ -20,13 +23,11 @@ export interface InventorySearchFacetOptions extends CardFacetOptions {
   hasUnknownPrinting?: boolean
 }
 
-const props = withDefaults(defineProps<{
+const props = defineProps<{
   facets: InventorySearchFacetOptions
-  /** The sort select; only "Galerie" sorts ("Liste" stays "recently changed first"). */
-  showSort?: boolean
-}>(), {
-  showSort: true,
-})
+  /** Decides the sorts on offer: only "Liste" has "recently changed". */
+  view: InventoryView
+}>()
 
 const { t } = useI18n()
 
@@ -40,12 +41,24 @@ const setItems = computed(() => [
   ...(props.facets.sets ?? []).map(set => ({ label: set.name, value: set.id })),
 ])
 
-const sortItems = computed(() => [
-  { label: t('inventory.search.sort.nameAsc'), value: 'name' },
-  { label: t('inventory.search.sort.nameDesc'), value: '-name' },
-  { label: t('inventory.search.sort.quantity'), value: 'quantity' },
-  { label: t('inventory.search.sort.newest'), value: 'newest' },
-])
+const sortLabels: Record<InventoryListSort, string> = {
+  'recent': 'inventory.search.sort.recent',
+  'name': 'inventory.search.sort.nameAsc',
+  '-name': 'inventory.search.sort.nameDesc',
+  'quantity': 'inventory.search.sort.quantity',
+  'newest': 'inventory.search.sort.newest',
+}
+const sortItems = computed(() => (props.view === 'list' ? INVENTORY_LIST_SORTS : INVENTORY_GALLERY_SORTS)
+  .map(value => ({ label: t(sortLabels[value]), value })))
+
+const viewSort = (value?: InventoryListSort) => props.view === 'list' ? inventoryListSort(value) : inventoryGallerySort(value)
+const sort = computed<InventoryListSort>({
+  get: () => viewSort(filters.value.sort),
+  // The view's default is stored as unset, so the other view gets its own.
+  set: (value) => {
+    filters.value.sort = value === viewSort() ? undefined : value
+  },
+})
 
 function resetFilters() {
   // Mutate the shared filters object in place (rather than reassigning
@@ -58,7 +71,7 @@ function resetFilters() {
   filters.value.race = []
   filters.value.level = []
   filters.value.set = []
-  filters.value.sort = 'name'
+  filters.value.sort = undefined
 }
 </script>
 
@@ -93,16 +106,13 @@ function resetFilters() {
       />
     </div>
 
-    <div
-      v-if="showSort"
-      class="flex justify-end"
-    >
+    <div class="flex justify-end">
       <UFormField
         :label="t('inventory.search.sortLabel')"
         class="flex items-center gap-2"
       >
         <USelect
-          v-model="filters.sort"
+          v-model="sort"
           :items="sortItems"
           :aria-label="t('inventory.search.sortLabel')"
           class="w-40"

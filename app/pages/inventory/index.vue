@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { LocationQueryRaw } from 'vue-router'
 import { isCardKind } from '~~/shared/card-kind'
-import { UNASSIGNED_COLLECTION_ID } from '~~/shared/inventory'
+import { INVENTORY_GALLERY_SORTS, inventoryGallerySort, inventoryListSort, UNASSIGNED_COLLECTION_ID } from '~~/shared/inventory'
+import type { InventoryView } from '~~/shared/inventory'
 import type { InventorySearchFilters } from '~/components/inventory/InventorySearchPanel.vue'
 import type { MoveEntry } from '~/components/inventory/MoveCopiesModal.vue'
 import type { CardDetailPreview, CardDetailSummary, OwnedPrinting } from '~/utils/card-detail'
@@ -92,9 +93,10 @@ const selectedCard = ref<CatalogCard | null>(null)
 // deep links, reloads and Back/Forward all restore them:
 // - `?collectionId=` — a collection id or `__none__` (cards without one);
 //   absent = all cards. Drives both views, the header and the presets.
-// - `?view=gallery` — "Galerie"; absent = "Liste" (`list`). The former
-//   `view=overview` ("Übersicht", before #135) is still accepted and
-//   rewritten on load.
+// - `?view=list` ("Liste") or `?view=gallery` ("Galerie"); absent = the last
+//   used view (the `inventory_view` cookie, #216), so every write below names
+//   the view and a copied link keeps it. The former `view=overview`
+//   ("Übersicht", before #135) is still accepted and rewritten on load.
 // - `?card=<catalogCardId>` — the card's detail panel is open (#145), as
 //   in the catalog. Opening it from a tile or row pushes a history entry, so
 //   Back closes it and Forward opens it again; closing it goes back when the
@@ -104,19 +106,21 @@ const selectedCard = ref<CatalogCard | null>(null)
 // - The search (#148): `?q=` (the debounced text), `?inText=1` ("Auch im
 //   Kartentext suchen", kept even without a text, as in the catalog),
 //   `?kind=` / `type` / `attribute` / `race` / `level` / `set` (comma lists;
-//   `set` holds set ids and `__unknown__`, ADR 0034) and `?sort=`
-//   (Galerie; `name` is not written).
+//   `set` holds set ids and `__unknown__`, ADR 0034) and `?sort=` (absent,
+//   or one the shown view doesn't have = that view's default: "recently
+//   changed" in the list, the name in the gallery).
 // - `?page=` — the shown view's page (#148); each view keeps its own counter,
 //   the other one starts at 1 on a reload. Any filter or scope change goes
 //   back to page 1.
 // Search, facets and pages are written with `replace`, so they add no
-// history entries. Defaults are never written, so the plain page stays at
-// `/inventory`.
+// history entries. Other defaults are never written, and opening the plain
+// page leaves it at `/inventory`.
 // Patches build on the one still being navigated to, so two in a row (e.g.
 // on load: a stale collection and the old view value) don't undo each other.
 let pendingQuery: LocationQueryRaw | null = null
 function setQuery(patch: LocationQueryRaw) {
-  const query = { ...(pendingQuery ?? route.query), ...patch }
+  const current = pendingQuery ?? route.query
+  const query = { ...current, view: parseView(current.view) ?? mode.value, ...patch }
   pendingQuery = query
   return router.replace({ query }).finally(() => {
     if (pendingQuery === query) {
@@ -135,12 +139,31 @@ const collectionId = computed({
   },
 })
 
-const mode = computed<'list' | 'gallery'>({
-  get: () => route.query.view === 'gallery' || route.query.view === 'overview' ? 'gallery' : 'list',
+function parseView(value: unknown): InventoryView | null {
+  if (value === 'overview') {
+    return 'gallery'
+  }
+  return value === 'list' || value === 'gallery' ? value : null
+}
+
+// The last used view, for a URL without one. Read from the cookie only once:
+// Nuxt follows cookie changes from other tabs, which must not switch this one.
+// `refresh` renews the year on every page load, also where the browser caps
+// cookies set by scripts (Safari, 7 days).
+const viewCookie = useCookie<string | null>('inventory_view', { maxAge: 31_536_000, sameSite: 'lax', path: '/', refresh: true })
+const lastView = ref(parseView(viewCookie.value) ?? 'list')
+
+const mode = computed<InventoryView>({
+  get: () => parseView(route.query.view) ?? lastView.value,
   set: (value) => {
-    setQuery({ view: value === 'gallery' ? 'gallery' : undefined })
+    setQuery({ view: value })
   },
 })
+
+watch(mode, (value) => {
+  lastView.value = value
+  viewCookie.value = value
+}, { immediate: true })
 
 // A positive integer `?card=`, else `null`.
 function parseCardParam(value: unknown): number | null {
@@ -155,18 +178,9 @@ function parseCardParam(value: unknown): number | null {
 onMounted(() => {
   const invalidCard = route.query.card !== undefined && parseCardParam(route.query.card) === null
   if (route.query.view === 'overview' || invalidCard) {
-    setQuery({
-      view: route.query.view === 'overview' ? 'gallery' : route.query.view ?? undefined,
-      ...(invalidCard ? { card: undefined } : {}),
-    })
+    setQuery(invalidCard ? { card: undefined } : {})
   }
 })
-
-const SEARCH_SORTS: ReadonlyArray<SearchFilters['sort']> = ['name', '-name', 'quantity', 'newest']
-
-function querySort(value: unknown): SearchFilters['sort'] {
-  return SEARCH_SORTS.find(sort => sort === value) ?? 'name'
-}
 
 // A positive integer `?page=`, else 1.
 function queryPage(value: unknown): number {
@@ -187,7 +201,8 @@ const filters = ref<SearchFilters>({
   race: queryList(route.query.race),
   level: queryList(route.query.level).map(Number).filter(Number.isInteger),
   set: queryList(route.query.set),
-  sort: querySort(route.query.sort),
+  // Without `recent`: that is the list's default, so unset.
+  sort: INVENTORY_GALLERY_SORTS.find(sort => sort === route.query.sort),
   page: mode.value === 'gallery' ? initialPage : 1,
 })
 
@@ -205,8 +220,8 @@ watch(() => filters.value.q, (value) => {
   }, 300)
 })
 
-// "Liste" takes the same text and facet filters as "Galerie" (#145), but
-// keeps its own order (recently changed first).
+// "Liste" takes the same text and facet filters as "Galerie" (#145), and the
+// same sorts plus its default, recently changed first (#216).
 const listQuery = computed(() => ({
   q: debouncedQ.value || undefined,
   inText: filters.value.inText ? 1 : undefined,
@@ -216,6 +231,7 @@ const listQuery = computed(() => ({
   race: filters.value.race.length ? filters.value.race.join(',') : undefined,
   level: filters.value.level.length ? filters.value.level.join(',') : undefined,
   set: filters.value.set.length ? filters.value.set.join(',') : undefined,
+  sort: inventoryListSort(filters.value.sort),
   page: page.value,
   pageSize,
   collectionId: collectionId.value || undefined,
@@ -342,7 +358,7 @@ watch(
       race: csvQueryValue(filters.value.race),
       level: csvQueryValue(filters.value.level),
       set: csvQueryValue(filters.value.set),
-      sort: filters.value.sort === 'name' ? undefined : filters.value.sort,
+      sort: filters.value.sort,
       page: shownPage > 1 ? String(shownPage) : undefined,
     })
   },
@@ -381,7 +397,7 @@ const searchQuery = computed(() => ({
   level: filters.value.level.length ? filters.value.level.join(',') : undefined,
   set: filters.value.set.length ? filters.value.set.join(',') : undefined,
   collectionId: collectionId.value || undefined,
-  sort: filters.value.sort,
+  sort: inventoryGallerySort(filters.value.sort),
   page: filters.value.page,
   pageSize: searchPageSize,
 }))
@@ -773,7 +789,7 @@ async function deleteSelection() {
     <InventorySearchPanel
       v-model:filters="filters"
       :facets="facets"
-      :show-sort="mode === 'gallery'"
+      :view="mode"
     />
 
     <!-- Galerie: aggregated, faceted inventory-wide search -->

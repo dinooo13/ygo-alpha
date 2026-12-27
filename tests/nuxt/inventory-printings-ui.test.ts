@@ -246,7 +246,7 @@ describe('InventoryCardTile printings', () => {
 
 describe('InventorySearchPanel "Set / Printing"', () => {
   function filters(overrides: Partial<InventorySearchFilters> = {}): InventorySearchFilters {
-    return { kind: [], type: [], attribute: [], race: [], level: [], set: [], sort: 'name', ...overrides }
+    return { kind: [], type: [], attribute: [], race: [], level: [], set: [], ...overrides }
   }
 
   const cardFacets = { types: [], attributes: [], races: [], levels: [] }
@@ -259,15 +259,16 @@ describe('InventorySearchPanel "Set / Printing"', () => {
 
   it('stays hidden until some copy has a set code', async () => {
     const component = await mountSuspended(InventorySearchPanel, {
-      props: { filters: filters(), facets: { ...cardFacets, sets: [], hasUnknownPrinting: true } },
+      props: { view: 'list', filters: filters(), facets: { ...cardFacets, sets: [], hasUnknownPrinting: true } },
     })
     expect(setMenu(component)).toBeUndefined()
   })
 
   it('offers "Printing unbekannt" and the owned sets; Reset clears the choice', async () => {
-    const model = filters({ set: ['lob'] })
+    const model = filters({ set: ['lob'], sort: 'quantity' })
     const component = await mountSuspended(InventorySearchPanel, {
       props: {
+        'view': 'list',
         'filters': model,
         'onUpdate:filters': (value: InventorySearchFilters) => Object.assign(model, value),
         'facets': { ...cardFacets, sets: [{ id: 'lob', name: 'Legend of Blue Eyes White Dragon' }], hasUnknownPrinting: true },
@@ -285,5 +286,6 @@ describe('InventorySearchPanel "Set / Printing"', () => {
     const reset = component.findAll('button').find(button => button.text() === 'Reset')!
     await reset.trigger('click')
     expect(model.set).toEqual([])
+    expect(model.sort).toBeUndefined()
   })
 })

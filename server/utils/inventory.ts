@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
+import type { SQL } from 'drizzle-orm'
 import { createError } from 'h3'
 import type { useDb } from '../db'
 import { catalogCard, catalogPrinting, ownedCard } from '../db/schema'
-import { CARD_TEXT_EXCERPT_LENGTH, MAX_OWNED_QUANTITY, UNASSIGNED_COLLECTION_ID } from '../../shared/inventory'
+import { CARD_TEXT_EXCERPT_LENGTH, inventoryListSort, MAX_OWNED_QUANTITY, UNASSIGNED_COLLECTION_ID } from '../../shared/inventory'
+import type { InventoryListSort } from '../../shared/inventory'
 import type { CardKind } from '../../shared/card-kind'
 import type { AppLocale } from '../../shared/locale'
 import { activeCatalogCard, cardNameMatches, escapedLike, escapeLikeTerm } from './card-name-search'
@@ -62,6 +64,8 @@ export interface InventoryListOptions {
   attribute?: string[]
   race?: string[]
   level?: number[]
+  // Defaults to `recent` (most recently changed first).
+  sort?: InventoryListSort
 }
 
 // `code` (+ `params`) is what the UI translates (`errors.api.<code>`, ADR
@@ -904,10 +908,40 @@ export function parseInventoryListQuery(query: Record<string, unknown>): Invento
     race,
     level,
     set,
+    sort: inventoryListSort(query.sort),
   }
 }
 
-export function listOwnedCards(db: Db, userId: string, options: InventoryListOptions = {}) {
+/**
+ * The order of the inventory list. "By name" sorts by the name in the card
+ * language (ADR 0015); all rows of a card stay together, by set code (unknown
+ * last) and rarity. The other sorts break their ties the same way. "Newest" is
+ * the card's release date, as in the aggregated search.
+ */
+function listOrderBy(sort: InventoryListSort, cardLocale: AppLocale): SQL[] {
+  const nameKey = cardSortKey(cardLocale)
+  const rowsOfCard = [
+    asc(catalogCard.id),
+    sql`${ownedCard.setCode} IS NULL`,
+    asc(ownedCard.setCode),
+    asc(ownedCard.rarity),
+    asc(ownedCard.id),
+  ]
+  switch (sort) {
+    case 'name':
+      return [asc(nameKey), ...rowsOfCard]
+    case '-name':
+      return [desc(nameKey), ...rowsOfCard]
+    case 'quantity':
+      return [desc(ownedCard.quantity), asc(nameKey), ...rowsOfCard]
+    case 'newest':
+      return [desc(catalogCard.tcgDate), asc(nameKey), ...rowsOfCard]
+    case 'recent':
+      return [desc(ownedCard.updatedAt)]
+  }
+}
+
+export function listOwnedCards(db: Db, userId: string, options: InventoryListOptions = {}, cardLocale: AppLocale = 'en') {
   const page = Math.max(1, options.page ?? 1)
   const pageSize = Math.min(100, Math.max(1, options.pageSize ?? 20))
   const q = options.q?.trim()
@@ -969,7 +1003,7 @@ export function listOwnedCards(db: Db, userId: string, options: InventoryListOpt
     .from(ownedCard)
     .innerJoin(catalogCard, eq(ownedCard.catalogCardId, catalogCard.id))
     .where(where)
-    .orderBy(desc(ownedCard.updatedAt))
+    .orderBy(...listOrderBy(options.sort ?? 'recent', cardLocale))
     .limit(pageSize)
     .offset((page - 1) * pageSize)
     .all()

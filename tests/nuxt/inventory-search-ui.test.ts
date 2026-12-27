@@ -18,6 +18,7 @@ function body() {
 
 afterEach(() => {
   document.body.innerHTML = ''
+  document.cookie = 'inventory_view=; max-age=0; path=/'
   vi.unstubAllGlobals()
 })
 
@@ -329,7 +330,7 @@ describe('view in the URL', () => {
     })
   })
 
-  it('switches between "Liste" and "Galerie" without writing the default', async () => {
+  it('switches between "Liste" and "Galerie" and names the view in the URL (#216)', async () => {
     state.inventory = { items: [], total: 0 }
     state.facets = { ...emptyFacets }
     state.search = { items: [blueEyes], total: 1, page: 1, pageSize: 24 }
@@ -343,7 +344,35 @@ describe('view in the URL', () => {
     })
     await toggleButton(component, 'Liste').trigger('click')
     await vi.waitFor(() => {
-      expect(route.value.query).toEqual({})
+      expect(route.value.query).toEqual({ view: 'list' })
+    })
+  })
+
+  it('opens the last used view, unless the URL names one (#216)', async () => {
+    state.inventory = { items: [], total: 0 }
+    state.facets = { ...emptyFacets }
+    state.search = { items: [blueEyes], total: 1, page: 1, pageSize: 24 }
+    const pressed = (component: Awaited<ReturnType<typeof mountInApp>>, label: string) =>
+      toggleButton(component, label).attributes('aria-pressed') === 'true'
+
+    const first = await mountInApp(InventoryPage, { route: '/inventory' })
+    expect(pressed(first, 'Liste')).toBe(true)
+    await toggleButton(first, 'Galerie').trigger('click')
+    await vi.waitFor(() => {
+      expect(document.cookie).toContain('inventory_view=gallery')
+    })
+    first.unmount()
+
+    const plain = await mountInApp(InventoryPage, { route: '/inventory' })
+    expect(pressed(plain, 'Galerie')).toBe(true)
+    // Opening the page writes nothing to the URL.
+    expect(useRouter().currentRoute.value.query).toEqual({})
+    plain.unmount()
+
+    const link = await mountInApp(InventoryPage, { route: '/inventory?view=list' })
+    expect(pressed(link, 'Liste')).toBe(true)
+    await vi.waitFor(() => {
+      expect(document.cookie).toContain('inventory_view=list')
     })
   })
 
@@ -356,5 +385,15 @@ describe('view in the URL', () => {
 
     expect(component.find('[aria-label="Sortierung"]').text()).toContain('Anzahl')
     expect(useRouter().currentRoute.value.query).toEqual({ sort: 'quantity', view: 'gallery' })
+  })
+
+  it('falls back to the gallery\'s default for the list\'s own sort (#216)', async () => {
+    state.inventory = { items: [], total: 0 }
+    state.facets = { ...emptyFacets }
+    state.search = { items: [blueEyes], total: 1, page: 1, pageSize: 24 }
+
+    const component = await mountInApp(InventoryPage, { route: '/inventory?sort=recent&view=gallery' })
+
+    expect(component.find('[aria-label="Sortierung"]').text()).toContain('Name (A-Z)')
   })
 })
