@@ -539,6 +539,41 @@ describe('wishlist row to the inventory', () => {
     expect(calls.filter(([, options]) => (options as { method?: string } | undefined)?.method === 'DELETE')).toEqual([])
   })
 
+  it('settles the waiting wish with its own quantity when the dialog opens for another card meanwhile', async () => {
+    const calls: Array<[string, unknown]> = []
+    let answerStepper!: (value: unknown) => void
+    vi.stubGlobal('$fetch', vi.fn((url: string, options?: unknown) => {
+      calls.push([url, options])
+      return calls.length === 1
+        ? new Promise((resolve) => {
+            answerStepper = resolve
+          })
+        : Promise.resolve(null)
+    }))
+    state.wishlist = {
+      items: [item({ quantity: 3 }), item({ id: 'wish-2', catalogCardId: 2, name: 'Mirror Force', quantity: 1 })],
+      total: 2,
+      page: 1,
+      pageSize: 24,
+    }
+    const component = await mountInApp(WishlistPage)
+    const toInventory = () => component.findAll('button').filter(btn => btn.text() === 'Zum Inventar')
+
+    await component.find('button[aria-label="Ein Exemplar von Kuriboh hinzufügen"]').trigger('click')
+    await toInventory()[0]!.trigger('click')
+    const modal = component.findComponent(InventoryAddToInventoryModal)
+    modal.vm.$emit('saved', { quantity: 1, settleWish: true })
+    await flushPromises()
+    // Kuriboh's settlement waits for its stepper; the dialog opens for Mirror Force.
+    await toInventory()[1]!.trigger('click')
+    expect(modal.props('wishedQuantity')).toBe(1)
+
+    answerStepper(item({ quantity: 4 }))
+    await flushPromises()
+    expect(calls).toContainEqual(['/api/wishlist/wish-1', { method: 'PATCH', body: { quantity: 3 } }])
+    expect(calls.filter(([, options]) => (options as { method?: string } | undefined)?.method === 'DELETE')).toEqual([])
+  })
+
   it('says the cards are in when only the wishlist update fails', async () => {
     const { wishlistCalls } = stubFetch(true)
     const { modal } = await openFor(2)

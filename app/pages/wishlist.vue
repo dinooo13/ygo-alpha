@@ -159,7 +159,9 @@ async function settleWish(item: WishlistItemView, wished: number, added: number)
 }
 
 async function onAddedToInventory(result: { quantity: number, settleWish: boolean }) {
+  // Taken now: the dialog may open for another card while this one waits.
   const item = addingItem.value
+  const wished = addingWished.value
   if (!item) {
     return
   }
@@ -172,7 +174,7 @@ async function onAddedToInventory(result: { quantity: number, settleWish: boolea
     // put the older quantity back on screen; let it land first.
     await savesSettled()
     try {
-      const left = await settleWish(item, addingWished.value, result.quantity)
+      const left = await settleWish(item, wished, result.quantity)
       description = left === 0 ? t('wishlist.toast.wishDone') : count('wishlist.toast.wishLeft', left)
     }
     catch {
