@@ -204,6 +204,15 @@ describe('ensure', () => {
     expect(readdirSync(dir).sort()).toEqual(['7.jpg', '9-abc.tmp'])
   })
 
+  it('accepts a JPEG with fill bytes before its markers', async () => {
+    const filled = Buffer.concat([Buffer.from('ffd8ffffe10008ffd80000ffd9ffffffda0002', 'hex'), Buffer.alloc(100, 7), Buffer.from('ffd9', 'hex')])
+    const store = storeWith(() => new Response(filled, { headers: { 'content-type': 'image/jpeg' } }))
+
+    await store.ensure(db, 7)
+
+    expect(readFileSync(join(dir, '7.jpg')).equals(filled)).toBe(true)
+  })
+
   it('names the reason when no address of the host answers', async () => {
     const refused = Object.assign(new AggregateError([]), { code: 'ECONNREFUSED' })
     const store = storeWith(() => Promise.reject(new TypeError('fetch failed', { cause: refused })))

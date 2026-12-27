@@ -62,7 +62,8 @@ function isCompleteJpeg(image: Buffer): boolean {
   }
   let at = 2
   while (at + 4 <= image.length && image[at] === 0xFF && image[at + 1] !== 0xDA) {
-    at += 2 + image.readUInt16BE(at + 2)
+    // Any number of extra FF bytes may stand before a marker.
+    at += image[at + 1] === 0xFF ? 1 : 2 + image.readUInt16BE(at + 2)
   }
   return image[at] === 0xFF && image.includes(Buffer.from('ffd9', 'hex'), at)
 }
