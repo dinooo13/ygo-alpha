@@ -57,7 +57,8 @@ export const pwaOptions: ModuleOptions = {
     globPatterns: ['**/*.{js,css,svg,png,ico,webmanifest}'],
     // public/assets holds the local card image set (tens of thousands of
     // files, several GB). It must never end up in the precache manifest.
-    globIgnores: ['assets/**'],
+    // public/card-assets is only needed to draw a printing (ADR 0038).
+    globIgnores: ['assets/**', 'card-assets/**'],
     // No navigation fallback, in dev or prod. It must be '' and not null or
     // left out: @vite-pwa/nuxt replaces a missing or null value with '/' in
     // dev (`?? '/'`), and in dev vite-plugin-pwa then precaches `/` and

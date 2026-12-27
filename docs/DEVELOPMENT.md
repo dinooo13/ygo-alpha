@@ -97,6 +97,8 @@ curl -X POST https://your-host/api/admin/catalog/sync \
 
 The sync is idempotent (upsert-based) and safe to re-run at any time to pick up new or updated cards. Cards YGOPRODeck no longer lists (renumbered pre-release placeholders, changed passcodes) are marked retired and hidden from search; inventory, decks and wishlists that use them move to the renumbered card (see [ADR 0019](adr/0019-retired-catalog-cards.md)). Printings and images the response no longer lists are removed ([ADR 0024](adr/0024-passcode-aliases-and-catalog-cleanup.md)). Card images are currently stored as remote YGOPRODeck URLs; a local image proxy/cache is planned as follow-up work (see the ADR).
 
+The sync also stores the printed monster type line ("Dragon/Synchro/Effect", `catalog_card.type_line`), which drawing a printing needs ([ADR 0038](adr/0038-drawn-printing-cards.md)). **After deploying this change, run `catalog:sync` once**; until then it is empty.
+
 ### German card data
 
 Official German card names and texts come from a second source, the
@@ -132,6 +134,28 @@ included. See [`docs/adr/0015-german-card-data.md`](adr/0015-german-card-data.md
 German card texts: [ygoresources.com](https://db.ygoresources.com/) — card-history
 repo. The texts are Konami's; the repo has no licence. Turning the sync off
 leaves the app on English card data.
+
+### Card assets
+
+`public/card-assets/` holds the frames, icons and fonts for drawing a printing in
+the browser ([ADR 0038](adr/0038-drawn-printing-cards.md)): a half-size WebP subset
+of the [yugioh-card](https://github.com/kooriookami/yugioh-card) assets from one
+pinned commit, plus our German attribute icons. Source and licence are in its
+`NOTICE.md`. The files are generated and committed; to rebuild them:
+
+```bash
+pnpm exec playwright install chromium   # once
+pnpm assets:cards
+```
+
+The script checks its downloads against `manifest.json` and writes a contact sheet
+to the temp folder; look at it before you commit. When an asset changes after a
+release, raise `PRINTING_CARD_VERSION` (`app/utils/printing-card/version.ts`) and
+delete the old `v<n>` folder: the version is part of the URL, so browsers never
+use an old file.
+
+`app/utils/printing-card/data.ts` maps a catalog card to the library's data and
+decides which cards can be drawn.
 
 ### Local Card Images
 
