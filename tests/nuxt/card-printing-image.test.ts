@@ -250,11 +250,14 @@ describe('CardPrintingImage', () => {
     })
 
     it.each([
-      ['without a rarity', { setCode: 'LOB-005', rarity: null }],
-      ['in a rarity the catalog does not list', { setCode: 'LOB-005', rarity: 'scr' }],
-    ])('also %s', async (_name, printing) => {
-      const { selected } = await mountImage(owning(printing))
-      expect(selected()).toBe('LOB-005 (UR)')
+      ['without a rarity', { setCode: 'LOB-005', rarity: null }, 'LOB-005'],
+      ['in a rarity the catalog doesn\'t list', { setCode: 'LOB-005', rarity: 'scr' }, 'LOB-005 (ScR)'],
+      ['with a set code the catalog no longer lists', { setCode: 'OLD-001', rarity: 'ur' }, 'OLD-001 (UR)'],
+    ])('as the user recorded it, %s', async (_name, printing, label) => {
+      const { items, selected } = await mountImage(owning(printing))
+      expect(selected()).toBe(label)
+      expect(items()).toHaveLength(5)
+      expect(drawn().cardNumber).toBe(printing.setCode)
     })
 
     it('but first the one the overlay was opened from', async () => {
