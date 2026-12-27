@@ -20,7 +20,11 @@ See it work in the T3 preview browser, for every UI change:
    ~14-card E2E catalog, the fake assistant (scripted answers, no network)
    and open sign-up. It answers once `curl -fsS localhost:<port>/login`
    succeeds (about 20 s). The assistant has a small usage budget: a turn takes
-   about 2 % of the 5-hour window, `teure antwort` uses it up; start with
+   about 2 % of the 5-hour window, `teure antwort` uses it up. Other triggers:
+   `suche <Karte>`, then `füge 2 hinzu` or `baue ein deck` (proposals),
+   `recherche` and `lange recherche` (several steps), `denk nach` and `denk
+   lange nach`, `langsame antwort`, `leere argumente`, `anbieter-fehler`.
+   Start with
    `NUXT_ASSISTANT_LIMITS_BUDGET_5H= NUXT_ASSISTANT_LIMITS_BUDGET_WEEK=
    NUXT_ASSISTANT_LIMITS_BUDGET_MONTH=` for no budget.
 2. `PORT=<34xx> pnpm seed:demo` adds the demo account:
