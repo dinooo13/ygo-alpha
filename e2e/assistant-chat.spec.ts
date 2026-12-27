@@ -36,13 +36,8 @@ test.describe('Chat assistant', () => {
     await page.getByRole('link', { name: 'Assistent', exact: true }).click()
     await expect(page).toHaveURL('/assistant')
 
-    // Fresh account: no conversations exist yet, so /assistant shows the
-    // empty state — its primary "Neue Unterhaltung" button (not one of the
-    // example prompts below it) creates an empty conversation and navigates
-    // straight into it, with nothing auto-sent.
-    await page.getByRole('button', { name: 'Neue Unterhaltung', exact: true }).click()
-    await expect(page).toHaveURL(/\/assistant\/[0-9a-f-]+$/)
-
+    // Fresh account: no conversations exist yet, so /assistant is the start
+    // page. Its first message creates the conversation and is sent there.
     const nachricht = page.getByLabel('Nachricht', { exact: true })
     const senden = page.getByRole('button', { name: 'Senden', exact: true })
 
@@ -52,6 +47,7 @@ test.describe('Chat assistant', () => {
     await nachricht.fill('suche Dark Magician')
     await senden.click()
 
+    await expect(page).toHaveURL(/\/assistant\/[0-9a-f-]+$/)
     await expect(page.getByText('Sucht im Katalog: Dark Magician')).toBeVisible()
     await expect(page.getByText('Ich habe 1 Karte gefunden: Dark Magician')).toBeVisible()
     await expect(nachricht).toBeEnabled()
@@ -86,8 +82,7 @@ test.describe('Chat assistant', () => {
     await page.goto('/assistant')
     await waitForHydration(page)
     // A conversation exists now, so this redirects into it — the aside with
-    // the conversation list (and "Neue Unterhaltung") is only reachable from
-    // inside a thread, not from the bare empty state.
+    // the conversation list leads back to the start page.
     await expect(page).toHaveURL(/\/assistant\/[0-9a-f-]+$/)
     const firstConversationUrl = page.url()
 
@@ -95,11 +90,10 @@ test.describe('Chat assistant', () => {
     // scope to the one that actually holds the conversation list, rather
     // than assuming it's the only `<aside>` on the page.
     const conversationAside = page.locator('aside').filter({
-      has: page.getByRole('button', { name: 'Neue Unterhaltung', exact: true }),
+      has: page.getByRole('link', { name: 'Neuer Chat', exact: true }),
     })
-    await conversationAside.getByRole('button', { name: 'Neue Unterhaltung', exact: true }).click()
-    await expect(page).toHaveURL(/\/assistant\/[0-9a-f-]+$/)
-    await expect(page).not.toHaveURL(firstConversationUrl)
+    await conversationAside.getByRole('link', { name: 'Neuer Chat', exact: true }).click()
+    await expect(page).toHaveURL('/assistant?new=1')
 
     // Both the hidden `<input type="file">` and the visible button that
     // triggers it share the "Foto hinzufügen" accessible name — only the
@@ -112,17 +106,20 @@ test.describe('Chat assistant', () => {
     await expect(senden).toBeEnabled()
     await senden.click()
 
-    await expect(page.getByText('Dark Magician', { exact: false }).first()).toBeVisible()
+    await expect(page).toHaveURL(/\/assistant\/[0-9a-f-]+$/)
+    await expect(page).not.toHaveURL(firstConversationUrl)
+    await expect(page.getByTestId('assistant-thread').getByText('Dark Magician').first()).toBeVisible()
     await expect(nachricht).toBeEnabled()
 
     // --- conversation list: title written by the title model, delete -------
     // The first conversation was titled by the (fake) title model after the
-    // first exchange (#129) — from its first message "suche Dark Magician",
-    // sent right after the empty conversation was created.
+    // first exchange (#129) — from its first message "suche Dark Magician".
     const firstConversationItem = conversationAside.locator('li').filter({ hasText: 'Thema: suche Dark Magician' })
     await expect(firstConversationItem.getByRole('link', { name: 'Thema: suche Dark Magician', exact: true })).toBeVisible()
 
-    await firstConversationItem.getByRole('button').click()
+    await firstConversationItem.hover()
+    await firstConversationItem.getByRole('button', { name: 'Optionen für „Thema: suche Dark Magician“' }).click()
+    await page.getByRole('menuitem', { name: 'Löschen' }).click()
     await acceptConfirm(page)
     await expect(firstConversationItem).toHaveCount(0)
   })
@@ -218,10 +215,7 @@ test.describe('Chat assistant', () => {
 
     await page.goto('/assistant')
     await waitForHydration(page)
-    await expect(page.getByRole('heading', { name: 'Assistant', exact: true })).toBeVisible()
-    await page.getByRole('button', { name: 'New conversation', exact: true }).click()
-    await expect(page).toHaveURL(/\/assistant\/[0-9a-f-]+$/)
-
+    await expect(page.getByRole('heading', { level: 1, name: 'New chat' })).toBeVisible()
     const message = page.getByLabel('Message', { exact: true })
     const send = page.getByRole('button', { name: 'Send', exact: true })
     await expect(message).toBeEnabled()

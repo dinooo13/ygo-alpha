@@ -1,0 +1,143 @@
+import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { registerAndLogin, trackHydrationWarnings, waitForHydration } from './helpers/auth'
+
+// The assistant's start page and conversation list (#203): the first message
+// creates its conversation and is sent exactly once, and "Neuer Chat" alone
+// creates nothing. The Playwright webServer runs with
+// NUXT_ASSISTANT_PROVIDER=fake, which echoes "Testantwort: <text>".
+
+const CONVERSATION_URL = /\/assistant\/[0-9a-f-]+$/
+
+async function conversationCount(page: Page): Promise<number> {
+  const response = await page.request.get('/api/assistant/chat')
+  return (await response.json() as { items: unknown[] }).items.length
+}
+
+/** Counts the turns the page asks for. */
+function trackTurns(page: Page): string[] {
+  const turns: string[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/stream')) {
+      turns.push(request.url())
+    }
+  })
+  return turns
+}
+
+test('a double Enter on a slow network, a reload and "back" send the first message once', async ({ page }) => {
+  const hydrationWarnings = trackHydrationWarnings(page)
+  await registerAndLogin(page)
+  const turns = trackTurns(page)
+  await page.route('**/api/assistant/chat', async (route) => {
+    if (route.request().method() === 'POST') {
+      await new Promise(resolve => setTimeout(resolve, 700))
+    }
+    await route.continue()
+  })
+
+  await page.goto('/decks')
+  await waitForHydration(page)
+  await page.getByRole('link', { name: 'Assistent', exact: true }).click()
+  const field = page.getByLabel('Nachricht', { exact: true })
+  await field.fill('Hallo zusammen')
+  await field.press('Enter')
+  await page.keyboard.press('Enter')
+  // Waiting for the conversation: the text stays, locked.
+  await expect(field).toBeDisabled()
+  await expect(field).toHaveValue('Hallo zusammen')
+
+  const answer = page.getByText('Testantwort: Hallo zusammen')
+  await expect(answer).toBeVisible()
+  await expect(page).toHaveURL(CONVERSATION_URL)
+  const conversationUrl = page.url()
+  await expect(field).toHaveValue('')
+
+  await page.reload()
+  await waitForHydration(page)
+  await expect(answer).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL('/decks')
+  await page.goForward()
+  await expect(page).toHaveURL(conversationUrl)
+  await expect(answer).toBeVisible()
+
+  expect(turns).toHaveLength(1)
+  expect(await conversationCount(page)).toBe(1)
+  expect(hydrationWarnings).toEqual([])
+})
+
+test('a conversation that can\'t be created leaves the message where it is', async ({ page }) => {
+  await registerAndLogin(page)
+  const turns = trackTurns(page)
+  let fails = true
+  await page.route('**/api/assistant/chat', route => fails && route.request().method() === 'POST' ? route.abort() : route.continue())
+  await page.goto('/assistant')
+  await waitForHydration(page)
+
+  const field = page.getByLabel('Nachricht', { exact: true })
+  await field.fill('Hallo')
+  await field.press('Enter')
+  await expect(page.getByRole('alert')).toHaveText('Die Unterhaltung konnte nicht erstellt werden.')
+  await expect(field).toHaveValue('Hallo')
+  await expect(field).toBeEnabled()
+  await expect(page).toHaveURL('/assistant')
+
+  fails = false
+  await field.press('Enter')
+  await expect(page.getByText('Testantwort: Hallo')).toBeVisible()
+  expect(turns).toHaveLength(1)
+})
+
+test('"Neuer Chat" creates nothing; the list marks the open conversation and its time', async ({ page }) => {
+  const hydrationWarnings = trackHydrationWarnings(page)
+  await registerAndLogin(page)
+  await page.goto('/assistant')
+  await waitForHydration(page)
+  await page.getByRole('button', { name: 'Welche Karten habe ich von Blue-Eyes?' }).click()
+  await expect(page).toHaveURL(CONVERSATION_URL)
+
+  const list = page.getByRole('navigation', { name: 'Unterhaltungen' })
+  const group = list.getByRole('region', { name: 'Heute' })
+  await expect(group.locator('li')).toHaveCount(1)
+  await expect(group.getByRole('link')).toHaveAttribute('aria-current', 'page')
+
+  await page.reload()
+  await waitForHydration(page)
+  await expect(group.locator('time')).toHaveText(/^(jetzt|vor \d+ Min\.)$/)
+
+  const newChat = list.getByRole('link', { name: 'Neuer Chat', exact: true })
+  await newChat.click()
+  await expect(page).toHaveURL('/assistant?new=1')
+  await expect(newChat).toHaveAttribute('aria-current', 'page')
+  await newChat.click()
+  await page.reload()
+  await waitForHydration(page)
+  await expect(page.getByLabel('Nachricht', { exact: true })).toBeVisible()
+  expect(await conversationCount(page)).toBe(1)
+
+  // Without "Neuer Chat" the assistant opens where the user left off.
+  await page.goto('/assistant')
+  await expect(page).toHaveURL(CONVERSATION_URL)
+  expect(hydrationWarnings).toEqual([])
+})
+
+test('on a phone the list opens from the title row, and its menu is there without hovering', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+  await registerAndLogin(page)
+  await page.request.post('/api/assistant/chat')
+  await page.goto('/assistant?new=1')
+  await waitForHydration(page)
+
+  await page.getByRole('button', { name: 'Unterhaltungen', exact: true }).click()
+  const sheet = page.getByRole('dialog', { name: 'Unterhaltungen' })
+  const options = sheet.getByRole('button', { name: /^Optionen für / })
+  await expect(options).toHaveCSS('opacity', '1')
+  const box = await options.boundingBox()
+  expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44)
+
+  await sheet.getByRole('link', { name: 'Neuer Chat', exact: true }).click()
+  await expect(sheet).toHaveCount(0)
+  await context.close()
+})
