@@ -51,7 +51,8 @@ hydrate: look for "Error during dependency optimization" in the server output;
 while it's there, the browser can't load the app's dependencies.
 
 Only a human can check: the real assistant model, the full catalog and German
-card texts (`catalog:sync` needs the network), the service worker
+card texts (`catalog:sync` needs the network), drawn printings with real artwork
+(the E2E catalog has placeholders) and in Safari, the service worker
 (`PWA_DEV_SW=1`), real phones, and production-only behaviour such as the
 Content Security Policy (it is off in dev; `e2e/security-headers.spec.ts`
 covers the built app).
