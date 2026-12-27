@@ -8,7 +8,7 @@ import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { eq } from 'drizzle-orm'
 import Database from 'better-sqlite3'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { APICallError, InvalidToolInputError, NoSuchToolError, RetryError, TypeValidationError } from 'ai'
 import type { InferUIMessageChunk } from 'ai'
 import { MockLanguageModelV4 } from 'ai/test'
@@ -954,6 +954,77 @@ describe('the fake model end-to-end (NUXT_ASSISTANT_PROVIDER=fake)', () => {
     const parts = assistantParts(conversationId)
     expect(parts.filter(part => part.type === 'tool-search_catalog')).toHaveLength(1)
     expect(storedMessages(conversationId).at(-1)!.content).toContain('Ich habe 1 Karte gefunden.')
+  })
+})
+
+describe('startAssistantTurn: recorded usage (#203)', () => {
+  const usageRows = () => db.select().from(schema.assistantUsage).all()
+
+  it('stores one row per turn, summed over its model calls', async () => {
+    const conversationId = newConversation()
+    await runTurn(conversationId, createFakeLanguageModel(), { body: userText('suche Dark Magician') })
+    expect(usageRows()).toMatchObject([
+      { userId: 'user-a', conversationId, kind: 'chat', model: 'fake', inputTokens: 1600, cachedInputTokens: 400, outputTokens: 200 },
+    ])
+  })
+
+  it('counts the corrective continuation (#54) and a call that ignored toolChoice none to the same turn', async () => {
+    await runTurn(newConversation(), createFakeLanguageModel(), { body: userText('text-werkzeug') })
+    const { model } = scriptedModel([call('search_catalog', '')])
+    await runTurn(newConversation(), model)
+    expect(usageRows().map(row => row.outputTokens)).toEqual([300, 3])
+  })
+
+  it('keeps the finished calls of a cancelled turn; the cut-off call reports nothing', async () => {
+    const controller = new AbortController()
+    const { model } = scriptedModel([
+      call('search_catalog', { query: 'Dark' }),
+      async options => new ReadableStream<StreamPart>({
+        start(stream) {
+          stream.enqueue({ type: 'stream-start', warnings: [] })
+          options.abortSignal?.addEventListener('abort', () => stream.error(new DOMException('aborted', 'AbortError')))
+          setTimeout(() => controller.abort(), 10)
+        },
+      }),
+    ])
+    await runTurn(newConversation(), model, { signal: controller.signal })
+    expect(usageRows()).toMatchObject([{ inputTokens: 1, outputTokens: 1 }])
+  })
+
+  it('keeps what a failed turn reported, and stores nothing for a call that never answered', async () => {
+    const failing = () => {
+      throw new APICallError({ message: 'nope', url: 'https://example.test', requestBodyValues: {}, statusCode: 500, isRetryable: false })
+    }
+    await runTurn(newConversation(), scriptedModel([call('search_catalog', { query: 'Dark' }), failing]).model)
+    expect(usageRows()).toHaveLength(1)
+    await runTurn(newConversation(), scriptedModel([failing]).model)
+    expect(usageRows()).toHaveLength(1)
+  })
+
+  it('adds a row for a regenerated answer, and names the vision model for a turn with photos', async () => {
+    const conversationId = newConversation()
+    const { model } = scriptedModel([text('ok')])
+    await runTurn(conversationId, model)
+    await runTurn(conversationId, model, { body: { trigger: 'regenerate-message' } })
+    await runTurn(conversationId, { ...model, modelIdFor: hasImages => hasImages ? 'vision' : 'scripted' }, {
+      body: { trigger: 'submit-message', message: { role: 'user', parts: [{ type: 'file', mediaType: 'image/png', url: 'data:image/png;base64,abc' }] } },
+    })
+    expect(usageRows().map(row => row.model).sort()).toEqual(['scripted', 'scripted', 'vision'])
+  })
+
+  it('answers as usual when the usage can\'t be stored', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    db.run('DROP TABLE assistant_usage')
+    const conversationId = newConversation()
+    await runTurn(conversationId, createFakeLanguageModel(), { body: userText('Hallo') })
+    expect(storedMessages(conversationId).at(-1)!.content).toBe('Testantwort: Hallo')
+    expect(error).toHaveBeenCalledTimes(1)
+    error.mockRestore()
+  })
+
+  it('reports a million output tokens for "teure antwort"', async () => {
+    await runTurn(newConversation(), createFakeLanguageModel(), { body: userText('teure antwort') })
+    expect(usageRows()).toMatchObject([{ inputTokens: 800, cachedInputTokens: 200, outputTokens: 1_000_000 }])
   })
 })
 

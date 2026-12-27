@@ -43,6 +43,7 @@ import { getAssistantLimits } from './assistant-limits'
 import type { AssistantLimits } from './assistant-limits'
 import { assistantErrorCode, assistantErrorText, assistantStreamErrorText, toolErrorText } from './assistant-model'
 import type { AssistantLanguageModel } from './assistant-model'
+import { addTokens, recordAssistantUsage, usageTokens } from './assistant-usage'
 import { buildSystemPrompt, TOOL_TEXT, TURN_TEXT } from './assistant-prompts'
 import type { TurnText } from './assistant-prompts'
 import { buildAssistantToolSet } from './assistant-tools'
@@ -448,6 +449,11 @@ export function startAssistantTurn(options: AssistantTurnOptions): AssistantTurn
     resolveDone = resolve
   })
 
+  // The turn's usage (#203): one row, stored after every model call, so a
+  // cancelled or failed turn keeps what the provider reported until then.
+  const usageId = randomUUID()
+  let tokens = { input: 0, cachedInput: 0, output: 0 }
+
   // 'tools-ignored': the model called a tool on a step where tools were
   // switched off (#54); the SDK ends the run with a ToolChoiceViolationError.
   type RunStatus = 'done' | 'error' | 'cancelled' | 'timeout' | 'tools-ignored'
@@ -471,6 +477,11 @@ export function startAssistantTurn(options: AssistantTurnOptions): AssistantTurn
       maxRetries: 2,
       ...(model.providerOptions ? { providerOptions: model.providerOptions } : {}),
       headers: { 'x-opencode-session': conversationId },
+      // Before the step's tools run, unlike `onStepEnd`; a call that is cut off reports nothing.
+      onLanguageModelCallEnd: ({ usage }) => {
+        tokens = addTokens(tokens, usageTokens(usage))
+        recordAssistantUsage(db, { id: usageId, userId, conversationId, kind: 'chat', model: modelId, tokens })
+      },
       // The client gets the error as a code, with the provider's hint for a model setup problem (`assistantStreamErrorText`, #124); the log keeps the cause.
       onError: ({ error }) => {
         if (isToolsOffViolation(error)) return
