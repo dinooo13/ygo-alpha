@@ -146,9 +146,9 @@ things: the type line from a catalog sync (monsters only), the
 - `CardPrintingImage.vue` shows the image, the select and the status. The
   catalog starts with the standard image; the inventory with the printing of
   the row it was opened from, or the only owned one.
-- `usePrintingDrawing` looks in the browser cache, else draws. The standard
-  image stays until the drawing is ready, and comes back with "Erneut
-  versuchen" when it fails.
+- `usePrintingDrawing` looks in the browser cache, else draws. What was shown
+  (the standard image or the previous drawing) stays until the drawing is
+  ready. When it fails, the standard image shows, with "Erneut versuchen".
 - `app/utils/printing-card/data.ts` maps a catalog card to the library's data
   and decides which cards can be drawn. The others (Skill Cards, Tokens, cards
   with a value missing) have no select.

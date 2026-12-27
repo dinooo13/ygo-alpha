@@ -7,8 +7,8 @@
  *   inventory offers the owned ones and starts with the row the overlay was
  *   opened from, else with the only one. The deck editor offers none.
  * - Without a printing to choose, and for a card we can't draw, only the
- *   standard image shows. It also stands in until a drawing is ready and
- *   when it fails.
+ *   standard image shows, and also when a drawing fails. Until a drawing is
+ *   ready, the previous image stays.
  */
 import type { CardFrame } from '~~/shared/card-frame'
 import { printingLabel } from '~~/shared/printing'
