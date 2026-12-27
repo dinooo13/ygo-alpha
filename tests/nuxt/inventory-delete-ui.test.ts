@@ -21,7 +21,12 @@ const toastAdd = vi.hoisted(() => vi.fn())
 mockNuxtImport('useToast', () => () => ({ add: toastAdd }))
 
 const inventory = vi.hoisted(() => ({ data: null as unknown as { value: unknown }, refresh: vi.fn() }))
-mockNuxtImport('useFetch', () => () => ({ data: inventory.data, pending: ref(false), refresh: inventory.refresh }))
+// Only the list has rows; collections, facets, gallery and card picker are empty.
+mockNuxtImport('useFetch', () => (url: string) => ({
+  data: url === '/api/inventory' ? inventory.data : ref({ items: [], total: 0 }),
+  pending: ref(false),
+  refresh: url === '/api/inventory' ? inventory.refresh : vi.fn(),
+}))
 
 // `useConfirm()` only settles with `ConfirmDialog` mounted alongside.
 const PageWithConfirmDialog = defineComponent({
@@ -160,12 +165,15 @@ describe('deleting selected inventory rows', () => {
   })
 
   it('counts the copies "Karte hinzufügen" put on a selected row', async () => {
-    const fetchMock = vi.fn(async () => ({ items: [row('row-1', 'Dark Magician', 5)], total: 1 }))
-    vi.stubGlobal('$fetch', fetchMock)
+    vi.stubGlobal('$fetch', vi.fn(async (url: string) => {
+      if (url === '/api/inventory') return { items: [row('row-1', 'Dark Magician', 5)], total: 1 }
+      throw new Error(`unexpected ${url}`)
+    }))
     const { page, button, select } = await mountSelecting()
     await select('Dark Magician')
 
     await button('Karte hinzufügen').trigger('click')
+    await vi.waitFor(() => expect(page.findComponent(CatalogCardPicker).exists()).toBe(true))
     page.findComponent(CatalogCardPicker).vm.$emit('select', { id: 1, name: 'Dark Magician', type: 'Normal Monster' })
     await flushPromises()
     page.findComponent(AddToInventoryModal).vm.$emit('saved', { quantity: 2, settleWish: false })
