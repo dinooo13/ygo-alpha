@@ -28,6 +28,13 @@ if (status.value?.chat && (conversations.value?.items.length ?? 0) > 0) {
   await navigateTo(`/assistant/${conversations.value!.items[0]!.id}`)
 }
 
+const { usage, isBlocked, refresh: refreshUsage } = useAssistantUsage()
+onMounted(() => {
+  if (status.value?.chat) {
+    void refreshUsage()
+  }
+})
+
 const isCreating = ref(false)
 const errorMessage = ref('')
 
@@ -36,34 +43,27 @@ async function createConversation(): Promise<AssistantConversationSummary> {
   return $fetch<AssistantConversationSummary>('/api/assistant/chat', { method: 'POST' })
 }
 
-async function startWithPrompt(prompt: string) {
+/**
+ * The primary action starts an empty conversation, an example one with its
+ * prompt: `?prompt=` makes the conversation page send it once on load (see
+ * app/pages/assistant/[id].vue). Once the usage budget is used up nothing is
+ * created; asked again right here, since it may have changed since the page
+ * loaded.
+ */
+async function start(prompt?: string) {
   if (isCreating.value) {
     return
   }
   isCreating.value = true
   try {
+    await refreshUsage()
+    if (isBlocked.value) {
+      return
+    }
     const conversation = await createConversation()
-    await navigateTo({ path: `/assistant/${conversation.id}`, query: { prompt } })
-  }
-  catch (error) {
-    errorMessage.value = apiError(error, 'assistant.conversations.errors.create')
-  }
-  finally {
-    isCreating.value = false
-  }
-}
-
-// The primary action in the empty state: an empty conversation, no message
-// sent — unlike the example prompts below, which pass `?prompt=` so the
-// conversation page sends it once on load (see app/pages/assistant/[id].vue).
-async function startEmpty() {
-  if (isCreating.value) {
-    return
-  }
-  isCreating.value = true
-  try {
-    const conversation = await createConversation()
-    await navigateTo(`/assistant/${conversation.id}`)
+    await navigateTo(prompt === undefined
+      ? `/assistant/${conversation.id}`
+      : { path: `/assistant/${conversation.id}`, query: { prompt } })
   }
   catch (error) {
     errorMessage.value = apiError(error, 'assistant.conversations.errors.create')
@@ -110,9 +110,15 @@ async function startEmpty() {
             size="lg"
             class="btn-summon"
             :loading="isCreating"
-            @click="startEmpty"
+            :disabled="isBlocked"
+            @click="start()"
           />
         </div>
+
+        <AssistantUsageNotice
+          :usage="usage"
+          class="relative mt-5"
+        />
 
         <div class="relative mt-6 grid gap-3 sm:grid-cols-3">
           <button
@@ -120,8 +126,8 @@ async function startEmpty() {
             :key="prompt.key"
             type="button"
             class="group panel flex items-start gap-3 p-4 text-left text-sm leading-6 text-default transition-[box-shadow,border-color] duration-200 hover:border-primary/50 hover:shadow-glow-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50"
-            :disabled="isCreating"
-            @click="startWithPrompt(prompt.text)"
+            :disabled="isCreating || isBlocked"
+            @click="start(prompt.text)"
           >
             <span
               class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary transition-colors group-hover:bg-primary/15"

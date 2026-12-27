@@ -4,7 +4,7 @@
 // `POST …/stream` streams them (the UI message stream protocol: one SSE
 // `data:` line per chunk).
 
-import type { AssistantActionView, AssistantConversationSummary } from '~~/shared/assistant-chat'
+import type { AssistantActionView, AssistantConversationSummary, AssistantUsage } from '~~/shared/assistant-chat'
 import type { AssistantUIMessage } from '~~/shared/assistant-ui'
 
 export function conversationSummary(overrides: Partial<AssistantConversationSummary> = {}): AssistantConversationSummary {
@@ -26,6 +26,32 @@ export function pendingAction(overrides: Partial<AssistantActionView> = {}): Ass
     payload: { items: [{ catalogCardId: 46986414, name: 'Dark Magician', quantity: 2 }] },
     status: 'pending',
     ...overrides,
+  }
+}
+
+/** A usage budget as `GET /api/assistant/usage` returns it: 23 / 8 / 4 %, not blocked. */
+export function usageBudget(overrides: Partial<AssistantUsage> = {}): AssistantUsage {
+  return {
+    limited: true,
+    windows: [
+      { key: '5h', percent: 23, exhausted: false, resetsAt: '2027-01-01T18:40:00' },
+      { key: 'week', percent: 8, exhausted: false, resetsAt: '2027-01-06T09:05:00' },
+      { key: 'month', percent: 4, exhausted: false, resetsAt: '2027-01-29T00:10:00' },
+    ],
+    blocked: false,
+    blockedUntil: null,
+    ...overrides,
+  }
+}
+
+/** The same budget with its 5-hour window used up. */
+export function blockedBudget(blockedUntil: string | null = '2027-01-01T18:40:00'): AssistantUsage {
+  const usage = usageBudget()
+  return {
+    ...usage,
+    windows: usage.windows.map(window => window.key === '5h' ? { ...window, percent: 100, exhausted: true, resetsAt: blockedUntil } : window),
+    blocked: true,
+    blockedUntil,
   }
 }
 
@@ -94,8 +120,8 @@ export function textAnswer(id: string, text: string, metadata: Record<string, un
 }
 
 /** An HTTP error as Nitro sends it (`createError` with `data.code`). */
-export function httpErrorResponse(statusCode: number, code: string): Response {
-  return new Response(JSON.stringify({ statusCode, statusMessage: 'Error', data: { code } }), { status: statusCode, headers: { 'content-type': 'application/json' } })
+export function httpErrorResponse(statusCode: number, code: string, params?: Record<string, unknown>): Response {
+  return new Response(JSON.stringify({ statusCode, statusMessage: 'Error', data: { code, ...(params ? { params } : {}) } }), { status: statusCode, headers: { 'content-type': 'application/json' } })
 }
 
 /** The JSON body the chat client posted (the last `fetch` call's by default). */

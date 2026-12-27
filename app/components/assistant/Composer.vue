@@ -5,21 +5,27 @@ import {
   ASSISTANT_MESSAGE_TEXT_MAX,
   ASSISTANT_MESSAGE_TOTAL_BYTES_MAX,
 } from '~~/shared/assistant-chat'
+import type { AssistantUsage } from '~~/shared/assistant-chat'
+import type { AssistantDraft } from '~/composables/useAssistantChat'
 
 const props = withDefaults(defineProps<{
   /** The chat's status (AI SDK): 'ready', 'submitted', 'streaming' or 'error'. */
   status?: ChatStatus
   /** "Abbrechen" was pressed and the stopped turn is being fetched again. */
   cancelling?: boolean
+  /** The user's usage budget (#203); while it blocks, only a running turn can still be stopped. */
+  usage?: AssistantUsage | null
 }>(), {
   status: 'ready',
   cancelling: false,
+  usage: null,
 })
 
 const emit = defineEmits<{
-  send: [payload: { text: string, files: Array<{ mediaType: string, url: string }> }]
+  send: [payload: AssistantDraft]
   stop: []
   retry: []
+  refreshUsage: []
 }>()
 
 const { t } = useI18n()
@@ -31,6 +37,7 @@ const isProcessingImage = ref(false)
 const cameraInput = ref<HTMLInputElement | null>(null)
 const galleryInput = ref<HTMLInputElement | null>(null)
 
+const isBlocked = computed(() => props.usage?.blocked === true)
 const isBusy = computed(() => props.cancelling || props.status === 'submitted' || props.status === 'streaming')
 
 // A touch device (phone/tablet) gets a dedicated camera button *and* a
@@ -43,16 +50,16 @@ const galleryLabel = computed(() => isTouchDevice.value ? t('assistant.composer.
 
 const totalImageBytes = computed(() => images.value.reduce((sum, image) => sum + image.length, 0))
 const hasDraft = computed(() => text.value.trim() !== '' || images.value.length > 0)
-const canSend = computed(() => !isBusy.value && !isProcessingImage.value && hasDraft.value)
-const canAddImage = computed(() => !isBusy.value && images.value.length < ASSISTANT_MESSAGE_IMAGES_MAX)
+const canSend = computed(() => !isBusy.value && !isBlocked.value && !isProcessingImage.value && hasDraft.value)
+const canAddImage = computed(() => !isBusy.value && !isBlocked.value && images.value.length < ASSISTANT_MESSAGE_IMAGES_MAX)
 
 // After an error the button retries — unless there's a new message in the
-// field, which it then sends.
+// field, which it then sends, or the budget is used up (a disabled "Senden").
 const submitStatus = computed<ChatStatus>(() => {
   if (props.cancelling) {
     return 'streaming'
   }
-  return props.status === 'error' && hasDraft.value ? 'ready' : props.status
+  return props.status === 'error' && (hasDraft.value || isBlocked.value) ? 'ready' : props.status
 })
 
 const submitLabel = computed(() => {
@@ -192,6 +199,14 @@ function onSend() {
   errorMessage.value = ''
 }
 
+/** Puts back a message that wasn't sent, before anything written since. */
+function restoreDraft(draft: AssistantDraft) {
+  text.value = [draft.text, text.value].filter(part => part.trim() !== '').join('\n\n')
+  images.value = [...draft.files.map(file => file.url), ...images.value].slice(0, ASSISTANT_MESSAGE_IMAGES_MAX)
+}
+
+defineExpose({ restoreDraft })
+
 /** The button in its "Senden" state: sends even a message of photos only (Enter needs text). */
 function onSubmitClick(event: MouseEvent) {
   event.preventDefault()
@@ -201,6 +216,11 @@ function onSubmitClick(event: MouseEvent) {
 
 <template>
   <div class="border-t border-default p-3">
+    <AssistantUsageNotice
+      :usage="usage"
+      class="mb-2.5"
+    />
+
     <!-- Enter sends, Shift+Enter adds a line (UChatPrompt). The field stays
          usable while an answer streams, so the next message can be written;
          sending waits until the turn is over. -->
@@ -212,6 +232,8 @@ function onSubmitClick(event: MouseEvent) {
       :maxrows="8"
       autoresize
       :autofocus="false"
+      :disabled="isBlocked"
+      :ui="{ footer: 'flex-wrap' }"
       @submit="onSend"
     >
       <template
@@ -300,18 +322,25 @@ function onSubmitClick(event: MouseEvent) {
           />
         </div>
 
-        <UChatPromptSubmit
-          :status="submitStatus"
-          icon="i-lucide-send"
-          :label="submitLabel"
-          :aria-label="submitLabel"
-          :disabled="!canSend"
-          :loading="cancelling"
-          class="shrink-0"
-          @click="onSubmitClick"
-          @stop="emit('stop')"
-          @reload="emit('retry')"
-        />
+        <!-- Wraps below the photo buttons when a phone has no room for a long label ("Erneut versuchen"). -->
+        <div class="ms-auto flex items-center gap-1.5">
+          <AssistantUsageMeter
+            :usage="usage"
+            @open="emit('refreshUsage')"
+          />
+          <UChatPromptSubmit
+            :status="submitStatus"
+            icon="i-lucide-send"
+            :label="submitLabel"
+            :aria-label="submitLabel"
+            :disabled="!canSend"
+            :loading="cancelling"
+            class="shrink-0"
+            @click="onSubmitClick"
+            @stop="emit('stop')"
+            @reload="emit('retry')"
+          />
+        </div>
       </template>
     </UChatPrompt>
   </div>

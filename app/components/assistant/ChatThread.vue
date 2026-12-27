@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AssistantConversationSummary } from '~~/shared/assistant-chat'
 import type { AssistantUIMessage } from '~~/shared/assistant-ui'
+import type { AssistantDraft } from '~/composables/useAssistantChat'
 import { isToolPart } from '~/utils/assistant-tool-activity'
 
 // One conversation's thread and composer on the AI SDK's chat client and
@@ -29,12 +30,14 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
+const composer = useTemplateRef<{ restoreDraft: (draft: AssistantDraft) => void }>('composer')
+const { usage, isBlocked, refresh: refreshUsage, markBlocked } = useAssistantUsage()
+
 const {
   conversation,
   messages,
   status,
   errorText,
-  isLoading,
   loadError,
   isCancelling,
   load,
@@ -47,6 +50,13 @@ const {
 } = useAssistantChat(props.conversationId, {
   onTurnEnd: () => emit('turnEnd'),
   onTitleChange: () => emit('titleChange'),
+  onUsage: refreshUsage,
+  onBudgetExhausted: ({ draft, resetsAt }) => {
+    markBlocked(resetsAt)
+    if (draft) {
+      composer.value?.restoreDraft(draft)
+    }
+  },
 })
 
 // `step-start` parts only mark the model's steps; a message with nothing
@@ -59,10 +69,11 @@ const threadMessages = computed<AssistantUIMessage[]>(() => messages.value.map(m
 const isTurnRunning = computed(() => status.value === 'submitted' || status.value === 'streaming')
 const lastMessageId = computed(() => messages.value.at(-1)?.id)
 
-/** "Neu erzeugen" on the last answer: while no turn runs, and none of its proposals was applied or rejected yet. */
+/** "Neu erzeugen" on the last answer: while no turn runs, some budget is left, and none of its proposals was applied or rejected yet. */
 function canRegenerate(message: AssistantUIMessage): boolean {
   return message.id === lastMessageId.value
     && !isTurnRunning.value
+    && !isBlocked.value
     && status.value !== 'error'
     && message.parts.every(part => part.type !== 'data-action' || actionView(part.data).status === 'pending')
 }
@@ -71,11 +82,23 @@ function canRegenerate(message: AssistantUIMessage): boolean {
 // type only knows button props.
 const autoScrollButton = computed(() => ({ 'aria-label': t('assistant.thread.scrollToBottom') }) as Record<string, string>)
 
+// The thread shows once the budget is known too, so a blocked user never sees
+// a composer that works for a moment.
+const isReady = ref(false)
+
 onMounted(async () => {
-  await load()
-  if (props.initialPrompt !== '' && !loadError.value) {
-    await send({ text: props.initialPrompt, files: [] })
+  await Promise.all([load(), refreshUsage()])
+  isReady.value = true
+  if (props.initialPrompt === '' || loadError.value) {
+    return
   }
+  const draft = { text: props.initialPrompt, files: [] }
+  if (isBlocked.value) {
+    await nextTick()
+    composer.value?.restoreDraft(draft)
+    return
+  }
+  await send(draft)
 })
 
 watch(conversation, (summary) => {
@@ -93,7 +116,7 @@ watch(conversation, (summary) => {
     {{ loadError }}
   </p>
 
-  <template v-else-if="!isLoading">
+  <template v-else-if="isReady">
     <div
       data-testid="assistant-thread"
       class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain p-4"
@@ -212,11 +235,14 @@ watch(conversation, (summary) => {
     </p>
 
     <AssistantComposer
+      ref="composer"
       :status="status"
       :cancelling="isCancelling"
+      :usage="usage"
       @send="send"
       @stop="stop"
       @retry="retry"
+      @refresh-usage="refreshUsage"
     />
   </template>
 </template>
