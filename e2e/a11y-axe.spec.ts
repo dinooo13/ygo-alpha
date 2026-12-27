@@ -112,6 +112,26 @@ test.describe('axe: no WCAG A/AA violations', () => {
         violations.push(...await axeViolations(page, path))
       }
 
+      // The assistant with its usage budget used up (#203): the locked
+      // composer and the open list of windows, then the start page.
+      const conversationResponse = await page.request.post('/api/assistant/chat')
+      expect(conversationResponse.ok()).toBe(true)
+      const conversation = await conversationResponse.json() as { id: string }
+      await page.goto(`/assistant/${conversation.id}`)
+      await waitForHydration(page)
+      await page.getByLabel('Nachricht', { exact: true }).fill('teure antwort')
+      await page.getByRole('button', { name: 'Senden', exact: true }).click()
+      await expect(page.getByTestId('assistant-usage-blocked')).toBeVisible()
+      await page.getByTestId('assistant-usage-meter').click()
+      await expect(page.getByTestId('assistant-usage-windows')).toBeVisible()
+      await settleAnimations(page)
+      violations.push(...await axeCurrent(page, 'assistant, budget used up'))
+      expect((await page.request.delete(`/api/assistant/chat/${conversation.id}`)).ok()).toBe(true)
+      await page.goto('/assistant')
+      await waitForHydration(page)
+      await expect(page.getByTestId('assistant-usage-blocked')).toBeVisible()
+      violations.push(...await axeCurrent(page, 'assistant start page, budget used up'))
+
       // The card detail overlay in the inventory (#88) with its editor
       // (#135), from a gallery tile and from a list row; the catalog one is
       // `/catalog?card=` above.
