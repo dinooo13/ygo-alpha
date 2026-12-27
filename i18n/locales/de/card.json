@@ -132,6 +132,15 @@
       "token": "Spielmarke",
       "spell": "Zauber",
       "trap": "Falle"
+    },
+    "typeLine": {
+      "xyz": "Xyz",
+      "tuner": "Empfänger",
+      "flip": "Flipp",
+      "gemini": "Zwilling",
+      "union": "Union",
+      "spirit": "Spirit",
+      "toon": "Toon"
     }
   }
 }

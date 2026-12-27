@@ -132,6 +132,15 @@
       "token": "Token",
       "spell": "Spell",
       "trap": "Trap"
+    },
+    "typeLine": {
+      "xyz": "Xyz",
+      "tuner": "Tuner",
+      "flip": "Flip",
+      "gemini": "Gemini",
+      "union": "Union",
+      "spirit": "Spirit",
+      "toon": "Toon"
     }
   }
 }
