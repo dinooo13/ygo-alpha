@@ -263,6 +263,15 @@ Tester-Feedback Sept 2026 (done): after saving, the quick entry keeps a
 copies to another collection, so the list doesn't have to be typed in again
 ([ADR 0032](adr/0032-collections-built-by-moving-copies.md)).
 
+Tester-Feedback Dec 2026 (#208): the printing for every line.
+
+- [x] Set code and rarity on every quick entry row with a card selected, also
+      for one found by name or picked with "Katalog", not only under a typed
+      set code.
+- [x] Set codes with an extra letter ("LEDD-ENA13", "ABYR-ENSE1") or two
+      digits ("DB-EN53") are recognized. German codes aren't: the catalog has
+      only the English ones.
+
 ### Phase 3: Deckbuilder
 
 Goal: Let users build and save decks from their own cards.

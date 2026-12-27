@@ -236,7 +236,7 @@ nothing is written before it has been confirmed:
 
 - **Liste** – one card per line. Quantities (`3x Dark Magician`,
   `Dark Magician x3`, `3 Dark Magician`), set codes (`Dark Magician (SDY-006)`
-  or a bare `SDY-006`), and 8-digit passcodes (`46986414`) are recognized
+  or a bare `SDY-006`; English codes only, the catalog has no others), and 8-digit passcodes (`46986414`) are recognized
   automatically. The passcode printed on a card also works when YGOPRODeck
   lists it as an alternate artwork of the card (ADR 0024).
 - **Decklisten** – the same box reads YDK files, `ydke://` links, YGO Omega deck
@@ -249,8 +249,9 @@ The review table preselects certain matches (passcode, set code, exact name)
 and anything scoring at least 0.85, marks weaker hits as "Unsicher" with a
 candidate dropdown, and offers an inline catalog search for lines without a
 match. The collection comes from a "Standard-Sammlung" default and can be
-overridden per row; a set code only identifies the card, no printing is stored
-(see [`docs/adr/0017-inventory-without-collector-details.md`](adr/0017-inventory-without-collector-details.md)).
+overridden per row. Every row with a card selected also has the card's set codes
+and rarities, both optional ([ADR 0034](adr/0034-inventory-printings.md)); a set
+code in the line preselects them, and the list of codes loads when its menu opens.
 Saving posts the rows to `POST /api/inventory/bulk` in batches of 50, each
 batch in one transaction. The review table empties as rows are saved; what was
 written (card, copies, collection and the stack ids of the bulk answer) stays

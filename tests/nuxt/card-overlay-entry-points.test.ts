@@ -309,6 +309,7 @@ describe('quick entry review row', () => {
       query: 'Dark Magician',
       quantity: 1,
       setCode: null,
+      printing: null,
       rarity: null,
       conflict: false,
       collectionId: null,

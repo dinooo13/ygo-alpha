@@ -129,6 +129,7 @@
     },
     "rarity": {
       "unknown": "Rarity unknown",
+      "pick": "Pick a rarity...",
       "other": "Other rarity…",
       "search": "Search rarity...",
       "group": {

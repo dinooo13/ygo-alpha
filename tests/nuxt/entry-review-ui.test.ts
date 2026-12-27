@@ -9,7 +9,7 @@ import {
   chunkBulkEntries,
   createEntryRows,
   needsRarity,
-  rowPrinting,
+  pickPrinting,
   summarizeEntryRows,
 } from '~/utils/card-entry'
 import type { EntryCandidate, EntryDefaults, EntryRow, EntrySuggestResult } from '~/utils/card-entry'
@@ -150,7 +150,7 @@ describe('entry row preselection', () => {
     const [row] = createEntryRows([result('LC01-EN004', [candidate], { setCode: 'LC01-EN004', query: 'LC01-EN004' })])
 
     expect(row).toMatchObject({ selectedCardId: 89631139, rarity: null })
-    expect(rowPrinting(row!)).toEqual(printing)
+    expect(row!.printing).toEqual(printing)
     expect(needsRarity(row!)).toBe(true)
     // The rarity is optional: the row is resolved, its copies keep the set code.
     expect(summarizeEntryRows([row!])).toMatchObject({ sicher: 1 })
@@ -165,6 +165,23 @@ describe('entry row preselection', () => {
 
     expect(row).toMatchObject({ rarity: null })
     expect(needsRarity(row!)).toBe(false)
+  })
+
+  it('drops a rarity that only came with the old set code, and keeps a picked one (#208)', () => {
+    const sdy = { setCode: 'SDY-006', setName: 'Starter Deck: Yugi', rarities: ['ur'] }
+    const several = { setCode: 'LC01-EN004', setName: 'Legendary Collection', rarities: ['ur', 'qcscr'] }
+    const codes = [sdy, several]
+    const [row] = createEntryRows([result('SDY-006', [{ ...setCodeResult.candidates[0]!, printing: sdy }], { setCode: 'SDY-006', query: 'SDY-006' })])
+
+    // The Ultra Rare was preselected for SDY-006: the new code asks again.
+    const switched = { ...row!, ...pickPrinting(row!, { setCode: 'LC01-EN004', rarity: 'ur' }, codes) }
+    expect(switched).toMatchObject({ printing: several, rarity: null })
+    expect(needsRarity(switched)).toBe(true)
+
+    const picked = { ...switched, ...pickPrinting(switched, { setCode: 'LC01-EN004', rarity: 'qcscr' }, codes) }
+    expect(picked).toMatchObject({ printing: several, rarity: 'qcscr' })
+    expect(pickPrinting(picked, { setCode: null, rarity: 'qcscr' }, codes)).toEqual({ printing: null, rarity: 'qcscr' })
+    expect(pickPrinting(picked, { setCode: 'SDY-006', rarity: 'ur' }, codes)).toEqual({ printing: sdy, rarity: 'ur' })
   })
 
   it('gives every row a unique id', () => {
@@ -341,7 +358,58 @@ describe('EntryReviewTable', () => {
     expect(component.text()).not.toContain('Seltenheiten')
   })
 
-    it('removes a row through its remove button', async () => {
+  it('offers set code and rarity on a row found by name, loading the codes once the menu opens (#208)', async () => {
+    const setCodes = [
+      { setCode: 'LOB-005', setName: 'Legend of Blue Eyes White Dragon', rarities: ['ur'] },
+      { setCode: 'SDY-006', setName: 'Starter Deck: Yugi', rarities: ['ur', 'c'] },
+    ]
+    const fetchMock = vi.fn(async (_url: string) => ({ items: setCodes }))
+    vi.stubGlobal('$fetch', fetchMock)
+    const printingCalls = () => fetchMock.mock.calls.map(([url]) => url).filter(url => url.endsWith('/printings'))
+    const component = await mountTable(createEntryRows([exactResult, noMatchResult, uncertainResult]))
+
+    // Only the row with a card selected has the pickers.
+    expect(component.findAll('[data-testid="entry-printing"]')).toHaveLength(1)
+    expect(printingCalls()).toEqual([])
+    const select = component.findComponent({ name: 'InventoryPrintingSelect' })
+    expect(select.props('modelValue')).toEqual({ setCode: null, rarity: null })
+
+    const menu = select.findComponent({ name: 'USelectMenu' })
+    await menu.vm.$emit('update:open', true)
+    await flushPromises()
+    expect(printingCalls()).toEqual(['/api/catalog/cards/46986414/printings'])
+    expect((menu.props('items') as Array<{ label: string }>).map(item => item.label))
+      .toEqual(['Set-Code unbekannt', 'LOB-005', 'SDY-006'])
+
+    await menu.vm.$emit('update:modelValue', 'SDY-006')
+    const updated = (component.findComponent(EntryReviewTable).emitted('update:rows') as Array<[EntryRow[]]>).at(-1)![0]
+    expect(buildBulkEntries(updated, { collectionId: '__no_collection__' })[0]!.item).toMatchObject({ setCode: 'SDY-006' })
+    await component.setProps({ rows: updated })
+    expect(component.text()).toContain('SDY-006 gibt es in 2 Seltenheiten. Bitte wähle deine aus.')
+  })
+
+  it('keeps the line\'s set code for a suggested card picked in the catalog, and offers the codes of any other (#208)', async () => {
+    const printing = { setCode: 'SDY-006', setName: 'Starter Deck: Yugi', rarities: ['ur'] }
+    const [bySetCode, byName] = conflictResult.candidates
+    const component = await mountTable(createEntryRows([{ ...conflictResult, candidates: [{ ...bySetCode!, printing }, byName!] }]))
+    expect(component.find('[data-testid="entry-printing"]').exists()).toBe(false)
+
+    await findButton(component, 'Katalog')!.trigger('click')
+    const pick = async (card: { id: number, name: string }) => {
+      component.findComponent({ name: 'InventoryCatalogCardPicker' }).vm
+        .$emit('select', { ...card, nameDe: null, type: 'Normal Monster', imageUrlSmall: null })
+      await nextTick()
+      return (component.findComponent(EntryReviewTable).emitted('update:rows') as Array<[EntryRow[]]>).at(-1)![0]
+    }
+    expect((await pick({ id: 46986414, name: 'Dark Magician' }))[0]).toMatchObject({ selectedCardId: 46986414, printing, rarity: 'ur', conflict: false })
+
+    const other = await pick({ id: 83764718, name: 'Monster Reborn' })
+    expect(other[0]).toMatchObject({ selectedCardId: 83764718, printing: null, rarity: null })
+    await component.setProps({ rows: other })
+    expect(component.find('[data-testid="entry-printing"]').exists()).toBe(true)
+  })
+
+  it('removes a row through its remove button', async () => {
     const component = await mountTable(createEntryRows([exactResult, noMatchResult]))
 
     const remove = component.findAll('button').find(button => button.attributes('aria-label')?.includes('entfernen'))
@@ -535,6 +603,8 @@ describe('Schnellerfassung page', () => {
     expect(text).toContain('Dark Magician · Exact 100%')
     expect(text).toContain('Normal Monster')
     expect(component.find('[aria-label="Collection for Dark Magician"]').exists()).toBe(true)
+    expect(text).toContain('Set code unknown')
+    expect(text).toContain('Rarity unknown')
     expect(text).toContain('Save resolved only')
     expect(text).not.toMatch(/gesamt|sicher|Treffer|Standard|Neuwertig|Zustand|Sammlung/)
   })

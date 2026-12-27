@@ -493,6 +493,7 @@ export const CATALOG_FIXTURE_SETS: CatalogSetRow[] = [
   { id: 'battles-of-legend-armageddon', name: 'Battles of Legend: Armageddon' },
   { id: 'legendary-collection', name: 'Legendary Collection' },
   { id: 'legendary-collection-25th-anniversary-edition', name: 'Legendary Collection: 25th Anniversary Edition' },
+  { id: 'legendary-dragon-decks', name: 'Legendary Dragon Decks' },
 ]
 
 // A printing row keyed like the sync keys it (`printingKey`, ADR 0034).
@@ -528,6 +529,8 @@ export const CATALOG_FIXTURE_PRINTINGS: CatalogPrintingRow[] = [
   // One set code in two rarities, the second without a rarity code (ADR 0034).
   printing(CATALOG_FIXTURE_IDS.blueEyesWhiteDragon, 'legendary-collection', 'LC01-EN004', 'Ultra Rare', 'UR', '3.10'),
   printing(CATALOG_FIXTURE_IDS.blueEyesWhiteDragon, 'legendary-collection-25th-anniversary-edition', 'LC01-EN004', 'Quarter Century Secret Rare', null, '24.99'),
+  // A set code with an extra letter (#208).
+  printing(CATALOG_FIXTURE_IDS.darkMagician, 'legendary-dragon-decks', 'LEDD-ENA01', 'Common', 'C', '1.02'),
 ]
 
 export const CATALOG_FIXTURE_IMAGES: CatalogCardImageRow[] = [

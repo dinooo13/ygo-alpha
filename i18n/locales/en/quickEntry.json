@@ -82,9 +82,6 @@
       "collectionFor": "Collection for {line}",
       "noSuggestions": "No suggestions — please search the catalog.",
       "catalog": "Catalog",
-      "printing": "Printing {setCode}:",
-      "printingFor": "Printing for {line}",
-      "pickRarity": "Pick a rarity...",
       "severalRarities": "{setCode} comes in {count} rarities. Please pick yours."
     },
     "justSaved": {

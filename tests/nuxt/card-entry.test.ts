@@ -101,6 +101,15 @@ describe('parseEntryLine', () => {
     expect(parseEntryLine('LDS2-EN018')).toMatchObject({ query: 'LDS2-EN018', setCode: 'LDS2-EN018' })
   })
 
+  it.each(['LEDD-ENA13', 'YGLD-ENB02', 'DB-EN53', 'ABYR-ENSE1'])('reads the set code shape of %s (#208)', (setCode) => {
+    expect(parseEntryLine(`2x ${setCode.toLowerCase()}`)).toMatchObject({ quantity: 2, query: setCode, setCode })
+    expect(parseEntryLine(`Dark Magician (${setCode})`)).toMatchObject({ query: 'Dark Magician', setCode })
+  })
+
+  it.each(['TG-SX1', 'TG1-EM1', 'TGX3-DX2'])('reads the card name %s as a name', (name) => {
+    expect(parseEntryLine(name)).not.toHaveProperty('setCode')
+  })
+
   it('recognizes a bare 8-digit passcode', () => {
     expect(parseEntryLine(' 46986414 ')).toMatchObject({ quantity: 1, query: '46986414', passcode: 46986414 })
     expect(parseEntryLine('2 46986414')).toMatchObject({ quantity: 2, passcode: 46986414 })
@@ -210,6 +219,10 @@ describe('suggestCatalogMatches', () => {
     const [several] = suggestCatalogMatches(db, parseEntryLine('Blue-Eyes White Dragon (LC01-EN004)'))
     expect(several).toMatchObject({ cardId: CATALOG_FIXTURE_IDS.blueEyesWhiteDragon, matchedBy: 'set_code' })
     expect(several!.printing).toMatchObject({ setCode: 'LC01-EN004', rarities: ['ur', 'qcscr'] })
+
+    const [extraLetter] = suggestCatalogMatches(db, parseEntryLine('ledd-ena01'))
+    expect(extraLetter).toMatchObject({ cardId: CATALOG_FIXTURE_IDS.darkMagician, matchedBy: 'set_code' })
+    expect(extraLetter!.printing).toEqual({ setCode: 'LEDD-ENA01', setName: 'Legendary Dragon Decks', rarities: ['c'] })
 
     // Without a set code there is nothing to preselect.
     expect(suggestCatalogMatches(db, parseEntryLine('Dark Magician'))[0]).not.toHaveProperty('printing')
