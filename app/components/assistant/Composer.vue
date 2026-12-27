@@ -301,9 +301,9 @@ function onSubmitClick(event: MouseEvent) {
             >
             <UTooltip :text="t('assistant.composer.removeImage', { index: index + 1 })">
               <UButton
-                icon="i-lucide-trash-2"
+                icon="i-lucide-x"
                 size="xs"
-                color="error"
+                color="neutral"
                 variant="ghost"
                 class="absolute -end-2 -top-2 rounded-full bg-default p-1 ring-1 ring-default hover:bg-elevated active:bg-elevated max-lg:after:absolute max-lg:after:-inset-2.5"
                 :ui="{ leadingIcon: 'size-3.5' }"
