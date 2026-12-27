@@ -167,7 +167,7 @@ test.describe('collections built from the inventory', () => {
     await expect(deleteButton).toBeDisabled()
     await bar.getByRole('button', { name: 'Alle auf dieser Seite' }).click()
     await expect(bar).toContainText('20 Einträge ausgewählt')
-    await page.getByRole('button', { name: 'Page 2' }).click()
+    await page.getByRole('button', { name: 'Seite 2', exact: true }).click()
     await expect(page.getByRole('main').getByRole('checkbox', { name: /auswählen$/ })).toHaveCount(2)
     await page.getByRole('main').getByRole('checkbox', { name: /auswählen$/ }).first().click()
 

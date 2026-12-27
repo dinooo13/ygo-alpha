@@ -3,11 +3,17 @@ import { DOMWrapper, enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { defineComponent, ref } from 'vue'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import ConfirmDialog from '~/components/layout/ConfirmDialog.vue'
+import OwnedCardEditor from '~/components/inventory/OwnedCardEditor.vue'
 import InventoryPage from '~/pages/inventory/index.vue'
 import { mountInApp } from './fixtures/app'
 import { setTestLocale } from './fixtures/locale'
 
 // "Löschen" in the selection bar of the inventory's "Liste" (#217).
+
+// Without a session the auth middleware would send `/inventory?card=` to /login.
+vi.mock('~/utils/session', () => ({
+  getAuthSession: vi.fn(() => Promise.resolve({ session: {}, user: { email: 'fabian@example.com', name: 'Fabian Meyer' } })),
+}))
 
 const toastAdd = vi.hoisted(() => vi.fn())
 mockNuxtImport('useToast', () => () => ({ add: toastAdd }))
@@ -21,12 +27,12 @@ const PageWithConfirmDialog = defineComponent({
   template: '<div><InventoryPage /><ConfirmDialog /></div>',
 })
 
-function row(id: string, cardName: string, quantity: number) {
-  return { id, catalogCardId: 1, collectionId: null, quantity, note: null, cardName, cardType: 'Normal Monster', imageUrlSmall: null }
+function row(id: string, cardName: string, quantity: number, catalogCardId = 1) {
+  return { id, catalogCardId, collectionId: null, quantity, note: null, cardName, cardType: 'Normal Monster', imageUrlSmall: null }
 }
 
 beforeEach(() => {
-  inventory.data = ref({ total: 2, items: [row('row-1', 'Dark Magician', 3), row('row-2', 'Pot of Greed', 1)] })
+  inventory.data = ref({ total: 2, items: [row('row-1', 'Dark Magician', 3), row('row-2', 'Pot of Greed', 1, 2)] })
 })
 
 afterEach(() => {
@@ -43,13 +49,13 @@ enableAutoUnmount(afterEach)
 // UModal teleports its content to <body>.
 const body = () => new DOMWrapper(document.body)
 
-async function mountSelecting() {
-  const page = await mountInApp(PageWithConfirmDialog)
+async function mountSelecting(route?: string) {
+  const page = await mountInApp(PageWithConfirmDialog, { route })
   const button = (label: string) => page.findAll('button').find(candidate => candidate.text() === label)!
   await button('Auswählen').trigger('click')
   const select = (name: string) => page.find(`[aria-label="${name} auswählen"]`).trigger('click')
   const answer = async (label: string) => {
-    await body().findAll('[role="dialog"] button').find(candidate => candidate.text() === label)!.trigger('click')
+    await body().findAll('[role="dialog"] button').findLast(candidate => candidate.text() === label)!.trigger('click')
     await flushPromises()
   }
   return { page, button, select, answer }
@@ -106,14 +112,48 @@ describe('deleting selected inventory rows', () => {
     expect(button('Löschen').attributes('disabled')).toBeUndefined()
   })
 
-  it('asks about the copies there are now when a selected row changed', async () => {
-    const { button, select } = await mountSelecting()
+  it('drops only the rows that are gone, so the rest can be deleted', async () => {
+    vi.stubGlobal('$fetch', vi.fn(async () => {
+      throw { data: { statusCode: 404, data: { code: 'owned_cards_not_found', params: { ids: ['row-1'] } } } }
+    }))
+    const { page, button, select, answer } = await mountSelecting()
+
     await select('Dark Magician')
-
-    inventory.data.value = { total: 1, items: [row('row-1', 'Dark Magician', 5)] }
-    await flushPromises()
+    await select('Pot of Greed')
     await button('Löschen').trigger('click')
+    await answer('Bestätigen')
 
-    expect(body().text()).toContain('1 Eintrag mit 5 Kopien löschen?')
+    expect(page.text()).toContain('1 Eintrag ausgewählt')
+    await button('Löschen').trigger('click')
+    expect(body().text()).toContain('1 Eintrag mit 1 Kopie löschen?')
+  })
+
+  it('follows what the detail panel does to selected rows, also ones on another page', async () => {
+    let stored = [row('row-1', 'Dark Magician', 40)]
+    vi.stubGlobal('$fetch', vi.fn(async (url: string) => {
+      if (url === '/api/inventory') return { items: stored, total: stored.length }
+      throw new Error(`unexpected ${url}`)
+    }))
+    const { page, button, select, answer } = await mountSelecting('/inventory?card=1')
+    await select('Dark Magician')
+    await select('Pot of Greed')
+    // An edited row jumps to the first page, so the shown one may not have it.
+    inventory.data.value = { total: 2, items: [] }
+
+    // The page behind the panel reloads once a burst of edits has settled.
+    const panelWrote = async () => {
+      inventory.refresh.mockClear()
+      page.findComponent(OwnedCardEditor).props('afterWrite')!()
+      await vi.waitFor(() => expect(inventory.refresh).toHaveBeenCalled())
+      await flushPromises()
+    }
+    await panelWrote()
+    await button('Löschen').trigger('click')
+    expect(body().text()).toContain('2 Einträge mit 41 Kopien löschen?')
+    await answer('Abbrechen')
+
+    stored = []
+    await panelWrote()
+    expect(page.text()).toContain('1 Eintrag ausgewählt')
   })
 })
