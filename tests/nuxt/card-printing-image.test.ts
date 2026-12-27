@@ -376,6 +376,16 @@ describe('CardPrintingImage', () => {
       expect(undrawable.image().src).toBe(scan(ALT))
     })
 
+    it('catalog: a quick entry line, which only knows its printing, starts with the artwork picked for it', async () => {
+      const line = { setCode: 'SDY-006', rarity: 'ur', focused: true }
+      const owned = [{ setCode: 'LOB-005', rarity: 'ur', artworkId: ALT_2 }, { setCode: 'SDY-006', rarity: 'ur', artworkId: ALT }]
+      const { wrapper } = await mountImage({ ...several(owned), ownedPrintings: [line] })
+      expect(pressed(wrapper)).toEqual(['Artwork 2'])
+
+      const standard = await mountImage({ ...several(owned), ownedPrintings: [{ ...line, artworkId: null }] })
+      expect(pressed(standard.wrapper)).toEqual(['Standard-Artwork'])
+    })
+
     it('has no picker for one artwork, in the deck editor and in the inventory', async () => {
       for (const props of [{}, { ...several([{ setCode: null, rarity: null, artworkId: ALT }]), variant: 'deck' }, { ...several(), variant: 'inventory' }]) {
         const { wrapper, image } = await mountImage(props)

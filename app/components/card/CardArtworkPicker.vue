@@ -13,14 +13,17 @@ const props = defineProps<{
   artworks: CardArtwork[]
   /** The group's accessible name. */
   label: string
+  modelValue: number | null
 }>()
 
-const model = defineModel<number | null>({ required: true })
+// Every click counts, also on the artwork that is shown: `defineModel` would
+// keep that one to itself.
+const emit = defineEmits<{ 'update:modelValue': [id: number | null] }>()
 
 const { artworkName } = useArtworkName(() => props.artworks)
 
 // An artwork the catalog no longer lists shows the standard one.
-const shown = computed(() => (props.artworks.find(artwork => artwork.id === model.value) ?? props.artworks[0])?.id)
+const shown = computed(() => (props.artworks.find(artwork => artwork.id === props.modelValue) ?? props.artworks[0])?.id)
 </script>
 
 <template>
@@ -38,7 +41,7 @@ const shown = computed(() => (props.artworks.find(artwork => artwork.id === mode
       :aria-label="artworkName(artwork.id)"
       :title="artworkName(artwork.id)"
       class="relative size-11 cursor-pointer overflow-hidden rounded-md bg-elevated ring-1 ring-accented transition-shadow hover:ring-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-pressed:ring-2 aria-pressed:ring-primary"
-      @click="() => { model = index === 0 ? null : artwork.id }"
+      @click="emit('update:modelValue', index === 0 ? null : artwork.id)"
     >
       <CardArtworkThumbnail
         :artwork="artwork"

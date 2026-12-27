@@ -117,6 +117,15 @@ const printings = computed<PrintingItem[]>(() => {
 // or it was the opened row's, whose printing or artwork changed.
 const selection = ref(STANDARD)
 const viewedArtwork = ref<number | null>(null)
+
+/** Quick entry only knows the printing: its copies get the artwork already picked for it. */
+function firstArtwork(first: Owned): number | null {
+  const copies = first.artworkId === undefined
+    ? props.detail?.ownedPrintings?.find(owned => itemValue(owned) === itemValue(first) && pickedArtwork(owned) !== null)
+    : first
+  return copies ? pickedArtwork(copies) : null
+}
+
 const focusedValue = computed(() => focused.value[0] ? itemValue(focused.value[0]) : null)
 
 watch([() => props.detail, printings, focusedValue], ([detail, list, row], [oldDetail, oldList, oldRow]) => {
@@ -126,7 +135,7 @@ watch([() => props.detail, printings, focusedValue], ([detail, list, row], [oldD
     const first = props.variant === 'deck' ? undefined : preferred.value.find(owned => values.has(itemValue(owned)))
     selection.value = first ? itemValue(first) : STANDARD
     if (detail !== oldDetail) {
-      viewedArtwork.value = first ? pickedArtwork(first) : null
+      viewedArtwork.value = first ? firstArtwork(first) : null
     }
   }
 }, { immediate: true })

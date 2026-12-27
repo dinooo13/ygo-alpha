@@ -9,7 +9,7 @@ import type { InventoryListSort } from '../../shared/inventory'
 import type { CardKind } from '../../shared/card-kind'
 import type { AppLocale } from '../../shared/locale'
 import { activeCatalogCard, cardNameMatches, escapedLike, escapeLikeTerm } from './card-name-search'
-import { ownedArtworkIdSql, ownedArtworkNumberSql, ownedImageUrlSql, primaryImageFirst, primaryImageUrlSql } from './card-image-sql'
+import { ownedArtworkDroppedSql, ownedArtworkIdSql, ownedArtworkNumberSql, ownedImageUrlSql, primaryImageFirst, primaryImageUrlSql } from './card-image-sql'
 import { resolvePasscode } from './card-passcode'
 import { cardDescDeSql, cardNameDeSql, cardSortKey } from './card-translation-sql'
 import { assertCollectionOwnedByUser } from './collections'
@@ -1089,6 +1089,7 @@ export function listOwnedCards(db: Db, userId: string, options: InventoryListOpt
       // The picked artwork and its number (ADR 0041), `null` = the standard one.
       artworkId: ownedArtworkIdSql(),
       artworkNumber: ownedArtworkNumberSql(),
+      artworkDropped: ownedArtworkDroppedSql(),
       cardName: catalogCard.name,
       cardNameDe: cardNameDeSql(),
       cardType: catalogCard.type,
