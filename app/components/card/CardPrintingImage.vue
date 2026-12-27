@@ -69,27 +69,23 @@ const items = computed<PrintingItem[]>(() => [
   ...printings.value,
 ])
 
-const preselected = computed(() => {
+function preselected(): string {
   if (props.variant !== 'inventory') {
     return STANDARD
   }
   const [first, ...others] = printings.value
   const focused = printings.value[props.ownedPrintings.findIndex(printing => printing.focused)]
   return (focused ?? (others.length === 0 ? first : undefined))?.value ?? STANDARD
-})
+}
 
-// Null until the user picks something. A pick that is gone (the inventory row
-// got another printing meanwhile) doesn't count any more.
-const picked = ref<string | null>(null)
-watch(() => props.detail, () => {
-  picked.value = null
-})
-const selection = computed({
-  get: () => items.value.some(item => item.value === picked.value) ? picked.value! : preselected.value,
-  set: (value: string) => {
-    picked.value = value
-  },
-})
+// The preselection counts once per card, when its printings are there. Later
+// edits of the inventory rows keep the selection, unless its printing is gone.
+const selection = ref(STANDARD)
+watch([() => props.detail, printings], ([detail], [oldDetail, oldPrintings]) => {
+  if (detail !== oldDetail || !oldPrintings?.length || !items.value.some(item => item.value === selection.value)) {
+    selection.value = preselected()
+  }
+}, { immediate: true })
 
 // A message in the card language, which may differ from the interface's.
 function cardLabel(key: string): string | null {
@@ -117,15 +113,13 @@ function onRetry() {
 </script>
 
 <template>
-  <div
-    class="space-y-4"
-    :aria-busy="state === 'drawing'"
-  >
+  <div class="space-y-4">
     <CardFloatingImage
       :src="drawing?.url ?? src"
       :alt="drawing ? t('card.printing.alt', { name: alt, setCode: drawing.setCode }) : alt"
       :frame="frame"
       :pendulum="pendulum"
+      :aria-busy="state === 'drawing'"
       class="mx-auto w-44 sm:w-52 md:w-full"
     />
 

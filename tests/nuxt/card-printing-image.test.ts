@@ -133,17 +133,20 @@ describe('CardPrintingImage', () => {
       finish = resolve
     }))
     const { wrapper, choose, image, status } = await mountImage()
+    const busy = () => wrapper.find('[aria-busy="true"]')
 
     await choose('LOB-005 (UR)')
     expect(image().src).toBe(STANDARD)
     expect(status()).toBe('Printing wird gezeichnet…')
-    expect(wrapper.find('[aria-busy="true"]').exists()).toBe(true)
+    expect(busy().find('img').exists()).toBe(true)
+    // Screen readers skip status messages in a busy region.
+    expect(busy().find('[role="status"]').exists()).toBe(false)
 
     finish(new Blob(['card']))
     await flushPromises()
     expect(image()).toEqual({ src: 'blob:drawing-1', alt: 'Dunkler Magier, Printing LOB-005' })
     expect(status()).toBe('Aus den Kartendaten gezeichnet, kein Scan.')
-    expect(wrapper.find('[aria-busy="true"]').exists()).toBe(false)
+    expect(busy().exists()).toBe(false)
     expect(drawn()).toMatchObject({ name: 'Dunkler Magier', cardNumber: 'LOB-005', labelLocale: 'de', monsterTypeLine: 'Hexer/Normal' })
 
     await choose('Standardbild')
@@ -194,6 +197,27 @@ describe('CardPrintingImage', () => {
     expect(wrapper.text()).not.toContain('Erneut versuchen')
     // The button is gone; the focus went to the select.
     expect(document.activeElement?.getAttribute('data-testid')).toBe('card-printing')
+    // Its own URL, or a hung request for the artwork would be reused.
+    expect(drawn().artwork).toMatch(/^\/api\/catalog\/artwork\/46986414\?retry=\d+$/)
+  })
+
+  it('counts a broken picture from the cache as a failure, and draws anew on request', async () => {
+    const match = vi.fn(async () => ({ blob: async () => new Blob(['broken']) }))
+    vi.stubGlobal('caches', { open: async () => ({ match }), keys: async () => [], delete: async () => true })
+    vi.spyOn(HTMLImageElement.prototype, 'decode').mockRejectedValueOnce(new DOMException('broken', 'EncodingError'))
+    const { wrapper, choose, image, status } = await mountImage()
+
+    await choose('SDY-006 (UR)')
+    expect(image().src).toBe(STANDARD)
+    expect(status()).toContain('lässt sich gerade nicht zeichnen')
+    expect(urls).toEqual([])
+    expect(renderPrintingCard).not.toHaveBeenCalled()
+
+    await wrapper.findAll('button').find(button => button.text() === 'Erneut versuchen')!.trigger('click')
+    await flushPromises()
+    expect(image().src).toBe('blob:drawing-2')
+    expect(renderPrintingCard).toHaveBeenCalledOnce()
+    expect(match).toHaveBeenCalledOnce()
   })
 
   it('starts over with another card, and cleans up when it goes away', async () => {
@@ -225,12 +249,27 @@ describe('CardPrintingImage', () => {
       expect(drawn().cardNumber).toBe('LOB-005')
     })
 
-    it('starts with the only owned printing, but with none of several', async () => {
-      const { wrapper, selected } = await mountImage({ variant: 'inventory', ownedPrintings: [SDY] })
+    it('starts with none of several printings', async () => {
+      const { selected } = await mountImage({ variant: 'inventory', ownedPrintings: [SDY, LOB] })
+      expect(selected()).toBe('Standardbild')
+    })
+
+    it('starts with the only one, once the rows are there, and keeps it while they are edited', async () => {
+      const { wrapper, selected } = await mountImage({ variant: 'inventory' })
+      await wrapper.setProps({ ownedPrintings: [SDY] })
       expect(selected()).toBe('SDY-006 (UR)')
 
       await wrapper.setProps({ ownedPrintings: [SDY, LOB] })
-      expect(selected()).toBe('Standardbild')
+      await flushPromises()
+      expect(selected()).toBe('SDY-006 (UR)')
+      expect(renderPrintingCard).toHaveBeenCalledOnce()
+    })
+
+    it('keeps the opened row\'s printing when that row is merged into another', async () => {
+      const { wrapper, selected } = await mountImage({ variant: 'inventory', ownedPrintings: [SDY, { ...LOB, focused: true }] })
+
+      await wrapper.setProps({ ownedPrintings: [SDY, LOB] })
+      expect(selected()).toBe('LOB-005')
     })
 
     it('follows the row when its printing changes, but keeps the user\'s own choice', async () => {
