@@ -528,7 +528,9 @@ Opening the assistant to more users (#203, [ADR 0039](adr/0039-assistant-usage-b
 - [x] One model, no picker.
 - [x] A usage budget per user over the last 5 hours, 7 days and 30 days, off by default. The
       composer shows the used share, and when the assistant works again once it is used up.
-- [ ] A calmer look for the thread, composer, conversation list and action cards.
+- [x] A calmer look for the thread, composer, conversation list and action cards: steps fold
+      into one line, a new chat is stored with its first message, conversations are grouped by
+      age, and a proposal shows every change before it is applied.
 
 ### Phase 9: German and English (#34)
 
@@ -637,7 +639,7 @@ Scope:
 - card-frame accents (type colors as stripes and dots, never as the only
   signal), an original card back for missing images and a foil highlight
 - a new app shell, auth hero, dashboard "duelist card", fanned deck tiles,
-  chat bubbles and "activated spell" action cards
+  chat bubbles and "activated spell" action cards (calmer since #203)
 - automated axe checks (both color modes) and a color-mode E2E spec
 
 Product outcome:
