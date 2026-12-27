@@ -13,7 +13,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as schema from '../../server/db/schema'
 import { copyArtworks, createArtworkStore } from '../../server/utils/card-artwork'
 
-const JPEG = Buffer.concat([Buffer.from('ffd8ffe0', 'hex'), Buffer.alloc(5000, 7), Buffer.from('ffd9', 'hex')])
+/** The start, a metadata segment that ends like an embedded thumbnail, then the image data and its end. */
+const JPEG_HEAD = Buffer.from('ffd8ffe10008ffd80000ffd9', 'hex')
+const JPEG = Buffer.concat([JPEG_HEAD, Buffer.from('ffda0002', 'hex'), Buffer.alloc(5000, 7), Buffer.from('ffd9', 'hex')])
 const UPSTREAM = 'https://images.ygoprodeck.com'
 const MB = 1024 * 1024
 
@@ -109,6 +111,7 @@ describe('ensure', () => {
     ['no type', (_req, res) => res.writeHead(200).end(JPEG)],
     ['no JPEG', (_req, res) => res.writeHead(200, { 'content-type': 'image/jpeg' }).end('<html></html>')],
     ['half a JPEG', (_req, res) => res.writeHead(200, { 'content-type': 'image/jpeg' }).end(JPEG.subarray(0, 2000))],
+    ['a JPEG that ends after its thumbnail', (_req, res) => res.writeHead(200, { 'content-type': 'image/jpeg' }).end(JPEG_HEAD)],
     ['an empty body', (_req, res) => res.writeHead(200, { 'content-type': 'image/jpeg' }).end()],
     ['more than 2 MB', (_req, res) => {
       res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': 3 * MB }).end(Buffer.concat([JPEG, Buffer.alloc(3 * MB - JPEG.length)]))

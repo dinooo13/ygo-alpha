@@ -52,6 +52,21 @@ function isCatalogArtwork(db: Db, id: number): boolean {
     && db.select({ id: catalogCardImage.id }).from(catalogCardImage).where(eq(catalogCardImage.id, id)).get() !== undefined
 }
 
+/**
+ * Whether the image has its end marker. The artworks embed a thumbnail with a
+ * marker of its own, so only what follows the start of the scan (FF DA) counts.
+ */
+function isCompleteJpeg(image: Buffer): boolean {
+  if (image.subarray(0, 3).toString('hex') !== 'ffd8ff') {
+    return false
+  }
+  let at = 2
+  while (at + 4 <= image.length && image[at] === 0xFF && image[at + 1] !== 0xDA) {
+    at += 2 + image.readUInt16BE(at + 2)
+  }
+  return image[at] === 0xFF && image.includes(Buffer.from('ffd9', 'hex'), at)
+}
+
 async function download(id: number, fetchImpl: typeof fetch): Promise<Buffer> {
   const signal = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)
   const response = await fetchImpl(`${UPSTREAM}/${id}.jpg`, { redirect: 'error', signal })
@@ -73,11 +88,8 @@ async function download(id: number, fetchImpl: typeof fetch): Promise<Buffer> {
     chunks.push(chunk)
   }
   const image = Buffer.concat(chunks)
-  if (image.subarray(0, 3).toString('hex') !== 'ffd8ff') {
-    throw new Error('the answer is not a JPEG')
-  }
-  if (!image.includes(Buffer.from('ffd9', 'hex'))) {
-    throw new Error('the JPEG has no end')
+  if (!isCompleteJpeg(image)) {
+    throw new Error('the answer is not a complete JPEG')
   }
   return image
 }
