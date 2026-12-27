@@ -71,7 +71,9 @@ function isInThread(draft: AssistantDraft, messages: AssistantUIMessage[]): bool
  * It lives in memory, photos included. A copy in sessionStorage brings it back
  * as a draft, never sent by itself, when the way to the thread becomes a page
  * load: Nuxt does that after a deploy (its chunk-reload plugin). The copy goes
- * when the message was sent (`discard`), became a draft, or on sign-out.
+ * when the message was sent (`discard`), became a draft, or on sign-out; a
+ * failed attempt keeps it (`keep`), and `take` drops it once the thread has the
+ * message.
  */
 export function useAssistantHandoff() {
   const router = useRouter()
@@ -98,6 +100,11 @@ export function useAssistantHandoff() {
     }
   }
 
+  /** The thread couldn't get it to the server: the copy stays, for a reload or a later visit. */
+  function keep(conversationId: string) {
+    waiting.delete(conversationId)
+  }
+
   /**
    * The message that waits for a thread with these stored messages. Nothing for
    * a thread that is still there only because the page the user went to is
@@ -121,5 +128,5 @@ export function useAssistantHandoff() {
     return message ?? (copy && !isInThread(copy, messages) ? { draft: copy, send: false } : null)
   }
 
-  return { give, take, discard }
+  return { give, take, keep, discard }
 }

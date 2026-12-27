@@ -103,6 +103,8 @@ export function controlledUiStream() {
       controller.enqueue(encoder.encode('data: [DONE]\n\n'))
       controller.close()
     },
+    /** The connection breaks midway. */
+    fail: (error: Error) => controller.error(error),
   }
 }
 

@@ -263,7 +263,12 @@ async function open() {
   }
   if (draft) {
     await send(draft)
-    handoff.discard(props.conversationId)
+    if (errorText.value === '') {
+      handoff.discard(props.conversationId)
+    }
+    else {
+      handoff.keep(props.conversationId)
+    }
   }
 }
 

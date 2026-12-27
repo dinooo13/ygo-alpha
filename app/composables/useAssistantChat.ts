@@ -59,7 +59,7 @@ export function hasUnfinishedToolCall(message: AssistantUIMessage | undefined): 
 interface AttemptFailure {
   /** A function, so the text follows a language switch. */
   text: () => string
-  /** The connection broke, so the server may have stored more of the answer than this thread got. */
+  /** It broke off without a word from the server, which may have stored more of the answer than this thread got. */
   isCutOff: boolean
 }
 
@@ -190,7 +190,8 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
    * it stays at the end, to be sent again, or goes back to the composer while
    * another turn runs. The error stays only while the thread still ends with
    * the turn that failed (an answer that broke off before its first part isn't
-   * stored, so then it ends with the question).
+   * stored, so then it ends with the question). After a lost connection a
+   * stored answer is the outcome, complete or flagged as cancelled: no error.
    */
   function applyConversation(data: AssistantUIConversation) {
     const known = new Map(chat.messages.value.map(message => [message.id, message]))
@@ -203,8 +204,11 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
     })
     conversation.value = data.conversation
     chat.messages.value = unsent && !data.running ? [...stored, unsent] : stored
-    const endsWithFailedTurn = failedTail.includes(chat.messages.value.at(-1)?.id)
-    failure.value = failure.value && endsWithFailedTurn ? { ...failure.value, isCutOff: false } : null
+    const last = chat.messages.value.at(-1)
+    const isOutcomeStored = failure.value?.isCutOff === true && last?.role === 'assistant'
+    if (!failedTail.includes(last?.id) || isOutcomeStored) {
+      failure.value = null
+    }
     actionUpdates.value = new Map()
     if (data.running) {
       void follow()
@@ -329,7 +333,7 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
     chat.clearError()
     const code = assistantChatErrorCode(error)
     if (failed && code !== 'budget_exhausted') {
-      failure.value = { text: () => turnErrorText(error), isCutOff: isAssistantConnectionError(error) }
+      failure.value = { text: () => turnErrorText(error), isCutOff: code === undefined && !isAssistantHttpError(error) }
     }
     try {
       if (code === 'budget_exhausted') {
