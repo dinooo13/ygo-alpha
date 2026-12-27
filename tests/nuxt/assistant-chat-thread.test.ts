@@ -80,7 +80,9 @@ function storedQuestion(init: { body: string }): AssistantUIMessage {
 }
 
 /** What the start page hands over, to a thread opened by its own navigation. */
-async function handOver(draft: { text: string, files: Array<{ mediaType: string, url: string }> }) {
+type Draft = { text: string, files: Array<{ mediaType: string, url: string }> }
+
+async function handOver(draft: Draft) {
   const startPage = await mountInApp(defineComponent({
     setup() {
       useAssistantHandoff().give('conv-1', draft)
@@ -608,13 +610,16 @@ describe('AssistantChatThread: the server\'s state wins (#203)', () => {
   const QUESTION: AssistantUIMessage = { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Hallo' }] }
   const ANSWER: AssistantUIMessage = { id: 'a1', role: 'assistant', parts: [{ type: 'text', text: 'Hallo zurück.', state: 'done' }] }
 
-  type Server = { messages: AssistantUIMessage[], running?: boolean, online?: boolean }
+  type Server = { messages: AssistantUIMessage[], running?: boolean, online?: boolean, gone?: boolean }
 
   /** `GET …/messages` answers with `server` as it is then. */
   function stubServer(server: Server, extra: (url: string) => unknown = () => null) {
     const fetchMock = vi.fn((url: string): Promise<unknown> => {
       if (url !== MESSAGES_URL) {
         return Promise.resolve(extra(url))
+      }
+      if (server.gone) {
+        return Promise.reject(Object.assign(new Error('404'), { data: { statusCode: 404, data: { code: 'conversation_not_found' } } }))
       }
       return server.online === false
         ? Promise.reject(new Error('offline'))
@@ -760,6 +765,112 @@ describe('AssistantChatThread: the server\'s state wins (#203)', () => {
     expect(component.find('[data-testid="assistant-thread"]').text()).toContain('Und dann?')
   })
 
+  it('an error is over with the next message, also one from a retry without a connection', async () => {
+    const server: Server = { messages: [] }
+    stubServer(server)
+    const turns = stubTurns(connectionLost, answered)
+    const component = await mountThread()
+    await sendText(component, 'Hallo')
+    await vi.waitFor(() => expect(notice(component).exists()).toBe(true))
+    server.online = false
+    await retry(component)
+    await vi.waitFor(() => expect(notice(component).attributes('data-kind')).toBe('error'))
+
+    await sendText(component, 'Und jetzt?')
+    await vi.waitFor(() => expect(component.text()).toContain('Neue Antwort.'))
+    await flushPromises()
+    expect(turns).toHaveBeenCalledTimes(2)
+    expect(notice(component).exists()).toBe(false)
+    expect(findButton(component, 'Antwort neu erzeugen')).toBeTruthy()
+  })
+
+  it('keeps the error of a turn that failed during a tool call once its stored steps are there; a retry answers it', async () => {
+    const server: Server = { messages: [] }
+    const requests = stubServer(server)
+    const turns = stubTurns((init) => {
+      server.messages = [storedQuestion(init), {
+        id: 'a1',
+        role: 'assistant',
+        parts: [{ type: 'tool-search_catalog', toolCallId: 'c1', state: 'output-error', input: {}, errorText: 'The turn ended before this tool call finished.' }],
+      }]
+      return Promise.resolve(uiStreamResponse([
+        { type: 'start', messageId: 'a1' },
+        { type: 'start-step' },
+        { type: 'tool-input-start', toolCallId: 'c1', toolName: 'search_catalog' },
+        { type: 'error', errorText: 'assistant_busy' },
+      ]))
+    }, answered)
+    const component = await mountThread()
+    await sendText(component, 'Suche')
+    await vi.waitFor(() => expect(component.find('[data-outcome="error"]').exists()).toBe(true), { timeout: 3000 })
+    expect(requests.calls(MESSAGES_URL)).toBe(2)
+    expect(notice(component).attributes('data-kind')).toBe('error')
+    expect(notice(component).text()).toContain('ausgelastet')
+
+    await retry(component)
+    await vi.waitFor(() => expect(component.text()).toContain('Neue Antwort.'))
+    expect(postedBody(turns)).toMatchObject({ trigger: 'regenerate-message', lastMessageId: 'a1' })
+    expect(notice(component).exists()).toBe(false)
+  })
+
+  it('a retry never answers another tab\'s question; that one\'s own state shows', async () => {
+    const server: Server = { messages: [QUESTION] }
+    stubServer(server)
+    const turns = stubTurns(answered)
+    const component = await mountThread()
+    server.messages = [QUESTION, { id: 'u2', role: 'user', parts: [{ type: 'text', text: 'Und das?' }, { type: 'data-image', data: { index: 1 } }] }]
+    await retry(component)
+    await vi.waitFor(() => expect(component.text()).toContain('Und das?'))
+    await flushPromises()
+    expect(turns).not.toHaveBeenCalled()
+    expect(notice(component).text()).toContain('Fotos werden nicht gespeichert')
+
+    server.messages = [QUESTION, { id: 'u2', role: 'user', parts: [{ type: 'text', text: 'Und das?' }] }]
+    component.unmount()
+    const other = await mountThread()
+    server.messages = [...server.messages, { id: 'u3', role: 'user', parts: [{ type: 'text', text: 'Noch eine' }] }]
+    await retry(other)
+    await vi.waitFor(() => expect(other.text()).toContain('Noch eine'))
+    await flushPromises()
+    expect(turns).not.toHaveBeenCalled()
+    // Offered for the new one now.
+    await retry(other)
+    await vi.waitFor(() => expect(other.text()).toContain('Neue Antwort.'))
+    expect(postedBody(turns)).toMatchObject({ trigger: 'regenerate-message', lastMessageId: 'u3' })
+  })
+
+  it('stops waiting for a turn whose conversation was deleted, and says that it is gone', async () => {
+    const server: Server = { messages: [QUESTION], running: true }
+    const requests = stubServer(server)
+    const component = await mountThread()
+    expect(component.text()).toContain('Arbeitet…')
+    server.gone = true
+    await vi.waitFor(() => expect(component.find('[data-testid="assistant-thread"]').exists()).toBe(false), { timeout: 4000 })
+    expect(notice(component).text()).toContain('Unterhaltung nicht gefunden.')
+    expect(component.find('textarea').exists()).toBe(false)
+    expect(emitted(component, 'turnEnd')).toHaveLength(1)
+    const loads = requests.calls(MESSAGES_URL)
+    await new Promise(resolve => setTimeout(resolve, 2300))
+    expect(requests.calls(MESSAGES_URL)).toBe(loads)
+  }, 10_000)
+
+  it.each([
+    ['the start page\'s message', { route: THREAD_ROUTE }, {}, { text: 'Was ist das?', files: [PHOTO] }],
+    ['an old link\'s prompt', {}, { initialPrompt: 'Was ist das?' }, null],
+  ] as const)('puts %s into the composer when the thread it opens has a turn running', async (_label, options, props, draft) => {
+    stubServer({ messages: [QUESTION], running: true })
+    const turns = stubTurns(answered)
+    if (draft) {
+      await handOver({ text: draft.text, files: [...draft.files] })
+    }
+    const component = await mountThread(props, options)
+    await flushPromises()
+    expect(component.text()).toContain('Arbeitet…')
+    expect(component.find('textarea').element.value).toBe('Was ist das?')
+    expect(component.findAll('form img')).toHaveLength(draft ? 1 : 0)
+    expect(turns).not.toHaveBeenCalled()
+  })
+
   it.each(['conversation_changed', 'regenerate_not_allowed'])('loads the thread again when the server refuses to regenerate with %s', async (code) => {
     const server: Server = { messages: [QUESTION, ANSWER] }
     stubServer(server)
@@ -818,6 +929,16 @@ describe('AssistantChatThread: the server\'s state wins (#203)', () => {
     expect(notice(unanswered).text()).toContain(hint)
     expect(findButton(unanswered, retryLabel)).toBeFalsy()
     unanswered.unmount()
+
+    // Cancelled: said once, for the question that can still be asked again.
+    const cancelledAnswer: AssistantUIMessage = { id: 'a1', role: 'assistant', metadata: { cancelled: true }, parts: [] }
+    stubServer({ messages: [question, cancelledAnswer, { ...question, id: 'u2' }, { ...cancelledAnswer, id: 'a2' }] })
+    const cancelled = await mountThread()
+    const notices = cancelled.findAll('[data-testid="assistant-notice"]')
+    expect(notices.map(item => item.attributes('data-kind'))).toEqual(['cancelled', 'cancelled'])
+    expect(notices.map(item => item.text().includes(hint))).toEqual([false, true])
+    expect(findButton(cancelled, retryLabel)).toBeFalsy()
+    cancelled.unmount()
 
     stubServer({ messages: [question, ANSWER] })
     const component = await mountThread()
