@@ -153,6 +153,8 @@ async function settleWish(item: WishlistItemView, wished: number, added: number)
   else {
     await $fetch(`/api/wishlist/${item.id}`, { method: 'PATCH', body: { quantity: left } })
   }
+  // A row answer recorded during a quiet refresh is older than this write.
+  updatedDuringRefresh.delete(item.id)
   return left
 }
 
