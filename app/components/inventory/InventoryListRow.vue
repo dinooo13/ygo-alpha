@@ -193,7 +193,6 @@ const excerpt = computed(() => {
         :name="item.cardName"
         :display-name="displayName"
         size="sm"
-        icon-only
       />
       <UTooltip :text="t('inventory.move.submit')">
         <UButton

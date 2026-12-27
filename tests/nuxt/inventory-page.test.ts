@@ -6,7 +6,7 @@ import CollectionActions from '~/components/collections/CollectionActions.vue'
 import AddToInventoryModal from '~/components/inventory/AddToInventoryModal.vue'
 import InventoryCardTile from '~/components/inventory/InventoryCardTile.vue'
 import InventoryListRow from '~/components/inventory/InventoryListRow.vue'
-import { UTooltip } from '#components'
+import { UButton, UTooltip } from '#components'
 import InventoryPage from '~/pages/inventory/index.vue'
 import { setTestLocale } from './fixtures/locale'
 import { mountInApp } from './fixtures/app'
@@ -396,8 +396,9 @@ describe('Cardmarket link (#185)', () => {
     expect(link.attributes('rel')).toContain('noopener')
     expect(link.attributes('rel')).toContain('noreferrer')
     expect(link.attributes('aria-label')).toBe('Dunkler Magier bei Cardmarket (öffnet in neuem Tab)')
-    // Icon only, with a tooltip (#197): no visible label.
+    // A cart with a tooltip (#199): no visible label.
     expect(link.text()).toBe('')
+    expect(component.findAllComponents(UButton).find(button => button.element === link.element)!.props('icon')).toBe('i-lucide-shopping-cart')
     expect(component.findComponent(UTooltip).props('text')).toBe('Auf Cardmarket ansehen')
 
     // The path language follows the interface language.

@@ -181,11 +181,9 @@ async function remove() {
             class="tap-target relative z-10"
             @click="emit('addToInventory', shownQuantity)"
           />
-          <!-- Icon only on phones, so the three actions fit one line. -->
           <CardMarketLink
             :name="item.name"
             :display-name="cardName(item)"
-            compact
           />
           <LayoutRemoveButton
             :label="t('wishlist.row.remove', { name: cardName(item) })"
