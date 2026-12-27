@@ -86,7 +86,7 @@ const total = computed(() => rows.value.reduce((sum, row) => sum + row.quantity,
 
 function collectionName(collectionId: string | null): string {
   if (collectionId === null) {
-    return t('inventory.breakdown.noCollection')
+    return t('inventory.noCollection')
   }
   return props.collections.find(c => c.id === collectionId)?.name ?? t('inventory.breakdown.unnamedCollection')
 }
@@ -113,11 +113,11 @@ function toOwnedRow(item: OwnedRowResponse): OwnedRow {
 }
 
 const collectionItems = computed(() => [
-  { label: t('inventory.noCollectionOption'), value: NONE },
+  { label: t('inventory.noCollection'), value: NONE },
   ...props.collections.map(c => ({ label: c.name, value: c.id })),
 ])
 
-// The collections the card isn't in yet ("(keine Sammlung)" first).
+// The collections the card isn't in yet ("Ohne Sammlung" first).
 const addItems = computed(() => {
   const used = new Set(rows.value.map(row => row.collectionId))
   const targets: Array<string | null> = [

@@ -33,7 +33,7 @@ const { t } = useI18n()
 const NEW_VALUE = '__new__'
 
 const items = computed(() => [
-  ...(props.allowNone ? [{ label: t('inventory.scope.unassigned'), value: UNASSIGNED_COLLECTION_ID }] : []),
+  ...(props.allowNone ? [{ label: t('inventory.noCollection'), value: UNASSIGNED_COLLECTION_ID }] : []),
   ...props.collections
     .filter(collection => !props.excludeIds.includes(collection.id))
     .map(collection => ({ label: collection.name, value: collection.id })),

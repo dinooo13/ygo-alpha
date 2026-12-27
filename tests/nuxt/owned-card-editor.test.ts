@@ -183,7 +183,7 @@ describe('InventoryOwnedCardEditor', () => {
     expect(component.text()).toContain('×6 ges.')
     expect(component.text()).toContain('Notiz: vorne')
     expect(component.find<HTMLInputElement>('input[aria-label="Anzahl in Binder"]').element.value).toBe('3')
-    expect(component.find('[aria-label="Sammlung ändern (jetzt: (keine Sammlung))"]').exists()).toBe(true)
+    expect(component.find('[aria-label="Sammlung ändern (jetzt: Ohne Sammlung)"]').exists()).toBe(true)
     expect(component.find('[data-focused]').exists()).toBe(false)
   })
 
@@ -191,12 +191,12 @@ describe('InventoryOwnedCardEditor', () => {
     const { server, afterWrite } = await mountEditor([{ id: 'r-none', collectionId: null, quantity: 2, note: null }])
     server.state.hold = true
 
-    await button('Eine Kopie mehr in (keine Sammlung)').trigger('click')
-    await button('Eine Kopie mehr in (keine Sammlung)').trigger('click')
+    await button('Eine Kopie mehr in Ohne Sammlung').trigger('click')
+    await button('Eine Kopie mehr in Ohne Sammlung').trigger('click')
     await flushPromises()
 
     // Optimistic: the field shows 4 already; only the first write is out.
-    expect(body().find<HTMLInputElement>('input[aria-label="Anzahl in (keine Sammlung)"]').element.value).toBe('4')
+    expect(body().find<HTMLInputElement>('input[aria-label="Anzahl in Ohne Sammlung"]').element.value).toBe('4')
     expect(server.calls).toEqual([{ url: '/api/inventory/r-none', method: 'PATCH', body: { quantity: 3 } }])
 
     server.release()
@@ -208,7 +208,7 @@ describe('InventoryOwnedCardEditor', () => {
     expect(server.calls.map(call => call.body)).toEqual([{ quantity: 3 }, { quantity: 4 }])
     expect(server.rows()[0]!.quantity).toBe(4)
     expect(afterWrite).toHaveBeenCalledTimes(2)
-    expect(body().text()).toContain('(keine Sammlung): 4 Kopien')
+    expect(body().text()).toContain('Ohne Sammlung: 4 Kopien')
   })
 
   it('saves a typed quantity', async () => {
@@ -225,7 +225,7 @@ describe('InventoryOwnedCardEditor', () => {
 
     await typeQuantity('Anzahl in Box 1', '0')
     await vi.waitFor(() => {
-      expect(body().text()).toContain('Dunkler Magier aus Box 1 entfernen?')
+      expect(body().text()).toContain('Dunkler Magier aus „Box 1“ entfernen?')
     })
     await textButton('Bestätigen').trigger('click')
     await flushPromises()
@@ -255,7 +255,7 @@ describe('InventoryOwnedCardEditor', () => {
 
     await button('Aus Binder entfernen').trigger('click')
     await vi.waitFor(() => {
-      expect(body().text()).toContain('Dunkler Magier aus Binder entfernen?')
+      expect(body().text()).toContain('Dunkler Magier aus „Binder“ entfernen?')
     })
     await textButton('Bestätigen').trigger('click')
     await flushPromises()
@@ -287,9 +287,9 @@ describe('InventoryOwnedCardEditor', () => {
     await flushPromises()
 
     expect(rowIds(component)).toEqual(['r-none', 'r-binder'])
-    expect(component.find<HTMLInputElement>('input[aria-label="Anzahl in (keine Sammlung)"]').element.value).toBe('3')
+    expect(component.find<HTMLInputElement>('input[aria-label="Anzahl in Ohne Sammlung"]').element.value).toBe('3')
     await vi.waitFor(() => {
-      expect(body().text()).toContain('Mit den Kopien in (keine Sammlung) zusammengelegt.')
+      expect(body().text()).toContain('Mit den Kopien in „Ohne Sammlung“ zusammengelegt.')
     })
   })
 
@@ -297,7 +297,7 @@ describe('InventoryOwnedCardEditor', () => {
     const { component, server } = await mountEditor([{ id: 'r-box', collectionId: 'col-1', quantity: 1, note: null }])
 
     const items = (addMenu(component).props() as { items: unknown }).items as Array<{ label: string, onSelect: () => void }>
-    expect(items.map(item => item.label)).toEqual(['(keine Sammlung)', 'Binder', 'Deckbox'])
+    expect(items.map(item => item.label)).toEqual(['Ohne Sammlung', 'Binder', 'Deckbox'])
 
     items[2]!.onSelect()
     await flushPromises()
@@ -469,7 +469,7 @@ describe('InventoryOwnedCardEditor', () => {
     expect(text).toContain('In your inventory')
     expect(text).toContain('Add to collection')
     expect(text).toContain('Edit note')
-    expect(component.find('[aria-label="Quantity in (no collection)"]').exists()).toBe(true)
+    expect(component.find('[aria-label="Quantity in No collection"]').exists()).toBe(true)
     expect(component.find('[aria-label="One more copy in Binder"]').exists()).toBe(true)
     expect(component.find('[aria-label="Remove from Box 1"]').exists()).toBe(true)
     expect(component.find('[aria-label="Change collection (now: Binder)"]').exists()).toBe(true)
@@ -520,7 +520,7 @@ describe('InventoryOwnedCardEditor', () => {
       await printingSelects(component).find(select => (select.props('modelValue') as typeof SDY).setCode === 'SDY-006')!.vm.$emit('update:modelValue', LOB)
       await flushPromises()
       expect(server.calls.at(-1)).toEqual({ url: '/api/inventory/r-unknown', method: 'PATCH', body: LOB })
-      expect(body().text()).toContain('Mit den Kopien in (keine Sammlung) zusammengelegt.')
+      expect(body().text()).toContain('Mit den Kopien in „Ohne Sammlung“ zusammengelegt.')
       expect(rowIds(component)).toEqual(['r-lob'])
     })
   })

@@ -37,7 +37,7 @@ const allValue = '__all__'
 
 const selectItems = computed(() => [
   { label: t('collections.select.all', { count: n(props.allCount, 'integer') }), value: allValue },
-  { label: t('collections.select.unassigned', { count: n(props.unassignedCount, 'integer') }), value: UNASSIGNED_COLLECTION_ID },
+  { label: t('collections.select.collection', { name: t('inventory.noCollection'), count: n(props.unassignedCount, 'integer') }), value: UNASSIGNED_COLLECTION_ID },
   ...props.collections.map(c => ({ label: t('collections.select.collection', { name: c.name, count: n(c.cardCount, 'integer') }), value: c.id })),
 ])
 

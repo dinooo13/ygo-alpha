@@ -65,17 +65,12 @@ watch(
   { immediate: true },
 )
 
-// A stack's collection as the inventory rows word it.
+// A collection by name, or "Ohne Sammlung".
 function collectionName(collectionId: string | null): string {
   if (collectionId === null) {
-    return t('inventory.breakdown.noCollection')
+    return t('inventory.noCollection')
   }
   return props.collections.find(collection => collection.id === collectionId)?.name ?? t('inventory.breakdown.unnamedCollection')
-}
-
-// The target as the select words it ("Ohne Sammlung").
-function targetName(collectionId: string | null): string {
-  return collectionId === null ? t('inventory.scope.unassigned') : collectionName(collectionId)
 }
 
 // Where the entries come from, when it is one place: that one is no target.
@@ -109,7 +104,7 @@ async function submit() {
       quantity: isSingle.value ? quantity.value : undefined,
       toCollectionId: targetId.value,
     })))
-    const name = targetName(targetId.value)
+    const name = collectionName(targetId.value)
     toast.add({
       title: t('inventory.move.success', { count: n(result.moved, 'integer'), collection: name }, result.moved),
       icon: 'i-lucide-check',

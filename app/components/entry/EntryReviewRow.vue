@@ -109,7 +109,7 @@ const quantityValue = computed({
 // the list (`row.collectionId === null`).
 const collectionItems = computed(() => [
   { label: t('quickEntry.row.useDefault'), value: DEFAULT_VALUE },
-  { label: t('inventory.noCollectionOption'), value: NO_COLLECTION_VALUE },
+  { label: t('inventory.noCollection'), value: NO_COLLECTION_VALUE },
   ...props.collections.map(collection => ({ label: collection.name, value: collection.id })),
 ])
 

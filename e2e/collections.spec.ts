@@ -58,7 +58,7 @@ test.describe('collections on the inventory page', () => {
     await cardButton(page, CARD.darkMagician).click()
     const panel = page.getByRole('dialog')
     const moved = page.waitForResponse(response => response.request().method() === 'PATCH' && response.url().includes('/api/inventory/'))
-    await panel.getByRole('combobox', { name: 'Sammlung ändern (jetzt: (keine Sammlung))' }).click()
+    await panel.getByRole('combobox', { name: 'Sammlung ändern (jetzt: Ohne Sammlung)' }).click()
     await page.getByRole('option', { name: 'Box 1', exact: true }).click()
     expect((await moved).ok()).toBe(true)
     await expect(panel.getByRole('combobox', { name: 'Sammlung ändern (jetzt: Box 1)' })).toBeVisible()
@@ -78,8 +78,8 @@ test.describe('collections on the inventory page', () => {
     await expect(page.locator('article').getByRole('button', { name: CARD.darkMagician, exact: true })).toBeVisible()
     await expect(cardButton(page, CARD.potOfGreed)).toHaveCount(0)
 
-    // "(keine Sammlung)": only the unassigned card, in both views.
-    await pickScope(page, /^\(keine Sammlung\)/)
+    // "Ohne Sammlung": only the unassigned card, in both views.
+    await pickScope(page, /^Ohne Sammlung/)
     await expect(heading).toHaveText('Ohne Sammlung')
     await expect(page).toHaveURL(/view=gallery/)
     await expect(page.locator('article').getByRole('button', { name: CARD.potOfGreed, exact: true })).toBeVisible()

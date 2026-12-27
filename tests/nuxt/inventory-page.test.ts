@@ -70,7 +70,7 @@ describe('inventory page', () => {
     expect(component.find('[data-testid="card-text-excerpt"]').text()).toBe('Kartentext: Der ultimative Hexer in Bezug auf Angriff und Verteidigung.')
     expect(text).toContain('×3')
     // A row without a collection names none (#197).
-    expect(component.find('li').text()).not.toMatch(/keine Sammlung|Ohne Sammlung|Sammlung:/)
+    expect(component.find('li').text()).not.toMatch(/Ohne Sammlung|Sammlung:/)
     expect(text).toContain('Binder 2')
 
     // Reading only: no collection select, no edit or delete buttons.
@@ -102,10 +102,10 @@ describe('inventory page', () => {
     const shown = await mountInApp(InventoryListRow, { props: { item, collectionLabel: 'Box 1', showCollection: true } })
     expect(shown.text()).toContain('Sammlung: Box 1')
 
-    // A row without a collection shows nothing, not "(keine Sammlung)" (#197).
+    // A row without a collection shows nothing, not "Ohne Sammlung" (#197).
     const loose = ownedDarkMagician({ collectionId: null }).items[0] as never
-    const looseRow = await mountInApp(InventoryListRow, { props: { item: loose, collectionLabel: '(keine Sammlung)', showCollection: true } })
-    expect(looseRow.find('li').text()).not.toMatch(/keine Sammlung|Sammlung:/)
+    const looseRow = await mountInApp(InventoryListRow, { props: { item: loose, collectionLabel: 'Ohne Sammlung', showCollection: true } })
+    expect(looseRow.find('li').text()).not.toMatch(/Ohne Sammlung|Sammlung:/)
     expect(looseRow.find('li').text()).toContain('×3')
   })
 
@@ -129,7 +129,7 @@ describe('inventory page', () => {
     await component.find('button[aria-label="Dark Magician verschieben"]').trigger('click')
     await nextTick()
     expect(body().text()).toContain('Karten verschieben')
-    expect(body().text()).toContain('3 Kopien in (keine Sammlung)')
+    expect(body().text()).toContain('3 Kopien in „Ohne Sammlung“')
     expect(body().find('input[name="quantity"]').exists()).toBe(true)
   })
 
@@ -338,7 +338,7 @@ describe('add to inventory modal', () => {
 
 describe('retired card badge (ADR 0019)', () => {
   const listItem = ownedDarkMagician().items[0]!
-  const listProps = { collectionLabel: '(keine Sammlung)', showCollection: true }
+  const listProps = { collectionLabel: 'Ohne Sammlung', showCollection: true }
   const tileItem = {
     catalogCardId: 46986414,
     name: 'Dark Magician',
@@ -372,7 +372,7 @@ describe('retired card badge (ADR 0019)', () => {
 
 describe('Cardmarket link (#185)', () => {
   const listItem = { ...ownedDarkMagician().items[0]!, cardNameDe: 'Dunkler Magier' }
-  const listProps = { collectionLabel: '(keine Sammlung)', showCollection: true }
+  const listProps = { collectionLabel: 'Ohne Sammlung', showCollection: true }
   const tileItem = {
     catalogCardId: 46986414,
     name: 'Dark Magician',
@@ -419,7 +419,7 @@ describe('Cardmarket link (#185)', () => {
     const loose = await mountInApp(InventoryCardTile, {
       props: { item: { ...tileItem, collectionBreakdown: [{ collectionId: null, collectionName: null, quantity: 2 }] } },
     })
-    expect(loose.text()).not.toContain('keine Sammlung')
+    expect(loose.text()).not.toContain('Ohne Sammlung')
     expect(loose.findComponent({ name: 'UBadge' }).exists()).toBe(false)
     const bottom = loose.find('a[href*="cardmarket.com"]').element.parentElement!
     expect(bottom.textContent).toContain('×2 ges.')

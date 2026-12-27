@@ -203,7 +203,7 @@ describe('inventory search panel (Galerie)', () => {
     expect(text).not.toContain('1 Karte')
     expect(text).toContain('×5 ges.')
     expect(text).toContain('Box 1 ×3')
-    expect(text).toContain('(keine Sammlung) ×2')
+    expect(text).toContain('Ohne Sammlung ×2')
 
     // Tiles show the full-size scan, with the small one offered via srcset.
     const image = component.find('img[alt="Blue-Eyes White Dragon"]')

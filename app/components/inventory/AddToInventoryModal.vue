@@ -73,7 +73,7 @@ const isSubmitting = ref(false)
 const errorMessage = ref('')
 
 const collectionItems = computed(() => [
-  { label: t('inventory.noCollectionOption'), value: noCollectionValue },
+  { label: t('inventory.noCollection'), value: noCollectionValue },
   ...(props.collections ?? []).map(collection => ({
     label: collection.name,
     value: collection.id,
