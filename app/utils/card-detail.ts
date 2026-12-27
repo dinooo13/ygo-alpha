@@ -89,7 +89,7 @@ export interface OwnedPrinting {
   setCode: string | null
   /** Rarity key, `null` = unknown. */
   rarity: string | null
-  /** The picked artwork; `null` or left out = the standard one. */
+  /** The picked artwork; `null` = the standard one, left out = not known. */
   artworkId?: number | null
   /** The overlay was opened from a row with these copies: the image starts with them. */
   focused: boolean

@@ -274,6 +274,30 @@ describe('catalog updates', () => {
     expect(list()[0]).toMatchObject({ artworkId: LOWER, imageUrlSmall: small(LOWER), quantity: 3 })
   })
 
+  it('that drop a picked artwork let it go back to the standard one, and join that entry', async () => {
+    await add({ quantity: 2 })
+    const dropped = await add({ artwork_id: LOWER })
+    await sync([{ ...darkMagician, card_images: [image(CARD)] }, oddEyesFixture])
+    expect(list().map(row => [row.artworkId, row.artworkDropped])).toEqual([[null, false], [null, true]])
+
+    await patch(dropped.id, { artwork_id: null })
+    expect(stacks()).toEqual([{ artworkId: null, setCode: null, collectionId: null, quantity: 3 }])
+  })
+
+  it('that make a picked artwork the standard one count its copies as standard', async () => {
+    await add({ quantity: 2 })
+    await add({ quantity: 2, artwork_id: LOWER })
+    await add({ quantity: 3, artwork_id: HIGHER })
+    await sync([{ ...darkMagician, card_images: [image(LOWER), image(HIGHER)] }, oddEyesFixture])
+
+    expect(list().map(row => [row.artworkId, row.artworkNumber, row.artworkDropped, row.imageUrlSmall])).toEqual([
+      [null, null, false, small(LOWER)],
+      [null, null, true, small(LOWER)],
+      [HIGHER, 2, false, small(HIGHER)],
+    ])
+    expect(tile()).toBeNull()
+  })
+
   describe('that renumber the card, and so change its standard artwork', () => {
     const before = { ...darkMagician, card_images: [image(CARD), image(RENUMBERED), image(HIGHER)] }
     const after = { ...darkMagicianRenumberedFixture, card_images: [image(CARD), image(RENUMBERED), image(HIGHER)] }

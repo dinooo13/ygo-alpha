@@ -49,7 +49,7 @@ also change which one is the primary: Dark Magician was renumbered from
    new primary artwork, as before.
 6. **Lists.** `ownedImageUrlSql` gives the image a stack shows,
    `ownedArtworkIdSql` the picked artwork (NULL also when the catalog no longer
-   lists it); the list, the gallery and the shared lists return the id. A
+   lists it, or has made it the standard one); the list, the gallery and the shared lists return the id. A
    gallery tile and a shared list stand for all copies of a card and show the
    artwork with the most copies among those they count
    (`loadMostOwnedArtworks`); the standard one wins a tie.
@@ -79,4 +79,5 @@ also change which one is the primary: Dark Magician was renumbered from
   primary artwork, and quick entry has no picker.
 - An artwork YGOPRODeck doesn't have can't be picked.
 - Two entries can show the same picture after the catalog dropped an artwork.
-  Picking the standard one merges them.
+  Picking the standard one merges them; the panel offers that for such an entry
+  even if the card has only one artwork left (`artworkDropped`).

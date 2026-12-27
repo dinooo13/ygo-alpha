@@ -24,6 +24,7 @@ interface Row {
   setCode?: string | null
   rarity?: string | null
   artworkId?: number | null
+  artworkDropped?: boolean
 }
 
 // The card's set codes (`GET /api/catalog/cards/:id/printings`, ADR 0034).
@@ -582,6 +583,28 @@ describe('InventoryOwnedCardEditor', () => {
       await vi.waitFor(() => {
         expect(body().text()).toContain('Dunkler Magier · Artwork 3 aus „Box 1“ entfernen?')
       })
+    })
+
+    it('a dropped pick can go back to the standard one, also when that is the only one left', async () => {
+      const { component, server } = await mountEditor([entry('r-standard'), { ...entry('r-dropped'), artworkDropped: true }])
+      expect(component.findAll('[data-artwork-select]')).toHaveLength(1)
+
+      server.state.mergeInto = 'r-standard'
+      await button('Artwork: Box 1, Standard-Artwork').trigger('click')
+      await vi.waitFor(() => button('Standard-Artwork'))
+      await button('Standard-Artwork').trigger('click')
+      await flushPromises()
+      expect(server.calls).toEqual([{ url: '/api/inventory/r-dropped', method: 'PATCH', body: { artworkId: null } }])
+      expect(rowIds(component)).toEqual(['r-standard'])
+    })
+
+    it('picking the shown artwork closes the popover and saves nothing', async () => {
+      const { server } = await mountEditor([entry('r-alt', ARTWORKS[1])], {}, ARTWORKS)
+      await button('Artwork: Box 1 · Artwork 2, Artwork 2').trigger('click')
+      await vi.waitFor(() => button('Artwork 2'))
+      await button('Artwork 2').trigger('click')
+      await vi.waitFor(() => expect(body().find('[data-testid="artwork-picker"]').exists()).toBe(false))
+      expect(server.calls).toEqual([])
     })
 
     it('saves a picked one at once, and reports a merge into the entry that has it', async () => {

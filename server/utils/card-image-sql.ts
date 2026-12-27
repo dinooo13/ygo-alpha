@@ -33,16 +33,26 @@ export function primaryImageUrlSql(
 }
 
 // The picked artwork of an owned stack (ADR 0041). `owned_card.artwork_id` can
-// name an image the catalog no longer lists for the card; the stack then shows
-// the standard artwork. These read `owned_card`, which the query selects from
-// or joins unaliased.
+// name an image the catalog no longer lists for the card, or has made the
+// primary one since; the stack then shows the standard artwork. These read
+// `owned_card`, which the query selects from or joins unaliased.
 
 /** The stack's picked artwork, or null when it shows the standard one. */
 export function ownedArtworkIdSql(): SQL<number | null> {
+  const primary = sql`select ${catalogCardImage.id} from ${catalogCardImage}
+    where ${catalogCardImage.cardId} = ${ownedCard.catalogCardId}
+    order by ${sql.join(primaryImageFirst(), sql`, `)}
+    limit 1`
   const subquery = sql`select ${catalogCardImage.id} from ${catalogCardImage}
     where ${catalogCardImage.id} = ${ownedCard.artworkId}
-      and ${catalogCardImage.cardId} = ${ownedCard.catalogCardId}`
+      and ${catalogCardImage.cardId} = ${ownedCard.catalogCardId}
+      and ${catalogCardImage.id} <> (${primary})`
   return sql<number | null>`(${subquery})`
+}
+
+/** Whether the stack has a pick that no longer counts, so picking the standard artwork still changes it. */
+export function ownedArtworkDroppedSql(): SQL<boolean> {
+  return sql`(${ownedCard.artworkId} is not null and ${ownedArtworkIdSql()} is null)`.mapWith(Boolean)
 }
 
 /** The picked artwork's place among the card's images, primary first ("Artwork 2"), or null like `ownedArtworkIdSql`. */

@@ -11,20 +11,21 @@ const props = defineProps<{
   artworks: CardArtwork[]
   /** The stack's label, for the accessible names. */
   label: string
+  modelValue: number | null
 }>()
 
-const model = defineModel<number | null>({ required: true })
+const emit = defineEmits<{ 'update:modelValue': [id: number | null] }>()
 
 const { t } = useI18n()
 const { artworkName } = useArtworkName(() => props.artworks)
 
 const open = ref(false)
-const shown = computed(() => props.artworks.find(artwork => artwork.id === model.value) ?? props.artworks[0]!)
+const shown = computed(() => props.artworks.find(artwork => artwork.id === props.modelValue) ?? props.artworks[0]!)
 const groupLabel = computed(() => t('inventory.artwork.for', { label: props.label }))
 
 function pick(id: number | null) {
   open.value = false
-  model.value = id
+  emit('update:modelValue', id)
 }
 </script>
 
@@ -54,7 +55,7 @@ function pick(id: number | null) {
       <template #content>
         <!-- Five thumbnails a line. -->
         <CardArtworkPicker
-          :model-value="model"
+          :model-value="modelValue"
           :artworks="artworks"
           :label="groupLabel"
           class="max-w-[17.25rem] p-3"

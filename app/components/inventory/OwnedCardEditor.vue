@@ -35,6 +35,8 @@ interface OwnedRow {
   rarity: string | null
   /** The picked artwork, `null` = the standard one (ADR 0041). */
   artworkId: number | null
+  /** It has a pick the catalog dropped: shows the standard one, but isn't the same entry. */
+  artworkDropped: boolean
   quantity: number
   note: string | null
 }
@@ -45,6 +47,7 @@ interface OwnedRowResponse {
   setCode?: string | null
   rarity?: string | null
   artworkId?: number | null
+  artworkDropped?: boolean
   quantity: number
   note: string | null
 }
@@ -132,6 +135,7 @@ function toOwnedRow(item: OwnedRowResponse): OwnedRow {
     setCode: item.setCode ?? null,
     rarity: item.rarity ?? null,
     artworkId: item.artworkId ?? null,
+    artworkDropped: item.artworkDropped ?? false,
     quantity: item.quantity,
     note: item.note,
   }
@@ -292,10 +296,11 @@ function setPrinting(row: OwnedRow, printing: StackPrinting) {
 }
 
 function setArtwork(row: OwnedRow, artworkId: number | null) {
-  if (artworkId === row.artworkId) {
+  if (artworkId === row.artworkId && !row.artworkDropped) {
     return
   }
   row.artworkId = artworkId
+  row.artworkDropped = false
   savePart(row, { artworkId }, 'artwork')
 }
 
@@ -549,7 +554,7 @@ function retry() {
           </div>
 
           <InventoryArtworkSelect
-            v-if="artworks.length > 1"
+            v-if="artworks.length > 1 || (row.artworkDropped && artworks.length > 0)"
             :model-value="row.artworkId"
             :artworks="artworks"
             :label="collectionLabel(row)"
