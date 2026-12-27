@@ -25,8 +25,8 @@ describe('PWA service worker options', () => {
     expect(pwaOptions.workbox?.globIgnores).toContain('assets/**')
   })
 
-  it('keeps the assets for drawn printings (public/card-assets) out of the precache', () => {
-    expect(pwaOptions.workbox?.globIgnores).toContain('card-assets/**')
+  it('keeps drawn printings (public/card-assets and the drawing library) out of the precache', () => {
+    expect(pwaOptions.workbox?.globIgnores).toEqual(expect.arrayContaining(['card-assets/**', '_nuxt/on-demand/**']))
   })
 
   it('does not precache web fonts (they load on demand per unicode range)', () => {

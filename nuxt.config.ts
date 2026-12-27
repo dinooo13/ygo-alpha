@@ -48,7 +48,33 @@ export default defineNuxtConfig({
         'comark/plugins/breaks',
         'comark/plugins/security',
         'comark/utils',
+        // The card detail draws the chosen printing (loaded lazily, ADR 0038).
+        'leafer',
+        'yugioh-card',
       ],
+    },
+    $client: {
+      build: {
+        rolldownOptions: {
+          output: {
+            // The drawing library is 290 KB gzipped and many never need it. In
+            // a folder of its own, pwa.config.ts and the hook below can keep
+            // browsers from loading it ahead of time.
+            chunkFileNames: chunk => chunk.facadeModuleId?.endsWith('/printing-card/renderer.ts')
+              ? '_nuxt/on-demand/[hash].js'
+              : '_nuxt/[hash].js',
+          },
+        },
+      },
+    },
+  },
+  hooks: {
+    'build:manifest': (manifest) => {
+      for (const chunk of Object.values(manifest)) {
+        if (chunk.file.startsWith('on-demand/')) {
+          chunk.prefetch = false
+        }
+      }
     },
   },
   nitro: {

@@ -58,7 +58,8 @@ export const pwaOptions: ModuleOptions = {
     // public/assets holds the local card image set (tens of thousands of
     // files, several GB). It must never end up in the precache manifest.
     // public/card-assets is only needed to draw a printing (ADR 0038).
-    globIgnores: ['assets/**', 'card-assets/**'],
+    // The same goes for _nuxt/on-demand, the drawing library (nuxt.config.ts).
+    globIgnores: ['assets/**', 'card-assets/**', '_nuxt/on-demand/**'],
     // No navigation fallback, in dev or prod. It must be '' and not null or
     // left out: @vite-pwa/nuxt replaces a missing or null value with '/' in
     // dev (`?? '/'`), and in dev vite-plugin-pwa then precaches `/` and

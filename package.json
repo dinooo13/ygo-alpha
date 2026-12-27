@@ -35,9 +35,11 @@
     "comark": "^0.7.0",
     "drizzle-orm": "^0.45.4",
     "h3": "^1.15.11",
+    "leafer": "2.3.6",
     "nuxt": "^4.6.4",
     "vue": "^3.5.45",
-    "vue-router": "^5.4.0"
+    "vue-router": "^5.4.0",
+    "yugioh-card": "2.0.0-beta.4"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
