@@ -12,6 +12,8 @@
       "quantity_invalid": "The quantity must be a whole number of at least 1.",
       "quantity_too_large": "The quantity can be at most {max}.",
       "owned_card_not_found": "This card is no longer in your inventory.",
+      "owned_cards_not_found": "Some selected entries no longer exist. Please select again.",
+      "too_many_entries_to_delete": "Please delete at most {max} entries at once.",
       "items_invalid": "Some lines are invalid.",
       "too_many_lines": "Please process at most {max} different cards at a time.",
       "invalid_decklist": "This deck code couldn't be read.",

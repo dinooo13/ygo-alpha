@@ -118,6 +118,14 @@
       "success": "Moved {count} copy to \"{collection}\" | Moved {count} copies to \"{collection}\"",
       "failed": "The cards couldn't be moved."
     },
+    "delete": {
+      "title": "Delete entries",
+      "entries": "{count} entry | {count} entries",
+      "copies": "{count} copy | {count} copies",
+      "confirm": "Delete {entries} with {copies}?",
+      "success": "Deleted {entries} with {copies}",
+      "failed": "The entries couldn't be deleted."
+    },
     "printing": {
       "label": "Printings",
       "unknown": "Printing unknown",
