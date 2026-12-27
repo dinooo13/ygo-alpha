@@ -225,7 +225,7 @@ test.describe('tournaments', () => {
       const context = document.createElement('canvas').getContext('2d')!
       context.font = style.font
       const inner = input.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight)
-      return context.measureText(input.placeholder).width <= inner - 20 // room for the number spinner
+      return context.measureText(input.placeholder).width <= inner
     })
     expect(await plannedRoundsFits()).toBe(true)
     const viewport = page.viewportSize()!

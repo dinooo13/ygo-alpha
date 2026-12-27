@@ -11,6 +11,7 @@ import type {
   TournamentRoundDto,
   TournamentStandingRow,
 } from '~~/shared/tournaments'
+import { MAX_GAMES_PER_MATCH } from '~~/shared/tournaments'
 import { setTestLocale } from './fixtures/locale'
 
 const state = vi.hoisted(() => ({
@@ -780,6 +781,29 @@ describe('tournament detail page — scoring, results and league table (ADR 0031
 
     await component.find('[aria-label="Spiele Alice"]').setValue('2')
     expect(save().attributes('disabled')).toBeUndefined()
+  })
+
+  it('posts typed game counts as numbers, and nothing but whole numbers up to the limit (#199)', async () => {
+    state.tournament = runningDetail()
+    const fetchMock = vi.fn((_url: string, _options?: Record<string, unknown>) => Promise.resolve(runningDetail()))
+    vi.stubGlobal('$fetch', fetchMock)
+
+    const component = await mountSuspended(TournamentDetailPage)
+    const save = () => component.findAll('button').find(button => button.text() === 'Ergebnis speichern')!.trigger('click')
+
+    for (const typed of ['1e0', '2.5', String(MAX_GAMES_PER_MATCH + 1)]) {
+      await component.find('[aria-label="Spiele Organizer"]').setValue(typed)
+      await save()
+      expect(component.text(), typed).toContain('Das Ergebnis ist ungültig.')
+    }
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    await component.find('[aria-label="Spiele Organizer"]').setValue('2')
+    await component.find('[aria-label="Spiele Alice"]').setValue('')
+    await save()
+    await flushPromises()
+
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: 'PATCH', body: { gamesA: 2, gamesB: 0 } })
   })
 
   it('shows the games-scoring legend and S-N (no draws) for a Swiss tournament', async () => {

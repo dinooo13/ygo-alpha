@@ -24,15 +24,16 @@ const { t } = useI18n()
 const apiError = useApiError()
 
 const isEditing = ref(!props.match.reported)
-const gamesA = ref(props.match.gamesA)
-const gamesB = ref(props.match.gamesB)
+// The score fields as typed (digits-only text fields).
+const gamesA = ref(String(props.match.gamesA))
+const gamesB = ref(String(props.match.gamesB))
 const isSubmitting = ref(false)
 const errorMessage = ref('')
 
 watch(() => props.match, (match) => {
   isEditing.value = !match.reported
-  gamesA.value = match.gamesA
-  gamesB.value = match.gamesB
+  gamesA.value = String(match.gamesA)
+  gamesB.value = String(match.gamesB)
 }, { deep: true })
 
 async function submitResult(a: number, b: number) {
@@ -59,11 +60,20 @@ async function submitResult(a: number, b: number) {
   }
 }
 
-/** `v-model.number` leaves a cleared input as `""`; treat that as 0 rather than posting it. */
+/** The games in a score field: 0 when it is empty, null when it is no whole number up to the limit. */
+function parseGames(raw: string): number | null {
+  const games = raw.trim() === '' ? 0 : parseWholeNumber(raw)
+  return games === null || games > MAX_GAMES_PER_MATCH ? null : games
+}
+const parsedA = computed(() => parseGames(gamesA.value))
+const parsedB = computed(() => parseGames(gamesB.value))
+
 function saveForm() {
-  const a = typeof gamesA.value === 'number' ? gamesA.value : 0
-  const b = typeof gamesB.value === 'number' ? gamesB.value : 0
-  submitResult(a, b)
+  if (parsedA.value === null || parsedB.value === null) {
+    errorMessage.value = t('errors.api.invalid_result')
+    return
+  }
+  submitResult(parsedA.value, parsedB.value)
 }
 
 /**
@@ -72,12 +82,8 @@ function saveForm() {
  * The server rejects them too (`draws_not_allowed`); the quick buttons below
  * are the normal way to report a result and are never gated by this.
  */
-const isTie = computed(() => {
-  const a = typeof gamesA.value === 'number' ? gamesA.value : 0
-  const b = typeof gamesB.value === 'number' ? gamesB.value : 0
-  return a === b
-})
-const isUntouchedZeroZero = computed(() => isTie.value && !gamesA.value && !gamesB.value)
+const isTie = computed(() => parsedA.value !== null && parsedA.value === parsedB.value)
+const isUntouchedZeroZero = computed(() => isTie.value && parsedA.value === 0)
 const saveTitle = computed(() => {
   if (!isTie.value) {
     return undefined
@@ -264,10 +270,10 @@ function onChipClick(slot: 'a' | 'b') {
 
         <div class="flex flex-wrap items-center gap-2">
           <UInput
-            v-model.number="gamesA"
-            type="number"
-            min="0"
-            :max="MAX_GAMES_PER_MATCH"
+            v-model="gamesA"
+            type="text"
+            inputmode="numeric"
+            pattern="[0-9]*"
             size="xs"
             class="w-16"
             :ui="{ base: 'tap-target' }"
@@ -275,10 +281,10 @@ function onChipClick(slot: 'a' | 'b') {
           />
           <span class="text-muted">:</span>
           <UInput
-            v-model.number="gamesB"
-            type="number"
-            min="0"
-            :max="MAX_GAMES_PER_MATCH"
+            v-model="gamesB"
+            type="text"
+            inputmode="numeric"
+            pattern="[0-9]*"
             size="xs"
             class="w-16"
             :ui="{ base: 'tap-target' }"
