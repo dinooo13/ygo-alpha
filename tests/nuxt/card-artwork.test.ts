@@ -1,7 +1,7 @@
 // @vitest-environment node
 // Our own copy of the card artworks (ADR 0038): what is fetched, how often,
 // and that only complete JPEGs are ever stored. The host is a local server.
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer, type RequestListener, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as schema from '../../server/db/schema'
 import { copyArtworks, createArtworkStore } from '../../server/utils/card-artwork'
 
-const JPEG = Buffer.concat([Buffer.from('ffd8ffe0', 'hex'), Buffer.alloc(5000, 7)])
+const JPEG = Buffer.concat([Buffer.from('ffd8ffe0', 'hex'), Buffer.alloc(5000, 7), Buffer.from('ffd9', 'hex')])
 const UPSTREAM = 'https://images.ygoprodeck.com'
 const MB = 1024 * 1024
 
@@ -108,6 +108,7 @@ describe('ensure', () => {
     ['another type', (_req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(JPEG)],
     ['no type', (_req, res) => res.writeHead(200).end(JPEG)],
     ['no JPEG', (_req, res) => res.writeHead(200, { 'content-type': 'image/jpeg' }).end('<html></html>')],
+    ['half a JPEG', (_req, res) => res.writeHead(200, { 'content-type': 'image/jpeg' }).end(JPEG.subarray(0, 2000))],
     ['an empty body', (_req, res) => res.writeHead(200, { 'content-type': 'image/jpeg' }).end()],
     ['more than 2 MB', (_req, res) => {
       res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': 3 * MB }).end(Buffer.concat([JPEG, Buffer.alloc(3 * MB - JPEG.length)]))
@@ -188,13 +189,23 @@ describe('ensure', () => {
     expect(readdirSync(dir)).toEqual(['7.jpg'])
   })
 
-  it('removes temp files of a killed process and keeps the artworks', async () => {
+  it('removes temp files of a killed process, keeps artworks and files being written', async () => {
     await storeWith(jpegResponse).ensure(db, 7)
     writeFileSync(join(dir, '8-abc.tmp'), 'half')
+    writeFileSync(join(dir, '9-abc.tmp'), 'half')
+    const yesterday = new Date(Date.now() - 24 * 60 * 60_000)
+    utimesSync(join(dir, '8-abc.tmp'), yesterday, yesterday)
 
     createArtworkStore(dir)
 
-    expect(readdirSync(dir)).toEqual(['7.jpg'])
+    expect(readdirSync(dir).sort()).toEqual(['7.jpg', '9-abc.tmp'])
+  })
+
+  it('names the reason when no address of the host answers', async () => {
+    const refused = Object.assign(new AggregateError([]), { code: 'ECONNREFUSED' })
+    const store = storeWith(() => Promise.reject(new TypeError('fetch failed', { cause: refused })))
+
+    await expect(store.ensure(db, 7)).rejects.toThrow('ECONNREFUSED')
   })
 
   it('shares one download between parallel requests, also a failing one', async () => {

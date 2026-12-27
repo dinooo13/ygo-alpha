@@ -5,9 +5,11 @@
 // process. A second process on the same folder can at worst fetch an artwork
 // twice: files only appear complete, by a rename.
 import { randomUUID } from 'node:crypto'
-import { existsSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { Readable } from 'node:stream'
+import type { ReadableStream } from 'node:stream/web'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { asc, eq } from 'drizzle-orm'
 import { resolveDbPath, type useDb } from '../db'
@@ -20,6 +22,8 @@ const UPSTREAM = 'https://images.ygoprodeck.com/images/cards_cropped'
 const DOWNLOAD_TIMEOUT_MS = 10_000
 const MAX_ARTWORK_BYTES = 2 * 1024 * 1024
 const RETRY_AFTER_MS = 10 * 60_000
+/** Far longer than a write takes, so another process's temp file is safe. */
+const ABANDONED_AFTER_MS = 60 * 60_000
 
 const MAX_DOWNLOADS = 2
 const MAX_WAITING = 20
@@ -49,11 +53,8 @@ function isCatalogArtwork(db: Db, id: number): boolean {
 }
 
 async function download(id: number, fetchImpl: typeof fetch): Promise<Buffer> {
-  const response = await fetchImpl(`${UPSTREAM}/${id}.jpg`, {
-    redirect: 'error',
-    // Covers the body too, not only the headers.
-    signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
-  })
+  const signal = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)
+  const response = await fetchImpl(`${UPSTREAM}/${id}.jpg`, { redirect: 'error', signal })
   const type = response.headers.get('content-type') ?? 'none'
   if (response.status !== 200 || !response.body || !/^image\/jpeg\s*(;|$)/i.test(type)) {
     response.body?.cancel().catch(() => {})
@@ -62,7 +63,9 @@ async function download(id: number, fetchImpl: typeof fetch): Promise<Buffer> {
 
   const chunks: Uint8Array[] = []
   let size = 0
-  for await (const chunk of response.body) {
+  // The signal again: on Node 22 the one given to fetch can stop covering the
+  // body once garbage was collected, and a stalled download would never end.
+  for await (const chunk of Readable.fromWeb(response.body as ReadableStream, { signal })) {
     size += chunk.length
     if (size > MAX_ARTWORK_BYTES) {
       throw new Error('the image is larger than 2 MB')
@@ -73,13 +76,19 @@ async function download(id: number, fetchImpl: typeof fetch): Promise<Buffer> {
   if (image.subarray(0, 3).toString('hex') !== 'ffd8ff') {
     throw new Error('the answer is not a JPEG')
   }
+  if (!image.includes(Buffer.from('ffd9', 'hex'))) {
+    throw new Error('the JPEG has no end')
+  }
   return image
 }
 
-/** The reason behind a failed fetch or write; `fetch` hides it in `cause`. */
+/**
+ * The reason behind a failed fetch or write; `fetch` hides it in `cause`, and a
+ * host with several addresses fails with an error that has only a code.
+ */
 function reasonOf(error: unknown): string {
   const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error
-  return cause instanceof Error ? cause.message : String(cause)
+  return cause instanceof Error ? cause.message || (cause as NodeJS.ErrnoException).code || cause.name : String(cause)
 }
 
 export function createArtworkStore(dir: string, fetchImpl: typeof fetch = fetch) {
@@ -94,7 +103,10 @@ export function createArtworkStore(dir: string, fetchImpl: typeof fetch = fetch)
 
   // Left behind by a process that was killed while writing.
   for (const name of fileNames().filter(name => name.endsWith('.tmp'))) {
-    rmSync(join(dir, name), { force: true })
+    const written = statSync(join(dir, name), { throwIfNoEntry: false })
+    if (written && Date.now() - written.mtimeMs > ABANDONED_AFTER_MS) {
+      rmSync(join(dir, name), { force: true })
+    }
   }
 
   async function store(id: number, image: Buffer): Promise<void> {
