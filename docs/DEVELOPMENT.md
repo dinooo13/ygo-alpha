@@ -754,4 +754,4 @@ compose.build.yaml    # Compose override that builds the image from the checkout
 
 ## Outlook
 
-A local image proxy/cache for card artwork is planned as follow-up work and is not part of the current state (card images are currently hotlinked from YGOPRODeck).
+Lists, decks and the other pages still hotlink their card images from YGOPRODeck. Only the artwork without a frame has a local copy (see [Card artwork](#card-artwork)).

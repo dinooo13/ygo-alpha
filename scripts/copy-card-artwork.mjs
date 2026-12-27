@@ -118,7 +118,7 @@ while (left > 0) {
   }
   after = batch.next
   // The host is down or the disk is full: more requests won't help.
-  if (batch.copied.length === 0) {
+  if (batch.copied.length === 0 && left > 0) {
     fail(`Stopped: the last ${batch.failed.length} in a row failed. Fix the cause and run again (a failed artwork is
 only tried again after 10 minutes), or skip them with --after ${after}.`)
   }

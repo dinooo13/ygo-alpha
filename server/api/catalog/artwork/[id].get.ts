@@ -32,13 +32,15 @@ export default defineEventHandler(async (event) => {
 
   const { size, mtimeMs } = await stat(path)
   const etag = `"${size.toString(16)}-${Math.floor(mtimeMs).toString(16)}"`
-  setResponseHeaders(event, { 'etag': etag, 'cache-control': 'private, max-age=2592000' })
   const known = getRequestHeader(event, 'if-none-match')?.split(',').map(tag => tag.trim().replace(/^W\//, ''))
-  if (known?.includes(etag)) {
+  // Read before the headers are set, so an error is never sent as cacheable.
+  const image = known?.includes(etag) ? null : await readFile(path)
+  setResponseHeaders(event, { 'etag': etag, 'cache-control': 'private, max-age=2592000' })
+  if (!image) {
     setResponseStatus(event, 304)
     return null
   }
 
   setResponseHeader(event, 'content-type', 'image/jpeg')
-  return readFile(path)
+  return image
 })
