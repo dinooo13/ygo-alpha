@@ -102,5 +102,5 @@ export function getAssistantPrice(model: string): AssistantPrice {
 export function costMicros(tokens: AssistantTokens, price: AssistantPrice): number {
   const micros = (count: number, usdPerMillion: number) => BigInt(count) * BigInt(Math.round(usdPerMillion * 1_000_000))
   const total = micros(tokens.input, price.input) + micros(tokens.cachedInput, price.cachedInput) + micros(tokens.output, price.output)
-  return Number((total + 999_999n) / 1_000_000n)
+  return Number((total + BigInt(999_999)) / BigInt(1_000_000))
 }
