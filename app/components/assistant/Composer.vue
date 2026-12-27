@@ -236,19 +236,18 @@ defineExpose({ restoreDraft, focus, send: onSend, text: () => text.value.trim() 
 
 // On the start page the field is in the server's HTML. What was typed there
 // while the page still loaded is taken out before hydration, which expects an
-// empty field, and put back after it, before what was typed in between.
+// empty field, and put back right after it. Not in `onMounted`: that waits for
+// the whole page, and what is typed or sent until then would lack this text.
 const serverField = import.meta.client && useNuxtApp().isHydrating
   ? document.querySelector<HTMLTextAreaElement>('[data-assistant-composer] textarea')
   : null
 const typedEarly = serverField?.value ?? ''
-if (serverField) {
+if (serverField && typedEarly !== '') {
   serverField.value = ''
+  queueMicrotask(() => {
+    text.value = typedEarly
+  })
 }
-onMounted(() => {
-  if (typedEarly !== '') {
-    text.value = typedEarly + text.value
-  }
-})
 
 /** The button in its "Senden" state: sends even a message of photos only (Enter needs text). */
 function onSubmitClick(event: MouseEvent) {
