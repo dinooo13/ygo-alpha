@@ -128,45 +128,27 @@
       "failed": "Failed"
     },
     "action": {
-      "kind": {
-        "add_to_inventory": "Add cards to the inventory",
-        "create_deck": "Create a new deck",
-        "update_deck_cards": "Change deck cards",
-        "set_deck_format": "Change the deck format"
-      },
-      "status": {
-        "pending": "Waiting for confirmation",
-        "applied": "Applied",
-        "rejected": "Rejected",
-        "failed": "Failed"
-      },
-      "summary": {
-        "add_to_inventory": "Add {count} card to the inventory: {cards} | Add {count} cards to the inventory: {cards}",
-        "create_deck": "Create the new deck \"{name}\" with {count} card | Create the new deck \"{name}\" with {count} cards",
-        "update_deck_cards": "{count} card change to the deck \"{deck}\" | {count} card changes to the deck \"{deck}\"",
-        "set_deck_format": "Change the format of the deck \"{deck}\": {from} → {to}",
-        "cardQuantity": "{name} x{quantity}",
+      "title": {
+        "add_to_inventory": "{count} card for the inventory | {count} cards for the inventory",
+        "create_deck": "New deck “{name}” · {count} card | New deck “{name}” · {count} cards",
+        "update_deck_cards": "{count} change to “{deck}” | {count} changes to “{deck}”",
+        "set_deck_format": "Format of “{deck}”: {from} → {to}",
         "noFormat": "no format"
       },
-      "field": {
-        "name": "Card",
-        "catalogCardId": "Card (ID)",
-        "quantity": "Quantity",
-        "newQuantity": "New quantity",
-        "section": "Section",
-        "collectionId": "Collection",
-        "printing": "Printing"
+      "status": {
+        "pending": "Pending",
+        "applied": "Applied",
+        "rejected": "Rejected",
+        "failed": "Outdated"
       },
+      "outdated": "The proposal no longer fits your data. Nothing was changed.",
+      "unknownDeck": "Deleted deck",
       "unknownCollection": "Unknown collection",
-      "meta": {
-        "name": "Name",
-        "deck": "Deck",
-        "format": "Format",
-        "previousFormat": "Previous format",
-        "newFormat": "New format",
-        "noFormat": "No format",
-        "unknownDeck": "Deleted deck"
-      },
+      "cardById": "Card {id}",
+      "newAmount": "set to {quantity}",
+      "removeCard": "remove",
+      "showAll": "Show all {count}",
+      "showLess": "Show less",
       "preview": {
         "noFormat": "No format",
         "legal": "Legal",
@@ -178,8 +160,6 @@
         "combined": "Preview includes the other proposals in this answer",
         "snapshot": "As of the proposal"
       },
-      "showDetails": "Show details",
-      "hideDetails": "Hide details",
       "apply": "Apply",
       "reject": "Reject",
       "openDeck": "Open deck",

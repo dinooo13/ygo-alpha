@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
+import type { DOMWrapper } from '@vue/test-utils'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import ActionCard from '~/components/assistant/ActionCard.vue'
 import type { AssistantActionView } from '~~/shared/assistant-chat'
@@ -32,6 +33,22 @@ function deckAction(overrides: Partial<AssistantActionView> = {}): AssistantActi
     status: 'pending',
     ...overrides,
   }
+}
+
+type Card = Awaited<ReturnType<typeof mountSuspended>>
+
+function titleOf(component: Card): string {
+  return component.find('[data-testid="action-title"]').text()
+}
+
+/** The change rows as "name details | amount". */
+function rowsOf(component: Card): string[] {
+  return component.findAll('[data-testid="action-changes"] li')
+    .map((row: DOMWrapper<Element>) => Array.from(row.element.children, cell => cell.textContent!.replace(/\s+/g, ' ').trim()).join(' | '))
+}
+
+function buttonOf(component: Card, text: string) {
+  return component.findAll('button').find((button: DOMWrapper<Element>) => button.text().includes(text))
 }
 
 // mountSuspended never unmounts; a later locale switch would re-render every earlier mount (#104).
@@ -67,39 +84,58 @@ describe('AssistantActionCard', () => {
     expect(noFormatCard.find('[data-testid="action-preview"]').text()).toContain('Kein Format')
   })
 
-  it('shows card names instead of catalog ids, and the deck name in the details', async () => {
+  it('shows every change without a click: the card, its section, and its new amount', async () => {
     const component = await mountSuspended(ActionCard, { props: { action: deckAction() } })
-    const toggle = component.findAll('button').find(button => button.text().includes('Details anzeigen'))
-    await toggle!.trigger('click')
+    expect(titleOf(component)).toBe('2 Änderungen an „Magier“')
+    expect(rowsOf(component)).toEqual(['Dark Magician Main | auf 3', 'Pot of Greed Main | entfernen'])
+    // The format the preview was checked in stands with the counts.
+    expect(component.find('[data-testid="action-preview"]').text()).toContain('Streng · Main 41')
 
     const text = component.text()
-    expect(text).toContain('Deck: Magier')
     expect(text).not.toContain('deck-1')
-    expect(text).toContain('Neue Menge')
-    expect(text).toContain('Pot of Greed')
-    expect(text).not.toContain('Karte (ID)')
     expect(text).not.toContain('55144522')
+  })
+
+  it('shows the first five changes, then all of them on request, and folds them again', async () => {
+    const cards = Array.from({ length: 7 }, (_, index) => ({ catalogCardId: index + 1, section: 'main', quantity: 2, name: `Karte ${index + 1}` }))
+    const component = await mountSuspended(ActionCard, { props: { action: deckAction({ kind: 'create_deck', payload: { name: 'Neu', cards } }) } })
+    expect(rowsOf(component)).toHaveLength(5)
+
+    const toggle = buttonOf(component, 'Alle 7 anzeigen')!
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(component.find(`[id="${toggle.attributes('aria-controls')}"]`).exists()).toBe(true)
+    await toggle.trigger('click')
+    expect(rowsOf(component)).toHaveLength(7)
+    expect(rowsOf(component).at(-1)).toBe('Karte 7 Main | ×2')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(toggle.text()).toBe('Weniger anzeigen')
+    await toggle.trigger('click')
+    expect(rowsOf(component)).toHaveLength(5)
+
+    const five = await mountSuspended(ActionCard, { props: { action: deckAction({ kind: 'create_deck', payload: { name: 'Neu', cards: cards.slice(0, 5) } }) } })
+    expect(rowsOf(five)).toHaveLength(5)
+    expect(buttonOf(five, 'anzeigen')).toBeUndefined()
   })
 
   it('shows the deck of a proposal stored without its name by its current name, never its id (#69)', async () => {
     const payload = { deckId: 'deck-1', changes: [{ catalogCardId: 46986414, section: 'main', quantity: 3, name: 'Dark Magician' }] }
     const named = await mountSuspended(ActionCard, { props: { action: deckAction({ payload, display: { deckName: 'Magier (neu)' } }) } })
-    await named.findAll('button').find(button => button.text().includes('Details anzeigen'))!.trigger('click')
-    expect(named.text()).toContain('Deck: Magier (neu)')
+    expect(titleOf(named)).toBe('1 Änderung an „Magier (neu)“')
     expect(named.text()).not.toContain('deck-1')
+    expect(named.text()).not.toContain('Gelöschtes Deck')
 
     const gone = await mountSuspended(ActionCard, { props: { action: deckAction({ payload, display: { deckName: null } }) } })
-    await gone.findAll('button').find(button => button.text().includes('Details anzeigen'))!.trigger('click')
-    expect(gone.text()).toContain('Deck: Gelöschtes Deck')
+    expect(titleOf(gone)).toBe('2 Kartenänderung(en) an Deck "Magier"')
+    expect(gone.text()).toContain('Gelöschtes Deck')
     expect(gone.text()).not.toContain('deck-1')
   })
 
-  it('shows collections by name, "Unbekannte Sammlung" for a gone one, never their ids (#69)', async () => {
+  it('shows printings and collections, "Unbekannte Sammlung" for a gone one, never their ids (#69)', async () => {
     const action = deckAction({
       kind: 'add_to_inventory',
       payload: {
         items: [
-          { catalogCardId: 1, name: 'Dark Magician', quantity: 1, collectionId: 'col-1' },
+          { catalogCardId: 1, name: 'Dark Magician', quantity: 1, collectionId: 'col-1', setCode: 'LC01-EN004', rarity: 'QCScR', printing: 'LC01-EN004 (QCScR)' },
           { catalogCardId: 2, name: 'Pot of Greed', quantity: 1, collectionId: 'col-gone' },
           { catalogCardId: 3, name: 'Kuriboh', quantity: 1, collectionId: null },
         ],
@@ -107,13 +143,87 @@ describe('AssistantActionCard', () => {
       display: { collectionNames: { 'col-1': 'Box 1', 'col-gone': null } },
     })
     const component = await mountSuspended(ActionCard, { props: { action } })
-    await component.findAll('button').find(button => button.text().includes('Details anzeigen'))!.trigger('click')
-    const text = component.text()
-    expect(text).toContain('Box 1')
-    expect(text).toContain('Unbekannte Sammlung')
-    expect(text).not.toContain('col-1')
-    expect(text).not.toContain('col-gone')
-    expect(text).not.toContain('null')
+    expect(titleOf(component)).toBe('3 Karten zum Inventar')
+    expect(rowsOf(component)).toEqual([
+      'Dark Magician LC01-EN004 (QCScR) · Box 1 | ×1',
+      'Pot of Greed Unbekannte Sammlung | ×1',
+      'Kuriboh | ×1',
+    ])
+  })
+
+  describe('states', () => {
+    it.each([
+      ['pending', 'Offen'],
+      ['applied', 'Übernommen'],
+      ['rejected', 'Verworfen'],
+      ['failed', 'Veraltet'],
+    ] as const)('shows %s as a badge, on the same surface', async (status, label) => {
+      const component = await mountSuspended(ActionCard, { props: { action: deckAction({ status }) } })
+      expect(component.find('[data-testid="action-status"]').text()).toBe(label)
+      expect(component.find('[data-testid="assistant-action"]').classes()).toEqual(expect.arrayContaining(['bg-default', 'ring-default', 'rounded-xl', 'shadow-panel']))
+      expect(component.find('[data-testid="action-outdated"]').exists()).toBe(status === 'failed')
+      expect(Boolean(buttonOf(component, 'Übernehmen'))).toBe(status === 'pending')
+      expect(Boolean(buttonOf(component, 'Verwerfen'))).toBe(status === 'pending')
+    })
+
+    it('says of an outdated proposal that nothing was changed, without the technical error', async () => {
+      const component = await mountSuspended(ActionCard, { props: { action: deckAction({ status: 'failed', result: { error: 'Deck not found' } }) } })
+      expect(component.find('[data-testid="action-outdated"]').text()).toBe('Der Vorschlag passt nicht mehr zu deinen Daten. Es wurde nichts geändert.')
+      expect(component.text()).not.toContain('Deck not found')
+    })
+  })
+
+  describe('focus and errors', () => {
+    afterEach(() => vi.unstubAllGlobals())
+
+    async function mountPending(answer: () => Promise<unknown>) {
+      vi.stubGlobal('$fetch', vi.fn(answer))
+      const action = ref(deckAction())
+      const component = await mountSuspended(defineComponent({
+        setup: () => () => h('div', [
+          h(ActionCard, { action: action.value, onUpdated: (view: AssistantActionView) => { action.value = view } }),
+          h('input'),
+        ]),
+      }), { attachTo: document.body })
+      return component
+    }
+
+    it.each([['Übernehmen', 'applied'], ['Verwerfen', 'rejected']] as const)('"%s": the card takes the focus when its buttons are gone', async (label, status) => {
+      const component = await mountPending(() => Promise.resolve({ action: deckAction({ status }) }))
+      const button = buttonOf(component, label)!
+      ;(button.element as HTMLElement).focus()
+      await button.trigger('click')
+      await flushPromises()
+      expect(buttonOf(component, label)).toBeUndefined()
+      const card = component.find('[data-testid="assistant-action"]')
+      expect(document.activeElement).toBe(card.element)
+      // Its name is what it changes and its new status.
+      const name = card.attributes('aria-labelledby')!.split(' ').map(id => document.getElementById(id)!.textContent!.trim())
+      expect(name).toEqual(['2 Änderungen an „Magier“', status === 'applied' ? 'Übernommen' : 'Verworfen'])
+    })
+
+    it('leaves the focus where the user moved it meanwhile', async () => {
+      let answer!: (value: unknown) => void
+      const component = await mountPending(() => new Promise((resolve) => { answer = resolve }))
+      await buttonOf(component, 'Übernehmen')!.trigger('click')
+      expect(buttonOf(component, 'Verwerfen')!.attributes('disabled')).toBeDefined()
+      const input = component.find('input').element
+      input.focus()
+      answer({ action: deckAction({ status: 'applied' }) })
+      await flushPromises()
+      expect(document.activeElement).toBe(input)
+    })
+
+    it('shows an error as an alert next to the buttons, which work again', async () => {
+      const component = await mountPending(() => Promise.reject(new Error('offline')))
+      const button = buttonOf(component, 'Übernehmen')!
+      ;(button.element as HTMLElement).focus()
+      await button.trigger('click')
+      await flushPromises()
+      expect(component.find('[role="alert"]').text()).toBe('Der Vorschlag konnte nicht übernommen werden.')
+      expect(buttonOf(component, 'Übernehmen')!.attributes('disabled')).toBeUndefined()
+      expect(document.activeElement).toBe(button.element)
+    })
   })
 
   describe('the preview\'s deck warnings (#148)', () => {
@@ -218,12 +328,11 @@ describe('AssistantActionCard', () => {
     })
   })
 
-  it('keeps the title readable: the status badge wraps under it instead of cutting it off', async () => {
-    const component = await mountSuspended(ActionCard, { props: { action: deckAction({ kind: 'set_deck_format' }) } })
+  it('keeps the title readable: it wraps next to the badge instead of being cut off', async () => {
+    const component = await mountSuspended(ActionCard, { props: { action: deckAction() } })
     const title = component.find('[data-testid="action-title"]')
-    expect(title.text()).toBe('Deck-Format ändern')
-    expect(title.element.parentElement!.className).toContain('flex-wrap')
-    expect(title.html()).not.toContain('truncate')
+    expect(title.classes()).toContain('wrap-break-word')
+    expect(title.classes()).not.toContain('truncate')
   })
 
   it('renders an older action without preview or names as before', async () => {
@@ -233,10 +342,8 @@ describe('AssistantActionCard', () => {
       },
     })
     expect(component.find('[data-testid="action-preview"]').exists()).toBe(false)
-    const toggle = component.findAll('button').find(button => button.text().includes('Details anzeigen'))
-    await toggle!.trigger('click')
-    expect(component.text()).toContain('Karte (ID)')
-    expect(component.text()).toContain('46986414')
+    expect(titleOf(component)).toBe('2 Kartenänderung(en) an Deck "Magier"')
+    expect(rowsOf(component)).toEqual(['Karte 46986414 Main | auf 1'])
   })
 
   it('offers "Deck öffnen" once a create_deck proposal was applied', async () => {
@@ -281,30 +388,22 @@ describe('AssistantActionCard', () => {
     }
   }
 
-  it('shows a set_deck_format proposal: label, summary, preview, and the old/new format in the details', async () => {
+  it('shows a set_deck_format proposal: the old and new format, and the preview', async () => {
     const component = await mountSuspended(ActionCard, { props: { action: formatAction() } })
-    expect(component.text()).toContain('Deck-Format ändern')
-    expect(component.text()).toContain('Format von Deck "Magier" ändern: kein Format → TCG')
+    expect(titleOf(component)).toBe('Format von „Magier“: kein Format → TCG')
     const preview = component.find('[data-testid="action-preview"]')
     expect(preview.exists()).toBe(true)
     expect(preview.text()).toContain('Nicht legal – 1 Problem')
     expect(preview.text()).toContain('Pot of Greed: verboten')
-
-    const toggle = component.findAll('button').find(button => button.text().includes('Details anzeigen'))
-    await toggle!.trigger('click')
-    const text = component.text()
-    expect(text).toContain('Deck: Magier')
-    expect(text).toContain('Bisheriges Format: Kein Format')
-    expect(text).toContain('Neues Format: TCG')
-    expect(component.find('table').exists()).toBe(false)
+    expect(component.find('[data-testid="action-changes"]').exists()).toBe(false)
   })
 
-  it('offers "Deck öffnen" once a set_deck_format proposal was applied', async () => {
-    const pending = await mountSuspended(ActionCard, { props: { action: formatAction() } })
+  it.each([['set_deck_format', formatAction], ['update_deck_cards', deckAction]] as const)('offers "Deck öffnen" once a %s proposal was applied', async (_, proposal) => {
+    const pending = await mountSuspended(ActionCard, { props: { action: proposal() } })
     expect(pending.find('a[href^="/decks/"]').exists()).toBe(false)
 
     const applied = await mountSuspended(ActionCard, {
-      props: { action: formatAction({ status: 'applied', result: { id: 'deck-1', name: 'Magier' } }) },
+      props: { action: proposal({ status: 'applied', result: { id: 'deck-1', name: 'Magier' } }) },
     })
     const link = applied.find('a[href="/decks/deck-1"]')
     expect(link.exists()).toBe(true)
@@ -364,16 +463,13 @@ describe('AssistantActionCard', () => {
   }
 
   describe('in German', () => {
-    it('renders an add_to_inventory summary and rows from the payload, without collector details', async () => {
+    it('renders an add_to_inventory title and rows from the payload, without collector details', async () => {
       const component = await mountSuspended(ActionCard, { props: { action: inventoryAction() } })
-      expect(component.text()).toContain('2 Karten zum Inventar hinzufügen: Dark Magician x2, Pot of Greed x1')
-      expect(component.text()).not.toContain('Add 2 card(s)')
-
-      const toggle = component.findAll('button').find(button => button.text().includes('Details anzeigen'))
-      await toggle!.trigger('click')
-      const headers = component.findAll('th').map(th => th.text())
-      expect(headers).toEqual(['Karte', 'Menge'])
+      // Copies, like the rows' amounts add up.
+      expect(titleOf(component)).toBe('3 Karten zum Inventar')
+      expect(rowsOf(component)).toEqual(['Dark Magician | ×2', 'Pot of Greed | ×1'])
       const text = component.text()
+      expect(text).not.toContain('Add 2 card(s)')
       expect(text).not.toContain('Neuwertig')
       expect(text).not.toContain('1. Auflage')
       expect(text).not.toContain('Near Mint')
@@ -389,13 +485,14 @@ describe('AssistantActionCard', () => {
           }),
         },
       })
-      expect(component.text()).toContain('1 Karte(n) zum Inventar hinzufügen: Dark Magician x2')
+      expect(titleOf(component)).toBe('1 Karte(n) zum Inventar hinzufügen: Dark Magician x2')
+      expect(rowsOf(component)).toEqual(['Karte 46986414 | ×2'])
     })
 
     it('renders preview issues from code + params and built-in format names by id', async () => {
       const component = await mountSuspended(ActionCard, { props: { action: issueDetailsAction() } })
       const text = component.text()
-      expect(text).toContain('Format von Deck "Magier" ändern: GOAT Format → Ohne Banliste')
+      expect(text).toContain('Format von „Magier“: GOAT Format → Ohne Banliste')
       expect(text).toContain('Dark Magician: 4 Kopien im Deck, erlaubt sind 3 Kopien.')
       expect(text).not.toContain('copies are allowed')
     })
@@ -436,15 +533,12 @@ describe('AssistantActionCard', () => {
       return action
     }
 
-    async function detailsText(action: AssistantActionView) {
-      const component = await mountSuspended(ActionCard, { props: { action } })
-      const toggle = component.findAll('button').find(button => button.text().match(/Details anzeigen|Show details/))
-      await toggle!.trigger('click')
-      return component.text()
+    async function cardText(action: AssistantActionView) {
+      return (await mountSuspended(ActionCard, { props: { action } })).text()
     }
 
     it('shows rows, missing cards and issues with German names, English for cards without one', async () => {
-      const text = await detailsText(germanNamesAction())
+      const text = await cardText(germanNamesAction())
       expect(text).toContain('Dunkler Magier')
       expect(text).toContain('Raigeki')
       expect(text).toContain('Dunkler Magier: 3 benötigt, 1 im Besitz')
@@ -453,7 +547,7 @@ describe('AssistantActionCard', () => {
 
     it('shows the English names when the card language is English', async () => {
       useState('card-locale-choice').value = 'en'
-      const text = await detailsText(germanNamesAction())
+      const text = await cardText(germanNamesAction())
       expect(text).toContain('Dark Magician: 3 benötigt, 1 im Besitz')
       expect(text).not.toContain('Dunkler Magier')
     })
@@ -462,33 +556,23 @@ describe('AssistantActionCard', () => {
   describe('in English', () => {
     afterEach(() => setTestLocale('de'))
 
-    it('renders the summary, labels, preview and details in English', async () => {
+    it('renders the title, labels and preview in English', async () => {
       await setTestLocale('en')
       const component = await mountSuspended(ActionCard, { props: { action: issueDetailsAction() } })
       const text = component.text()
-      expect(text).toContain('Change the deck format')
-      expect(text).toContain('Waiting for confirmation')
-      expect(text).toContain('Change the format of the deck "Magier": GOAT Format → No banlist')
+      expect(titleOf(component)).toBe('Format of “Magier”: GOAT Format → No banlist')
+      expect(component.find('[data-testid="action-status"]').text()).toBe('Pending')
       expect(text).toContain('Not legal – 1 issue')
       expect(text).toContain('Dark Magician: 4 copies in the deck; 3 copies are allowed.')
       expect(text).toContain('As of the proposal')
-
-      const toggle = component.findAll('button').find(button => button.text().includes('Show details'))
-      await toggle!.trigger('click')
-      expect(component.text()).toContain('Previous format:')
-      expect(component.text()).toContain('New format:')
-      expect(component.findAll('button').map(button => button.text())).toEqual(expect.arrayContaining(['Hide details', 'Apply', 'Reject']))
+      expect(component.findAll('button').map(button => button.text())).toEqual(['Reject', 'Apply'])
     })
 
     it('renders an add_to_inventory proposal in English, without collector details', async () => {
       await setTestLocale('en')
       const component = await mountSuspended(ActionCard, { props: { action: inventoryAction() } })
-      expect(component.text()).toContain('Add cards to the inventory')
-      expect(component.text()).toContain('Add 2 cards to the inventory: Dark Magician x2, Pot of Greed x1')
-
-      const toggle = component.findAll('button').find(button => button.text().includes('Show details'))
-      await toggle!.trigger('click')
-      expect(component.findAll('th').map(th => th.text())).toEqual(['Card', 'Quantity'])
+      expect(titleOf(component)).toBe('3 cards for the inventory')
+      expect(rowsOf(component)).toEqual(['Dark Magician | ×2', 'Pot of Greed | ×1'])
       expect(component.text()).not.toContain('Near Mint')
       expect(component.text()).not.toContain('1st Edition')
     })
@@ -498,8 +582,13 @@ describe('AssistantActionCard', () => {
       const single = await mountSuspended(ActionCard, {
         props: { action: deckAction({ kind: 'create_deck', payload: { name: 'Solo', cards: [{ catalogCardId: 1, section: 'main', quantity: 1, name: 'X' }] } }) },
       })
-      expect(single.text()).toContain('Create the new deck "Solo" with 1 card')
-      expect(single.text()).not.toContain('1 cards')
+      expect(titleOf(single)).toBe('New deck “Solo” · 1 card')
+    })
+
+    it('tells a card\'s new amount apart from copies that are added', async () => {
+      await setTestLocale('en')
+      const component = await mountSuspended(ActionCard, { props: { action: deckAction() } })
+      expect(rowsOf(component)).toEqual(['Dark Magician Main | set to 3', 'Pot of Greed Main | remove'])
     })
   })
 })

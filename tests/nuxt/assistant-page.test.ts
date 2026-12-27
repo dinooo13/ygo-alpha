@@ -178,8 +178,8 @@ describe('assistant chat page', () => {
     expect(text).toContain('Sucht im Katalog: Dark Magician · 1 Karte')
     expect(text).not.toContain('Ergebnis(se)')
     expect(text).toContain('Ich habe 1 Karte gefunden: Dark Magician.')
-    expect(text).toContain('1 Karte zum Inventar hinzufügen: Dark Magician x2')
-    expect(text).toContain('Wartet auf Bestätigung')
+    expect(text).toContain('2 Karten zum Inventar')
+    expect(text).toContain('Offen')
     expect(component.find('[data-testid="assistant-thread"]').exists()).toBe(true)
 
     const applyButton = findButton(component, 'Übernehmen')
@@ -189,7 +189,7 @@ describe('assistant chat page', () => {
 
     expect(fetchMock).toHaveBeenCalledWith('/api/assistant/chat/actions/action-1/apply', expect.objectContaining({ method: 'POST' }))
     expect(component.text()).toContain('Übernommen')
-    expect(component.text()).not.toContain('Wartet auf Bestätigung')
+    expect(component.text()).not.toContain('Offen')
   })
 
   it('names the deck in tool chips instead of its id, and opens a failed tool to its error', async () => {
