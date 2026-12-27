@@ -314,6 +314,14 @@ Tester-Feedback Nov 2026 (#184): card availability across decks
 - [x] "Fehlende Karten auf die Wunschliste" counts copies held by other physical decks as
   missing; it is off for a virtual deck.
 
+Tester-Feedback Dec 2026 (#195): a test hand in the deck editor, without exporting the deck to
+another tool. A draw simulator only: no probabilities, no card categories.
+
+- [x] "Testhand" in the deck header shuffles the Main Deck as the editor shows it (changes not yet
+  saved included) and draws an opening hand: 5 cards going first, 6 going second. "Karte ziehen"
+  takes the next card of the same shuffle, "Neue Hand" shuffles again; Extra and Side Deck stay
+  out. A deck smaller than the hand shows all its cards, an empty one says so.
+
 ### Phase 4: Rule Formats and Deck Validation
 
 Goal: Support flexible deck legality checks for official and custom formats.

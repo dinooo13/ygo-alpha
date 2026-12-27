@@ -250,6 +250,13 @@ the limits (see [Formate](#formate)). Only structurally invalid writes (unknown
 card, unknown section, negative quantity, more than 99 copies in a single row,
 card in a forbidden section) are rejected.
 
+### Test hand
+
+"Testhand" in the deck header (`DecksDeckTestHand`, #195) draws opening hands. It runs only in
+the browser: `app/utils/test-hand.ts` expands the Main Deck rows into copies, shuffles them
+(Fisher–Yates on `crypto.getRandomValues`) and deals 5 or 6 cards. The rows are the ones the
+editor shows, so queued writes count. Every open deals a new hand; nothing is stored.
+
 ### Import and export
 
 "Deck importieren" on the deck list creates a deck from a pasted list or a `.ydk`

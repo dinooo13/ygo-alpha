@@ -1244,9 +1244,11 @@ const loadErrorDescription = computed(() => (error.value ? apiError(error.value,
             <UButton
               icon="i-lucide-plus"
               :label="t('decks.editor.addCards')"
-              class="tap-target max-sm:w-full lg:hidden"
+              class="tap-target max-md:grow max-sm:basis-1/2 sm:max-md:basis-2/3 lg:hidden"
               @click="openAddPanel"
             />
+            <!-- Draws opening hands from the rows as shown (#195). -->
+            <DecksDeckTestHand :cards="sections.main" />
             <SharingShareButton
               :label="t('decks.editor.share')"
               :visibility="deck.visibility ?? null"
