@@ -20,6 +20,7 @@ import { ASSISTANT_TITLE_MAX_USER_MESSAGES } from '../../shared/assistant-chat'
 import type { AssistantConversationTitleResult } from '../../shared/assistant-chat'
 import type { AssistantUIMessage } from '../../shared/assistant-ui'
 import type { AppLocale } from '../../shared/locale'
+import { getAssistantUsage } from './assistant-budget'
 import { conversationTitleFromText, requireOwnConversation, toConversationSummary } from './assistant-chat'
 import { assistantErrorCode, useAssistantTitleModel } from './assistant-model'
 import type { AssistantTitleModel } from './assistant-model'
@@ -114,8 +115,8 @@ export interface GenerateConversationTitleOptions {
  * Names the conversation with the title model when it may (see the file
  * header): the caller's conversation (else 404), its title still automatic,
  * at most `ASSISTANT_TITLE_MAX_USER_MESSAGES` user messages (bounding the
- * retries of a failing model), a title model configured, something to
- * name, and no generation for it already running. The new title only
+ * retries of a failing model), a title model configured, the usage budget
+ * not used up, something to name, and no generation for it already running. The new title only
  * replaces the title read before the call (a concurrent change wins) and
  * leaves `updatedAt` alone, so the list order stays. `generated` = the title
  * was replaced.
@@ -141,7 +142,8 @@ export async function generateConversationTitle(options: GenerateConversationTit
   }
 
   const titleModel = options.titleModel === undefined ? useAssistantTitleModel() : options.titleModel
-  if (!titleModel) {
+  // Its cost counts toward the user's budget (#203): used up, the title stays.
+  if (!titleModel || getAssistantUsage(db, userId).blocked) {
     return unchanged()
   }
 
