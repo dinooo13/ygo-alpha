@@ -37,6 +37,9 @@
     },
     "thread": {
       "empty": "No messages yet — tell the assistant what it should do for you.",
+      "label": "Conversation",
+      "you": "You:",
+      "assistant": "Assistant:",
       "photo": "Photo {index}",
       "scrollToBottom": "Jump to the end",
       "regenerate": "Regenerate the answer",

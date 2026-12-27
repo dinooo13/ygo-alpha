@@ -37,6 +37,9 @@
     },
     "thread": {
       "empty": "Noch keine Nachrichten — schreib dem Assistenten, was er für dich tun soll.",
+      "label": "Unterhaltung",
+      "you": "Du:",
+      "assistant": "Assistent:",
       "photo": "Foto {index}",
       "scrollToBottom": "Zum Ende springen",
       "regenerate": "Antwort neu erzeugen",

@@ -522,6 +522,55 @@ describe('AssistantChatThread: copy (#203)', () => {
   })
 })
 
+describe('AssistantChatThread: screen readers and the keyboard (#203)', () => {
+  it.each([['de', ['Du:', 'Assistent:']], ['en', ['You:', 'Assistant:']]] as const)('says who wrote a message (%s)', async (locale, speakers) => {
+    await setTestLocale(locale)
+    stubMessages(searchConversation())
+    const component = await mountThread()
+    const first = component.findAll('article').slice(0, 2)
+    expect(first.map(article => article.find('.sr-only').text())).toEqual(speakers)
+    expect(first.map(article => article.text().startsWith(article.find('.sr-only').text()))).toEqual([true, true])
+  })
+
+  it.each([
+    { pointer: 'a mouse', fine: true, target: 'textarea' },
+    { pointer: 'touch', fine: false, target: '[data-testid="assistant-thread"]' },
+  ])('with $pointer, the focus of a clicked "Antwort neu erzeugen" and "Erneut versuchen" goes to $target', async ({ fine, target }) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: fine }))
+    stubMessages(searchConversation())
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(httpErrorResponse(500, 'internal'))))
+    const component = await mountThread()
+    document.body.append(component.element.parentElement ?? component.element)
+
+    for (const label of ['Antwort neu erzeugen', 'Erneut versuchen']) {
+      await vi.waitFor(() => expect(findButton(component, label)).toBeTruthy())
+      const button = findButton(component, label)!
+      ;(button.element as HTMLElement).focus()
+      await button.trigger('click')
+      await flushPromises()
+      expect(document.activeElement).toBe(component.find(target).element)
+    }
+  })
+
+  it('keeps the focus after "Senden" and "Abbrechen", whose button is disabled in between', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    stubMessages([])
+    const stream = controlledUiStream()
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(stream.response)))
+    const component = await mountThread()
+    document.body.append(component.element.parentElement ?? component.element)
+    await component.find('textarea').setValue('langsame antwort')
+
+    for (const label of ['Senden', 'Abbrechen']) {
+      const button = findButton(component, label)!
+      ;(button.element as HTMLElement).focus()
+      await button.trigger('click')
+      await flushPromises()
+      expect(document.activeElement).toBe(component.find('textarea').element)
+    }
+  })
+})
+
 describe('AssistantChatThread: regenerate', () => {
   it('offers "Antwort neu erzeugen" on the last answer while its proposals are pending, not after one was applied', async () => {
     stubMessages(searchConversation(), (url, options) =>

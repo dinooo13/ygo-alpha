@@ -4,6 +4,7 @@ import type { AssistantUIMessage } from '~~/shared/assistant-ui'
 import type { AssistantDraft } from '~/composables/useAssistantChat'
 import { ASSISTANT_COLUMN_CLASS } from '~/utils/assistant-layout'
 import { buildAnswerSegments } from '~/utils/assistant-work-log'
+import { hasMouseAndKeyboard, isFocusLost } from '~/utils/focus'
 
 // One conversation's thread and composer on the AI SDK's chat client and
 // Nuxt UI's chat components (docs/adr/0020-assistant-on-the-ai-sdk.md). Keyed
@@ -63,6 +64,49 @@ const {
       composer.value?.restoreDraft(draft)
     }
   },
+})
+
+const thread = useTemplateRef<HTMLElement>('thread')
+
+/** For a button that is gone or disabled after its click: the focus goes on to the field, or to the thread where that would open a phone's keyboard. */
+function handOnFocus() {
+  if (hasMouseAndKeyboard()) {
+    composer.value?.focus()
+  }
+  else {
+    thread.value?.focus({ preventScroll: true })
+  }
+}
+
+function onSend(draft: AssistantDraft) {
+  // Not when it was sent with Enter.
+  if (document.activeElement instanceof HTMLButtonElement) {
+    handOnFocus()
+  }
+  void send(draft)
+}
+
+function onStop() {
+  handOnFocus()
+  stop()
+}
+
+function onRetry() {
+  handOnFocus()
+  void retry()
+}
+
+function onRegenerate() {
+  handOnFocus()
+  void regenerate()
+}
+
+// The used-up budget locks the field, maybe while the user is in it.
+watch(isBlocked, async (blocked) => {
+  await nextTick()
+  if (blocked && isFocusLost()) {
+    thread.value?.focus({ preventScroll: true })
+  }
 })
 
 const isTurnRunning = computed(() => status.value === 'submitted' || status.value === 'streaming')
@@ -181,7 +225,7 @@ onMounted(async () => {
     composer.value?.restoreDraft(draft)
     return
   }
-  if (started && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+  if (started && hasMouseAndKeyboard()) {
     // The user was typing a moment ago and can go on.
     composer.value?.focus()
   }
@@ -211,9 +255,14 @@ watch(conversation, (summary) => {
       {{ announcement }}
     </p>
 
+    <!-- Not a tab stop of its own: it holds the focus when the control that had it is gone. -->
     <div
+      ref="thread"
+      role="region"
+      :aria-label="t('assistant.thread.label')"
+      tabindex="-1"
       data-testid="assistant-thread"
-      class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain py-4 sm:py-6"
+      class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain py-4 focus:outline-none sm:py-6"
     >
       <div :class="ASSISTANT_COLUMN_CLASS">
         <p
@@ -240,6 +289,7 @@ watch(conversation, (summary) => {
           </template>
 
           <template #content="{ message }">
+            <span class="sr-only">{{ t(message.role === 'user' ? 'assistant.thread.you' : 'assistant.thread.assistant') }}</span>
             <div
               v-if="message.role === 'user'"
               class="flex flex-col items-end gap-1.5"
@@ -304,7 +354,7 @@ watch(conversation, (summary) => {
               <AssistantTurnNotice
                 v-if="noticeOf(message)"
                 v-bind="noticeOf(message)!"
-                @retry="retry"
+                @retry="onRetry"
               />
             </template>
           </template>
@@ -314,7 +364,7 @@ watch(conversation, (summary) => {
               v-if="message.parts !== NOTICE_ONLY"
               :text="textOf(message)"
               :can-regenerate="message.role === 'assistant' && !message.metadata?.cancelled && canRegenerate(message)"
-              @regenerate="regenerate"
+              @regenerate="onRegenerate"
             />
           </template>
         </UChatMessages>
@@ -327,8 +377,8 @@ watch(conversation, (summary) => {
       :status="status"
       :cancelling="isCancelling"
       :usage="usage"
-      @send="send"
-      @stop="stop"
+      @send="onSend"
+      @stop="onStop"
       @refresh-usage="refreshUsage"
     />
   </template>

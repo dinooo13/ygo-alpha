@@ -2,6 +2,7 @@
 import type { AssistantConversationSummary } from '~~/shared/assistant-chat'
 import type { AssistantDraft } from '~/composables/useAssistantChat'
 import { ASSISTANT_COLUMN_CLASS } from '~/utils/assistant-layout'
+import { hasMouseAndKeyboard } from '~/utils/focus'
 
 // The start page (#203): the composer and a few examples. Its first message
 // creates the conversation and moves on to it; until then nothing is stored,
@@ -104,9 +105,9 @@ async function pickExample(text: string) {
   }
 }
 
-/** With a mouse and a keyboard the field is ready to type; on touch it would open the keyboard over the page. */
+/** The field is ready to type. */
 function focusComposer() {
-  if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+  if (hasMouseAndKeyboard()) {
     composer.value?.focus()
   }
 }
