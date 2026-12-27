@@ -238,12 +238,16 @@ nothing is written before it has been confirmed:
   `Dark Magician x3`, `3 Dark Magician`), set codes (`Dark Magician (SDY-006)`
   or a bare `SDY-006`; English codes only, the catalog has no others), and 8-digit passcodes (`46986414`) are recognized
   automatically. The passcode printed on a card also works when YGOPRODeck
-  lists it as an alternate artwork of the card (ADR 0024).
+  lists it as an alternate artwork of the card (ADR 0024). Every typed line is a
+  row of its own, also an identical one, so each copy gets its own rarity (#207).
 - **Decklisten** – the same box reads YDK files, `ydke://` links, YGO Omega deck
   codes and text recipes (see [Decks](#decks)). Header, comment and section lines
-  (`Monster`, `Zauber`, `Extra Deck`, `#main`, `!side`) never become rows, and
-  entries for the same card are merged (across sections) before the 50-line cap, so
-  a YDK with one line per copy fits.
+  (`Monster`, `Zauber`, `Extra Deck`, `#main`, `!side`) never become rows. A code,
+  or a list with a section line, is a deck list: entries for the same card are
+  merged (across sections), so a YDK with one line per copy is one row per card.
+
+A list may have 50 different lines (each is a catalog lookup), and the review
+table holds 200 rows. The page refuses a list that doesn't fit and keeps its text.
 
 The review table preselects certain matches (passcode, set code, exact name)
 and anything scoring at least 0.85, marks weaker hits as "Unsicher" with a

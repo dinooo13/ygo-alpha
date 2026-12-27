@@ -13,7 +13,7 @@
       "description": "One card per line. Quantity, set code or passcode are detected automatically. Identical lines stay separate, so you can pick the rarity for each. Deck lists work too (YDK, ydke://, Omega code, recipe), grouped by card; headings such as “Monster” or “Extra” are skipped.",
       "examples": "Examples:",
       "tooManyLines": "{count} different lines — please process at most {max} at a time.",
-      "tooManyRows": "The list has {count} lines, the review list has room for {free}. Split the list, or save the lines in the review list first.",
+      "tooManyRows": "The list has {count} line, the review list has room for {free}. Split the list, or save the lines in the review list first. | The list has {count} lines, the review list has room for {free}. Split the list, or save the lines in the review list first.",
       "submit": "Recognize cards"
     },
     "queueFull": {
