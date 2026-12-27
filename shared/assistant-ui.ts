@@ -16,6 +16,21 @@ export interface AssistantMessageMetadata {
   createdAt?: string
   /** An answer's model id (the one the user picked, or the vision model for a turn with photos). */
   model?: string
+  /** The answer was cut off by "Abbrechen" (or a closed page); its parts are what came until then (ADR 0039). */
+  cancelled?: boolean
+}
+
+/**
+ * The `providerMetadata` the server adds to a finished reasoning part, under
+ * its own key: how long the model thought. The AI SDK keeps it on the part in
+ * the stream and in the stored message.
+ */
+export const REASONING_METADATA_KEY = 'ygo'
+
+/** How long a reasoning part took, in ms; undefined for one that was cut off or stored before #203. */
+export function reasoningDurationMs(part: { providerMetadata?: Record<string, Record<string, unknown> | undefined> }): number | undefined {
+  const value = part.providerMetadata?.[REASONING_METADATA_KEY]?.durationMs
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
 }
 
 /**

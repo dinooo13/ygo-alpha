@@ -4,7 +4,7 @@
 // UIMessage. What stays ours on top of the SDK: the pre-stream checks and
 // storage (user message, title, the assistant placeholder a proposal's FK
 // needs), the history window, the fallback texts saved into the answer
-// (cut off, no answer, too many steps, cancelled, timeout), the #54 guards
+// (cut off, no answer, too many steps, timeout), the #54 guards
 // against looping tool calls, a proposal ends the turn (ADR 0026), and the
 // error codes the UI translates.
 
@@ -31,6 +31,7 @@ import { assistantConversation, assistantMessage } from '../db/schema'
 import { eq } from 'drizzle-orm'
 import { ASSISTANT_TOOL_NAMES } from '../../shared/assistant-chat'
 import type { AssistantActionView } from '../../shared/assistant-chat'
+import { REASONING_METADATA_KEY } from '../../shared/assistant-ui'
 import type { AssistantToolOutput, AssistantUIMessage, AssistantUIMessagePart } from '../../shared/assistant-ui'
 import type { AppLocale } from '../../shared/locale'
 import {
@@ -298,15 +299,6 @@ export function finalizeParts(parts: AssistantUIMessagePart[]): AssistantUIMessa
   })
 }
 
-/** Appends `suffix` to the last text part (`"<text> <suffix>"`), or as a text part of its own when the message doesn't end in text. */
-export function appendToLastText(parts: AssistantUIMessagePart[], suffix: string): AssistantUIMessagePart[] {
-  const last = parts.at(-1)
-  if (last?.type === 'text' && last.text.trim() !== '') {
-    return [...parts.slice(0, -1), { ...last, text: `${last.text.trimEnd()} ${suffix}`, state: 'done' }]
-  }
-  return [...parts, { type: 'text', text: suffix, state: 'done' }]
-}
-
 // --- The turn ---------------------------------------------------------------------
 
 export interface AssistantTurnOptions {
@@ -321,7 +313,7 @@ export interface AssistantTurnOptions {
   cardLocale: AppLocale
   /** Defaults to `getAssistantLimits()`. */
   limits?: AssistantLimits
-  /** The client going away (a disconnect or "Abbrechen"): the turn stops and saves what it has, marked as cancelled. */
+  /** The client going away (a disconnect or "Abbrechen"): the turn stops and saves what it has, with `metadata.cancelled`. */
   signal?: AbortSignal
   /** The whole turn's deadline; defaults to 5 minutes. */
   turnTimeoutMs?: number
@@ -348,7 +340,8 @@ export interface AssistantTurn {
  * deleted, the empty assistant message is inserted, and the returned stream
  * runs the model. The answer's parts are persisted after every step and at
  * the end, with the fallback texts appended where needed; an answer with no
- * parts at all (a turn that failed right away) is deleted again.
+ * parts at all (a turn that failed right away) is deleted again, unless it was
+ * cancelled: then the thread keeps saying so.
  */
 export function startAssistantTurn(options: AssistantTurnOptions): AssistantTurn {
   const { db, userId, conversationId, request, model, locale, cardLocale } = options
@@ -491,6 +484,7 @@ export function startAssistantTurn(options: AssistantTurnOptions): AssistantTurn
 
     let status: RunStatus = 'done'
     let toolsIgnored = false
+    const reasoningStarts = new Map<string, number>()
     const uiStream = result.toUIMessageStream<AssistantUIMessage>({
       sendReasoning: true,
       sendStart: fields.sendStart,
@@ -536,6 +530,16 @@ export function startAssistantTurn(options: AssistantTurnOptions): AssistantTurn
         writer.write({ ...call, type: 'tool-input-available' })
         continue
       }
+      if (chunk.type === 'reasoning-start') {
+        reasoningStarts.set(chunk.id, performance.now())
+      }
+      const reasoningStart = chunk.type === 'reasoning-end' ? reasoningStarts.get(chunk.id) : undefined
+      if (chunk.type === 'reasoning-end' && reasoningStart !== undefined) {
+        // "Nachgedacht · 4 s", in the stream and (as part of the parts) stored.
+        const durationMs = Math.round(performance.now() - reasoningStart)
+        writer.write({ ...chunk, providerMetadata: { ...chunk.providerMetadata, [REASONING_METADATA_KEY]: { durationMs } } })
+        continue
+      }
       writer.write(chunk)
       if (chunk.type === 'tool-output-available' || chunk.type === 'tool-output-error') {
         for (const view of pendingActions.get(chunk.toolCallId) ?? []) {
@@ -564,8 +568,11 @@ export function startAssistantTurn(options: AssistantTurnOptions): AssistantTurn
     writer.write({ type: 'text-end', id })
   }
 
-  function persist(parts: AssistantUIMessagePart[]) {
-    if (isEmptyAssistantParts(parts)) {
+  function persist(parts: AssistantUIMessagePart[], cancelled: boolean) {
+    if (cancelled) {
+      updateAssistantMessage(db, assistantId, parts, { model: modelId, cancelled: true })
+    }
+    else if (isEmptyAssistantParts(parts)) {
       deleteAssistantMessage(db, assistantId)
     }
     else {
@@ -629,7 +636,7 @@ export function startAssistantTurn(options: AssistantTurnOptions): AssistantTurn
     },
     onEnd: ({ responseMessage, isAborted, isCancelled }) => {
       try {
-        let parts: AssistantUIMessagePart[] = [...responseMessage.parts]
+        const parts: AssistantUIMessagePart[] = [...responseMessage.parts]
         // Proposals whose tool result never reached the stream (the turn
         // ended in between) still belong to this answer; a newer view of a
         // proposal already in the parts replaces it.
@@ -646,11 +653,7 @@ export function startAssistantTurn(options: AssistantTurnOptions): AssistantTurn
           }
         }
         pendingActions.clear()
-        parts = finalizeParts(parts)
-        if (isAborted || isCancelled) {
-          parts = appendToLastText(parts, turnText.cancelledSuffix)
-        }
-        persist(parts)
+        persist(finalizeParts(parts), isAborted || isCancelled === true)
         touchConversation(db, conversationId)
       }
       finally {
