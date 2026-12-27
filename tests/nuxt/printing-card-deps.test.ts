@@ -10,7 +10,7 @@ const { dependencies } = JSON.parse(readFileSync('package.json', 'utf8')) as { d
 
 // Everything a drawing depends on besides the card's data, which is part of
 // its cache key.
-const DRAWN_WITH = { version: 1, hash: '066b8b9827df854c' }
+const DRAWN_WITH = { version: 1, hash: 'c60ab12a4effa7a4' }
 
 describe('drawn printings', () => {
   it('raises PRINTING_CARD_VERSION when the picture can change', () => {

@@ -26,6 +26,28 @@ Platform.image.getRealURL = (url) => {
   return real.startsWith(`${CARD_ASSET_BASE}/`) ? real.replace(/\.png$/, '.webp') : real
 }
 
+// Leafer loads at most six images at once, and queued ones start only when one
+// of these settles. Without a time limit, a request that never ends would block
+// every later drawing. An image that failed loads again for the next card.
+Platform.origin!.loadImage = (src: string, crossOrigin?: string) => new Promise<HTMLImageElement>((resolve, reject) => {
+  const image = new Image()
+  image.crossOrigin = crossOrigin ?? null
+  const timer = setTimeout(() => {
+    // Cancels the request, or the browser would reuse it for the same URL.
+    image.src = ''
+    reject(new Error(`Image timed out: ${src}`))
+  }, TIMEOUT_MS)
+  image.onload = () => {
+    clearTimeout(timer)
+    resolve(image)
+  }
+  image.onerror = (error) => {
+    clearTimeout(timer)
+    reject(error)
+  }
+  image.src = Platform.image.getRealURL(src)
+})
+
 // The library fits a text by condensing its last paragraph, and gives up when
 // the others alone are too tall: about 500 texts, most of them German, ran
 // over ATK/DEF, and others were condensed beyond reading. Smaller print, as on
