@@ -118,9 +118,12 @@ const selectedCard = ref<CatalogCard | null>(null)
 // Patches build on the one still being navigated to, so two in a row (e.g.
 // on load: a stale collection and the old view value) don't undo each other.
 let pendingQuery: LocationQueryRaw | null = null
-function setQuery(patch: LocationQueryRaw) {
+function currentQuery(): LocationQueryRaw {
   const current = pendingQuery ?? route.query
-  const query = { ...current, view: parseView(current.view) ?? mode.value, ...patch }
+  return { ...current, view: parseView(current.view) ?? mode.value }
+}
+function setQuery(patch: LocationQueryRaw) {
+  const query = { ...currentQuery(), ...patch }
   pendingQuery = query
   return router.replace({ query }).finally(() => {
     if (pendingQuery === query) {
@@ -148,8 +151,8 @@ function parseView(value: unknown): InventoryView | null {
 
 // The last used view, for a URL without one. Read from the cookie only once:
 // Nuxt follows cookie changes from other tabs, which must not switch this one.
-// `refresh` renews the year on every page load, also where the browser caps
-// cookies set by scripts (Safari, 7 days).
+// With `refresh` the server renews the year on every page load. The client
+// writes only a change: Safari keeps cookies set by scripts for just 7 days.
 const viewCookie = useCookie<string | null>('inventory_view', { maxAge: 31_536_000, sameSite: 'lax', path: '/', refresh: true })
 const lastView = ref(parseView(viewCookie.value) ?? 'list')
 
@@ -162,7 +165,9 @@ const mode = computed<InventoryView>({
 
 watch(mode, (value) => {
   lastView.value = value
-  viewCookie.value = value
+  if (import.meta.server || viewCookie.value !== value) {
+    viewCookie.value = value
+  }
 }, { immediate: true })
 
 // A positive integer `?card=`, else `null`.
@@ -529,7 +534,7 @@ watch(detailCardId, (id) => {
 function openDetail(context: DetailContext) {
   detailContext.value = context
   // Push, not replace: Back closes the panel.
-  router.push({ query: { ...(pendingQuery ?? route.query), card: String(context.cardId) } })
+  router.push({ query: { ...currentQuery(), card: String(context.cardId) } })
 }
 
 // Goes back only when the previous history entry is this view without the
@@ -537,9 +542,11 @@ function openDetail(context: DetailContext) {
 // deep link, a reload or filters changed meanwhile replace the URL instead,
 // so closing never leaves the page or leaves a duplicate entry behind.
 function closeDetail() {
-  const query = { ...(pendingQuery ?? route.query) }
+  const query = currentQuery()
   delete query.card
-  if (isPreviousHistoryEntry(router, { path: route.path, query })) {
+  // The plain page doesn't name its view, the entry pushed from it does.
+  const previous = [query, { ...query, view: undefined }]
+  if (previous.some(entry => isPreviousHistoryEntry(router, { path: route.path, query: entry }))) {
     router.back()
   }
   else {

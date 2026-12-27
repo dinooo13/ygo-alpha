@@ -194,7 +194,7 @@ describe('the detail panel in the URL (#145)', () => {
     await component.findAll('li button').find(button => button.text() === 'Blue-Eyes White Dragon')!.trigger('click')
 
     await vi.waitFor(() => {
-      expect(route.value.query).toEqual({ card: String(BLUE_EYES) })
+      expect(route.value.query).toEqual({ view: 'list', card: String(BLUE_EYES) })
       expect(body().find('[aria-label="Anzahl in Ohne Sammlung"]').exists()).toBe(true)
     })
     const dialog = body().find('[role="dialog"]')

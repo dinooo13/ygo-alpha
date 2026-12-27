@@ -97,7 +97,7 @@ test.describe('axe: no WCAG A/AA violations', () => {
 
       for (const path of [
         '/',
-        '/inventory',
+        '/inventory?view=list',
         '/inventory?view=gallery',
         '/catalog',
         `/catalog?card=${DARK_MAGICIAN}`,
@@ -154,7 +154,7 @@ test.describe('axe: no WCAG A/AA violations', () => {
       // The card detail overlay in the inventory (#88) with its editor
       // (#135), from a gallery tile and from a list row; the catalog one is
       // `/catalog?card=` above.
-      for (const [path, label] of [['/inventory?view=gallery', 'gallery'], ['/inventory', 'list']] as const) {
+      for (const [path, label] of [['/inventory?view=gallery', 'gallery'], ['/inventory?view=list', 'list']] as const) {
         await page.goto(path)
         await waitForHydration(page)
         await page.getByRole('button', { name: CARD.darkMagician, exact: true }).click()

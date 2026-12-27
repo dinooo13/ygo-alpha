@@ -363,8 +363,12 @@ describe('view in the URL', () => {
     })
     first.unmount()
 
+    const cookieWrites = vi.spyOn(document, 'cookie', 'set')
     const plain = await mountInApp(InventoryPage, { route: '/inventory' })
     expect(pressed(plain, 'Galerie')).toBe(true)
+    // The server's cookie stays: Safari cuts one written by a script to 7 days.
+    expect(cookieWrites.mock.calls.flat().filter(cookie => cookie.startsWith('inventory_view='))).toEqual([])
+    cookieWrites.mockRestore()
     // Opening the page writes nothing to the URL.
     expect(useRouter().currentRoute.value.query).toEqual({})
     plain.unmount()

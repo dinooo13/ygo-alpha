@@ -305,7 +305,7 @@ test.describe('inventory detail panel', () => {
     await cardButton(page).click()
     const panel = page.getByRole('dialog', { name: CARD.darkMagician })
     await expect(panel.getByRole('spinbutton', { name: 'Anzahl in Ohne Sammlung' })).toBeVisible()
-    await expect(page).toHaveURL(new RegExp(`/inventory\\?card=${DARK_MAGICIAN}$`))
+    await expect(page).toHaveURL(new RegExp(`/inventory\\?view=list&card=${DARK_MAGICIAN}$`))
 
     // Back closes the panel, Forward opens it again.
     await page.goBack()
