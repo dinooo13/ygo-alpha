@@ -388,6 +388,28 @@ describe('EntryReviewTable', () => {
     expect(component.text()).toContain('SDY-006 gibt es in 2 Seltenheiten. Bitte wähle deine aus.')
   })
 
+  it('tries again to load the set codes when the menu opens after a failed load (#208)', async () => {
+    let online = false
+    vi.stubGlobal('$fetch', vi.fn(async () => {
+      if (!online) {
+        throw new Error('offline')
+      }
+      return { items: [{ setCode: 'LOB-005', setName: 'Legend of Blue Eyes White Dragon', rarities: ['ur'] }] }
+    }))
+    const component = await mountTable(createEntryRows([exactResult]))
+    const menu = component.findComponent({ name: 'InventoryPrintingSelect' }).findComponent({ name: 'USelectMenu' })
+
+    await menu.vm.$emit('update:open', true)
+    await flushPromises()
+    expect(menu.props('items')).toHaveLength(1)
+
+    online = true
+    await menu.vm.$emit('update:open', false)
+    await menu.vm.$emit('update:open', true)
+    await flushPromises()
+    expect(menu.props('items')).toHaveLength(2)
+  })
+
   it('keeps the line\'s set code for a suggested card picked in the catalog, and offers the codes of any other (#208)', async () => {
     const printing = { setCode: 'SDY-006', setName: 'Starter Deck: Yugi', rarities: ['ur'] }
     const [bySetCode, byName] = conflictResult.candidates
