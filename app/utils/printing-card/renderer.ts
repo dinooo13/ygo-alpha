@@ -31,14 +31,18 @@ Platform.image.getRealURL = (url) => {
 // over ATK/DEF, and others were condensed beyond reading. Smaller print, as on
 // real cards, makes every text of the catalog fit with these values.
 const MIN_CONDENSED = 0.7
-const MIN_FONT_SCALE = 0.6
+const MIN_FONT_PERCENT = 60
+
+// A gap of 8 px to the line above ATK/DEF, which the library's text box ends
+// 8 px below.
+const STATS_TEXT_BOTTOM = 1836
 
 function fitText(node: LibraryCard['cardTextNode']) {
-  for (let scale = 0.95; node && scale >= MIN_FONT_SCALE; scale -= 0.05) {
+  for (let percent = 95; node && percent >= MIN_FONT_PERCENT; percent -= 5) {
     if (node.getLayoutHeight() <= node.height! && node.lastSegmentScaleX >= MIN_CONDENSED) {
       return
     }
-    node.set({ fontSizeScale: scale })
+    node.set({ fontSizeScale: percent / 100 })
   }
 }
 
@@ -65,6 +69,9 @@ class PrintingCard extends LibraryCard {
 
   override drawCardText() {
     super.drawCardText()
+    if (this.showBattleStats) {
+      this.cardTextNode?.set({ height: STATS_TEXT_BOTTOM - this.cardTextNode.y! })
+    }
     fitText(this.cardTextNode)
   }
 
