@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises } from '@vue/test-utils'
-import { mountSuspended } from '@nuxt/test-utils/runtime'
 import ShareModal from '~/components/sharing/ShareModal.vue'
 import type { ShareResourceType, ShareState } from '~~/shared/sharing'
+import { mountInApp } from './fixtures/app'
 import { setTestLocale } from './fixtures/locale'
 
 function shareState(overrides: Partial<ShareState> = {}): ShareState {
@@ -25,7 +25,7 @@ function body() {
 
 async function mountModal(fetchMock: ReturnType<typeof vi.fn>, resourceType: ShareResourceType = 'deck') {
   vi.stubGlobal('$fetch', fetchMock)
-  const component = await mountSuspended(ShareModal, {
+  const component = await mountInApp(ShareModal, {
     props: {
       open: true,
       resourceType,
@@ -160,10 +160,9 @@ describe('sharing share modal', () => {
     // No email address (name@domain.tld) ever appears in the rendered grant row.
     expect(text).not.toMatch(/[\w.-]+@[\w.-]+\.\w+/)
 
-    const removeButton = body().findAll('button').find(btn => btn.text().includes('Entfernen'))
-    expect(removeButton).toBeTruthy()
+    const removeButton = body().find('button[aria-label="Freigabe für Bella entfernen"]')
 
-    await removeButton!.trigger('click')
+    await removeButton.trigger('click')
     await flushPromises()
 
     const deleteCall = fetchMock.mock.calls.find(([, options]) => (options as Record<string, unknown> | undefined)?.method === 'DELETE')

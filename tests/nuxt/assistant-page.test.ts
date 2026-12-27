@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import type { DOMWrapper } from '@vue/test-utils'
-import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import AssistantConversationPage from '~/pages/assistant/[id].vue'
 import AssistantIndexPage from '~/pages/assistant/index.vue'
 import type {
@@ -10,6 +10,7 @@ import type {
   AssistantStatus,
 } from '~~/shared/assistant-chat'
 import type { AssistantUIMessage } from '~~/shared/assistant-ui'
+import { mountInApp } from './fixtures/app'
 import { setTestLocale } from './fixtures/locale'
 import { conversationSummary, pendingAction, postedBody, searchConversation, textAnswer, uiStreamResponse } from './fixtures/assistant-ui'
 
@@ -47,7 +48,7 @@ mockNuxtImport('useRoute', () => {
   return () => ({ path: '/assistant/conv-1', params: { id: 'conv-1' }, query: state.query })
 })
 
-function findButton(component: Awaited<ReturnType<typeof mountSuspended>>, label: string) {
+function findButton(component: Awaited<ReturnType<typeof mountInApp>>, label: string) {
   return component.findAll('button').find((button: DOMWrapper<Element>) => button.text().includes(label))
 }
 
@@ -88,7 +89,7 @@ describe('assistant chat page', () => {
     state.status = DISABLED_STATUS
     vi.stubGlobal('$fetch', vi.fn(() => Promise.resolve(null)))
 
-    const component = await mountSuspended(AssistantConversationPage)
+    const component = await mountInApp(AssistantConversationPage)
     await flushPromises()
 
     expect(component.text()).toContain('Assistent nicht verfügbar')
@@ -101,7 +102,7 @@ describe('assistant chat page', () => {
   it('shows the title as a visible heading and no deck link, even for an old \'Deck: …\' title', async () => {
     stubConversation(conversationSummary({ title: 'Deck: Magier' }), [])
 
-    const component = await mountSuspended(AssistantConversationPage)
+    const component = await mountInApp(AssistantConversationPage)
     await flushPromises()
 
     const header = component.find('header')
@@ -114,7 +115,7 @@ describe('assistant chat page', () => {
   it('shows the empty-thread hint', async () => {
     stubConversation(conversationSummary(), [])
 
-    const component = await mountSuspended(AssistantConversationPage)
+    const component = await mountInApp(AssistantConversationPage)
     await flushPromises()
 
     expect(component.text()).toContain('Noch keine Nachrichten')
@@ -126,7 +127,7 @@ describe('assistant chat page', () => {
     const streamFetch = vi.fn()
     vi.stubGlobal('fetch', streamFetch)
 
-    const component = await mountSuspended(AssistantConversationPage)
+    const component = await mountInApp(AssistantConversationPage)
     await flushPromises()
 
     expect((component.find('textarea').element as HTMLTextAreaElement).value).toBe('')
@@ -141,7 +142,7 @@ describe('assistant chat page', () => {
     vi.stubGlobal('fetch', streamFetch)
     const replaceMock = spyOnReplace()
 
-    const component = await mountSuspended(AssistantConversationPage)
+    const component = await mountInApp(AssistantConversationPage)
     await flushPromises()
     await vi.waitFor(() => expect(component.text()).toContain('Testantwort'))
 
@@ -160,7 +161,7 @@ describe('assistant chat page', () => {
         ? { action: pendingAction({ status: 'applied', result: { created: 2, merged: 0 } }) }
         : null)
 
-    const component = await mountSuspended(AssistantConversationPage)
+    const component = await mountInApp(AssistantConversationPage)
     await flushPromises()
 
     const text = component.text()
@@ -186,7 +187,7 @@ describe('assistant chat page', () => {
   it('names the deck in tool chips instead of its id, and opens a failed tool to its error', async () => {
     stubConversation(conversationSummary(), deckToolMessages())
 
-    const component = await mountSuspended(AssistantConversationPage)
+    const component = await mountInApp(AssistantConversationPage)
     await flushPromises()
 
     const text = component.text()
@@ -209,7 +210,7 @@ describe('assistant chat page', () => {
     await setTestLocale('en')
     stubConversation(conversationSummary({ title: 'Magier prüfen' }), deckToolMessages())
 
-    const component = await mountSuspended(AssistantConversationPage)
+    const component = await mountInApp(AssistantConversationPage)
     await flushPromises()
 
     const text = component.text()
@@ -227,19 +228,19 @@ describe('assistant chat page', () => {
     await setTestLocale('en')
     stubConversation(conversationSummary(), [])
 
-    const page = await mountSuspended(AssistantConversationPage)
+    const page = await mountInApp(AssistantConversationPage)
     await flushPromises()
     expect(page.text()).toContain('No messages yet — tell the assistant what it should do for you.')
   })
 
   it('offers the model picker only when the server lists more than one model', async () => {
     stubConversation(conversationSummary(), [])
-    const single = await mountSuspended(AssistantConversationPage)
+    const single = await mountInApp(AssistantConversationPage)
     await flushPromises()
     expect(single.find('[data-testid="assistant-model-select"]').exists()).toBe(false)
 
     state.status = fakeStatus({ models: ['mimo-v2.6-pro', 'glm-5.3-flash'], defaultModel: 'mimo-v2.6-pro', model: 'mimo-v2.6-pro' })
-    const multiple = await mountSuspended(AssistantConversationPage)
+    const multiple = await mountInApp(AssistantConversationPage)
     await flushPromises()
     const select = multiple.find('[data-testid="assistant-model-select"]')
     expect(select.exists()).toBe(true)
@@ -270,7 +271,7 @@ describe('assistant empty-state page', () => {
   it('shows a primary "Neue Unterhaltung" button alongside the example prompts when there are no conversations yet', async () => {
     vi.stubGlobal('$fetch', vi.fn(() => Promise.resolve(null)))
 
-    const component = await mountSuspended(AssistantIndexPage)
+    const component = await mountInApp(AssistantIndexPage)
     await flushPromises()
 
     expect(findButton(component, 'Neue Unterhaltung')).toBeTruthy()
@@ -286,7 +287,7 @@ describe('assistant empty-state page', () => {
     })
     vi.stubGlobal('$fetch', fetchMock)
 
-    const component = await mountSuspended(AssistantIndexPage)
+    const component = await mountInApp(AssistantIndexPage)
     await flushPromises()
 
     const createButton = findButton(component, 'Neue Unterhaltung')
@@ -302,7 +303,7 @@ describe('assistant empty-state page', () => {
     state.conversations = { items: [{ id: 'existing-conv', title: 'Bestehend', updatedAt: '2025-01-01T00:00:00.000Z' }] }
     vi.stubGlobal('$fetch', vi.fn(() => Promise.resolve(null)))
 
-    await mountSuspended(AssistantIndexPage)
+    await mountInApp(AssistantIndexPage)
     await flushPromises()
 
     expect(navigateToMock).toHaveBeenCalledWith('/assistant/existing-conv')
@@ -312,7 +313,7 @@ describe('assistant empty-state page', () => {
     state.status = DISABLED_STATUS
     vi.stubGlobal('$fetch', vi.fn(() => Promise.resolve(null)))
 
-    const component = await mountSuspended(AssistantIndexPage)
+    const component = await mountInApp(AssistantIndexPage)
     await flushPromises()
 
     expect(component.text()).toContain('Assistent nicht verfügbar')
@@ -328,7 +329,7 @@ describe('assistant empty-state page', () => {
       const fetchMock = vi.fn((_url: string, _options?: { method?: string }) => Promise.resolve(null))
       vi.stubGlobal('$fetch', fetchMock)
 
-      const component = await mountSuspended(AssistantIndexPage)
+      const component = await mountInApp(AssistantIndexPage)
       await flushPromises()
 
       expect(navigateToMock, JSON.stringify(query)).toHaveBeenCalledWith('/assistant/existing-conv')

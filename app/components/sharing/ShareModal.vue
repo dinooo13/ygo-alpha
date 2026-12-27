@@ -281,12 +281,8 @@ async function removeGrant(userId: string) {
                     {{ t('sharing.handle', { handle: grant.handle }) }}
                   </p>
                 </div>
-                <UButton
-                  size="xs"
-                  color="error"
-                  variant="ghost"
-                  :label="t('common.remove')"
-                  class="tap-target"
+                <LayoutRemoveButton
+                  :label="t('sharing.shareModal.removeGrant', { name: grant.displayName })"
                   @click="removeGrant(grant.userId)"
                 />
               </li>

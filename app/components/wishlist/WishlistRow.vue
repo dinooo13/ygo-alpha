@@ -187,13 +187,9 @@ async function remove() {
             :display-name="cardName(item)"
             compact
           />
-          <UButton
-            icon="i-lucide-trash-2"
-            color="error"
-            variant="ghost"
-            size="xs"
-            :label="t('common.remove')"
-            class="tap-target relative z-10"
+          <LayoutRemoveButton
+            :label="t('wishlist.row.remove', { name: cardName(item) })"
+            class="relative z-10"
             @click="remove"
           />
         </div>

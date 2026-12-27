@@ -31,7 +31,8 @@
       "decrease": "Remove one copy of {name}",
       "increase": "Add one copy of {name}",
       "quantityOf": "Quantity of {name}",
-      "addToInventory": "Add to inventory"
+      "addToInventory": "Add to inventory",
+      "remove": "Remove {name} from the wishlist"
     },
     "errors": {
       "updateFailed": "Couldn't update the wishlist.",

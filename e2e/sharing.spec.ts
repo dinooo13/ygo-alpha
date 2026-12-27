@@ -111,7 +111,7 @@ test.describe('sharing', () => {
     const deckUrlB = pageB.url()
 
     // A removes the grant; B's link now 404s.
-    await page.getByRole('button', { name: 'Entfernen' }).click()
+    await page.getByRole('button', { name: /^Freigabe für .+ entfernen$/ }).click()
     await expect(page.getByText('Noch keine Spieler freigegeben.')).toBeVisible()
 
     await pageB.goto(deckUrlB)

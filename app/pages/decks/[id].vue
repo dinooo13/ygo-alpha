@@ -1567,13 +1567,8 @@ const loadErrorDescription = computed(() => (error.value ? apiError(error.value,
                       :aria-label="t('decks.editor.row.options', { name: cardName(row) })"
                     />
                   </UDropdownMenu>
-                  <UButton
-                    icon="i-lucide-trash-2"
-                    color="error"
-                    variant="ghost"
-                    size="xs"
-                    class="tap-target"
-                    :aria-label="t('decks.editor.row.remove', { name: cardName(row), section: sectionName(section) })"
+                  <LayoutRemoveButton
+                    :label="t('decks.editor.row.remove', { name: cardName(row), section: sectionName(section) })"
                     @click="removeCard(row)"
                   />
                 </div>

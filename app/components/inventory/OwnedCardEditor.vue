@@ -480,13 +480,9 @@ function retry() {
                 :increase-label="t('inventory.editor.increase', { collection: collectionLabel(row) })"
                 @update:model-value="(value: number) => setQuantity(row, value)"
               />
-              <UButton
-                icon="i-lucide-trash-2"
-                color="error"
-                variant="ghost"
+              <LayoutRemoveButton
+                :label="t('inventory.editor.remove', { collection: collectionLabel(row) })"
                 size="sm"
-                class="tap-target"
-                :aria-label="t('inventory.editor.remove', { collection: collectionLabel(row) })"
                 @click="requestRemove(row)"
               />
             </div>

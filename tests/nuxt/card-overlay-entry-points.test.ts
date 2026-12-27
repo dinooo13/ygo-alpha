@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, enableAutoUnmount, flushPromises } from '@vue/test-utils'
-import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import EntryReviewRow from '~/components/entry/EntryReviewRow.vue'
 import DeckEditorPage from '~/pages/decks/[id].vue'
 import WishlistPage from '~/pages/wishlist.vue'
 import type { EntryRow } from '~/utils/card-entry'
 import type { OwnProfile, WishlistItemView, WishlistResponse } from '~~/shared/sharing'
+import { mountInApp } from './fixtures/app'
 
 // The card overlay (#114) from the deck editor, the wishlist and quick
 // entry, and the shared quantity stepper in the deck and wishlist rows (#144).
@@ -215,7 +216,7 @@ describe('deck editor rows', () => {
     state.deck = deckDetail(2)
     stubFetch()
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     const nameButton = component.findAll('li button[aria-haspopup="dialog"]').find(button => button.text() === 'Dark Magician')
     expect(nameButton).toBeTruthy()
     // The row's name keeps its two-line clamp around the button.
@@ -229,7 +230,7 @@ describe('deck editor rows', () => {
     state.deck = deckDetail(2)
     stubFetch()
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     const panelButton = component.findAll('#deck-add-panel button[aria-haspopup="dialog"]').find(button => button.text() === 'Dark Magician')
     expect(panelButton).toBeTruthy()
 
@@ -241,7 +242,7 @@ describe('deck editor rows', () => {
     state.deck = deckDetail(2)
     const mock = stubFetch({ '/api/decks/deck-1/cards': () => deckDetail(3) })
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     await component.find('[aria-label="Eine Kopie von Dark Magician zum Main Deck hinzufügen"]').trigger('click')
     await flushPromises()
 
@@ -256,7 +257,7 @@ describe('deck editor rows', () => {
     state.deck = deckDetail(2)
     const mock = stubFetch({ '/api/decks/deck-1/cards': () => deckDetail(3) })
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     const input = component.find('input[aria-label="Anzahl von Dark Magician im Main Deck"]')
     await input.setValue('3')
     await input.trigger('change')
@@ -273,7 +274,7 @@ describe('wishlist rows', () => {
     state.wishlist = { items: [wishlistItem()], total: 1, page: 1, pageSize: 24 }
     stubFetch()
 
-    const component = await mountSuspended(WishlistPage)
+    const component = await mountInApp(WishlistPage)
     const nameButton = component.findAll('li button[aria-haspopup="dialog"]').find(button => button.text() === 'Kuriboh')
     expect(nameButton).toBeTruthy()
 
@@ -285,7 +286,7 @@ describe('wishlist rows', () => {
     state.wishlist = { items: [wishlistItem({ quantity: 1 })], total: 1, page: 1, pageSize: 24 }
     const mock = stubFetch({ '/api/wishlist/wish-1': () => wishlistItem({ quantity: 5 }) })
 
-    const component = await mountSuspended(WishlistPage)
+    const component = await mountInApp(WishlistPage)
     expect(component.find('[aria-label="Ein Exemplar von Kuriboh entfernen"]').attributes('disabled')).toBeDefined()
 
     const input = component.find<HTMLInputElement>('input[aria-label="Anzahl von Kuriboh"]')
@@ -324,7 +325,7 @@ describe('quick entry review row', () => {
     }
     const mock = stubFetch()
 
-    const component = await mountSuspended(EntryReviewRow, { props: { row, collections: [] } })
+    const component = await mountInApp(EntryReviewRow, { props: { row, collections: [] } })
     // Nothing loads before it opens.
     expect(callsTo(mock, `/api/catalog/cards/${DARK_MAGICIAN}`)).toEqual([])
 

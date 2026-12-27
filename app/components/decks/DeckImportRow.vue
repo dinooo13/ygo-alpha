@@ -158,13 +158,10 @@ function onPicked(card: PickedCatalogCard) {
       class="tap-target shrink-0"
       @click="() => { isPickerOpen = true }"
     />
-    <UButton
-      icon="i-lucide-x"
-      color="neutral"
-      variant="ghost"
+    <LayoutRemoveButton
+      :label="t('quickEntry.row.remove', { line: row.raw })"
       size="sm"
-      :aria-label="t('quickEntry.row.remove', { line: row.raw })"
-      class="tap-target shrink-0"
+      class="shrink-0"
       @click="emit('remove')"
     />
 

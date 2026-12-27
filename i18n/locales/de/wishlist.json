@@ -31,7 +31,8 @@
       "decrease": "Ein Exemplar von {name} entfernen",
       "increase": "Ein Exemplar von {name} hinzufügen",
       "quantityOf": "Anzahl von {name}",
-      "addToInventory": "Zum Inventar"
+      "addToInventory": "Zum Inventar",
+      "remove": "{name} von der Wunschliste entfernen"
     },
     "errors": {
       "updateFailed": "Die Wunschliste konnte nicht aktualisiert werden.",

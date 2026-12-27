@@ -2,11 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper as BodyWrapper, enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import type { DOMWrapper } from '@vue/test-utils'
 import type { Ref } from 'vue'
-import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
-import { DecksDeckAddMissingToWishlistModal, DecksDeckFormModal, DecksDeckTestHand, InventoryAddToInventoryModal, SharingShareButton, SharingShareModal, SharingVisibilityBadge, UApp, UButton, UDropdownMenu, USelect } from '#components'
+import { mockNuxtImport } from '@nuxt/test-utils/runtime'
+import { DecksDeckAddMissingToWishlistModal, DecksDeckFormModal, DecksDeckTestHand, InventoryAddToInventoryModal, SharingShareButton, SharingShareModal, SharingVisibilityBadge, UButton, UDropdownMenu, USelect } from '#components'
 import DeckEditorPage from '~/pages/decks/[id].vue'
 import { optionLabels, selectWithOption } from './fixtures/select-wrapper'
 import type { DeckValidation } from '~~/shared/rule-formats'
+import { mountInApp } from './fixtures/app'
 import { setTestLocale } from './fixtures/locale'
 
 type DeckSection = 'main' | 'extra' | 'side'
@@ -183,7 +184,7 @@ describe('deck editor', () => {
       [{ code: 'main_below_min', message: 'Das Main Deck hat 3 Karten, mindestens 40 sind üblich.' }],
     )
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     const text = component.text()
 
     expect(text).toContain('Test Deck')
@@ -210,7 +211,7 @@ describe('deck editor', () => {
       extra: [row({ name: 'Stardust Dragon', section: 'extra', catalogCardId: 44508094, type: 'Synchro Monster', quantity: 16, owned: 16, usedInDeck: 16 })],
     })
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     const mainCount = component.find('[aria-label="Anzahl im Main Deck"]')
     expect(mainCount.text()).toBe('3/40–60')
@@ -233,7 +234,7 @@ describe('deck editor', () => {
       { legal: true, issues: [], cards: {} },
     )
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     const text = component.text()
 
     expect(text).toContain('Hinweise zum Deckaufbau')
@@ -250,10 +251,7 @@ describe('deck editor', () => {
       ],
     })
 
-    // Inside UApp, like in the real app.
-    const component = await mountSuspended(defineComponent({
-      setup: () => () => h(UApp, null, { default: () => h(DeckEditorPage) }),
-    }))
+    const component = await mountInApp(DeckEditorPage)
 
     const badges = component.findAll('[data-testid="card-retired-badge"]')
     expect(badges).toHaveLength(1)
@@ -272,7 +270,7 @@ describe('deck editor', () => {
       ],
     })
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     const indicators = component.findAll('[data-testid="row-availability"]')
     const shortfallIndicator = indicators.find(element => element.text().startsWith('2 im Besitz'))
@@ -320,7 +318,7 @@ describe('deck editor', () => {
       total: 2,
     }
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     expect(component.text()).toContain('Aus Inventar hinzufügen')
     expect(component.text()).toContain('Auch Katalogkarten anzeigen')
@@ -359,7 +357,7 @@ describe('deck editor', () => {
       total: 1,
     }
 
-    const german = await mountSuspended(DeckEditorPage)
+    const german = await mountInApp(DeckEditorPage)
     expect(german.text()).toContain('Dunkler Magier')
     expect(german.text()).toContain('Sternenstaubdrache')
     expect(german.text()).not.toContain('Dark Magician')
@@ -367,7 +365,7 @@ describe('deck editor', () => {
     german.unmount()
 
     useState('card-locale-choice').value = 'en'
-    const english = await mountSuspended(DeckEditorPage)
+    const english = await mountInApp(DeckEditorPage)
     expect(english.text()).toContain('Dark Magician')
     expect(english.text()).toContain('Stardust Dragon')
     expect(english.text()).not.toContain('Dunkler Magier')
@@ -381,7 +379,7 @@ describe('deck editor', () => {
       main: [row({ name: 'Dark Magician', section: 'main', quantity: 2, owned: 2, usedInDeck: 2 })],
     })
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     expect(component.find('[aria-label="Anzahl von Dark Magician im Main Deck"]').exists()).toBe(true)
     expect(component.find('[aria-label="Eine Kopie von Dark Magician zum Main Deck hinzufügen"]').exists()).toBe(true)
@@ -441,7 +439,7 @@ describe('deck editor mutations', () => {
     state.deck = darkMagicianDeck(1)
     deferredWrites()
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     await component.find(plusLabel).trigger('click')
     await flushPromises()
 
@@ -467,7 +465,7 @@ describe('deck editor mutations', () => {
     state.deck = darkMagicianDeck(1)
     const { mock: fetchMock, resolvers } = deferredWrites()
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     const addLabel = '[aria-label="Dark Magician zum Main Deck hinzufügen"]'
 
     await component.find(plusLabel).trigger('click')
@@ -514,7 +512,7 @@ describe('deck editor mutations', () => {
     state.deck = darkMagicianDeck(1)
     const { resolvers } = deferredWrites()
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     // "−" to 0 keeps the row (and its focused stepper) until the queue drains.
     await component.find(minusLabel).trigger('click')
@@ -547,7 +545,7 @@ describe('deck editor mutations', () => {
         })
       : Promise.resolve(darkMagicianDeck(1))))
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     await component.find(plusLabel).trigger('click')
     await flushPromises()
     expect(shownQuantity(component)).toBe('2')
@@ -607,7 +605,7 @@ describe('deck editor mutations', () => {
       state.deck = deckWith(0)
       const { mock: fetchMock, resolvers } = deferredWrites()
 
-      const component = await mountSuspended(DeckEditorPage)
+      const component = await mountInApp(DeckEditorPage)
       expect(mainRowNames(component)).toEqual(['Dark Magician', 'Mirror Force'])
 
       await component.find('[aria-label="Pot of Greed zum Main Deck hinzufügen"]').trigger('click')
@@ -648,7 +646,7 @@ describe('deck editor mutations', () => {
           })
         : Promise.resolve(deckWith(0))))
 
-      const component = await mountSuspended(DeckEditorPage)
+      const component = await mountInApp(DeckEditorPage)
       await component.find('[aria-label="Pot of Greed zum Main Deck hinzufügen"]').trigger('click')
       await flushPromises()
       expect(mainRowNames(component)).toEqual(['Dark Magician', 'Pot of Greed', 'Mirror Force'])
@@ -666,7 +664,7 @@ describe('deck editor mutations', () => {
       state.deck = deckWith(1)
       deferredWrites()
 
-      const component = await mountSuspended(DeckEditorPage)
+      const component = await mountInApp(DeckEditorPage)
       // The row's "…" menu has no quick add to Side; the overlay does.
       await component.findAll('button[aria-haspopup="dialog"]').find(button => button.text() === 'Pot of Greed')!.trigger('click')
       await flushPromises()
@@ -691,7 +689,7 @@ describe('deck editor mutations', () => {
     state.deck = darkMagicianDeck(1)
     stubDeckFetch(() => Promise.reject(new Error('offline')))
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     await component.find(plusLabel).trigger('click')
     await flushPromises()
 
@@ -706,7 +704,7 @@ describe('deck editor mutations', () => {
     state.deck = darkMagicianDeck(1)
     const { mock: fetchMock, resolvers } = deferredWrites()
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     await component.find(plusLabel).trigger('click')
     await flushPromises()
 
@@ -730,7 +728,7 @@ describe('deck editor mutations', () => {
       state.deck = darkMagicianDeck(1)
       const sourceQuery = () => unref(state.sourceQuery as Ref<Record<string, unknown>>)
 
-      const component = await mountSuspended(DeckEditorPage)
+      const component = await mountInApp(DeckEditorPage)
       const inText = checkboxByLabel(component, 'Auch im Kartentext suchen')
       expect(inText.exists()).toBe(true)
 
@@ -762,7 +760,7 @@ describe('deck editor mutations', () => {
     state.deck = darkMagicianDeck(1)
     const sourceQuery = () => unref(state.sourceQuery as Ref<Record<string, unknown>>)
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     const source = selectWithOption(component.findAllComponents(USelect), 'box-1')!
 
     expect(optionLabels(source)).toEqual(['Alle Sammlungen', 'Ohne Sammlung', 'Box 1', 'Deck-Box'])
@@ -801,7 +799,7 @@ describe('deck editor mutations', () => {
     state.deck = darkMagicianDeck(1)
     const sourceQuery = () => unref(state.sourceQuery as Ref<Record<string, unknown>>)
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     const kind = selectWithOption(component.findAllComponents(USelect), 'effect')!
 
     expect(optionLabels(kind)).toEqual(['Alle Kartenarten', 'Normal', 'Effekt', 'Ritual', 'Fusion', 'Synchro', 'XYZ', 'Link', 'Pendel', 'Spielmarke', 'Zauber', 'Falle'])
@@ -823,7 +821,7 @@ describe('deck editor mutations', () => {
 
     const fetchMock = stubDeckFetch(() => Promise.resolve(darkMagicianDeck(2)))
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     const input = component.find('input[aria-label="Anzahl von Dark Magician im Main Deck"]')
 
     await input.setValue('')
@@ -854,7 +852,7 @@ describe('deck editor mutations', () => {
       total: 1,
     }
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     await checkboxByLabel(component, 'Auch Katalogkarten anzeigen').trigger('click')
     await flushPromises()
     await component.vm.$nextTick()
@@ -896,7 +894,7 @@ describe('deck editor card-kind breakdown', () => {
     state.source = { items: [], total: 0 }
     state.deck = breakdownDeck()
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     const main = chips(component, 'main')
     expect(main.attributes('aria-label')).toBe('Kartenarten im Main Deck')
@@ -921,7 +919,7 @@ describe('deck editor card-kind breakdown', () => {
     state.source = { items: [], total: 0 }
     state.deck = deckDetail({})
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     expect(component.find('[data-testid="deck-breakdown"]').exists()).toBe(false)
   })
@@ -936,7 +934,7 @@ describe('deck editor card-kind breakdown', () => {
         })
       : Promise.resolve(null))))
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     await component.find('[aria-label="Eine Kopie von Pot of Greed zum Main Deck hinzufügen"]').trigger('click')
     await flushPromises()
     expect(chips(component, 'main').find('li[data-kind="spell"]').text()).toBe('3 Zauberkarten')
@@ -968,7 +966,7 @@ describe('deck editor card overlay', () => {
   const mounted: Array<{ unmount: () => void }> = []
 
   async function mountPage() {
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     mounted.push(component)
     return component
   }
@@ -1201,7 +1199,7 @@ describe('deck editor add panel layout', () => {
     state.source = { items: [], total: 0 }
     state.deck = deckDetail({ main: [row({ name: 'Dark Magician', section: 'main' })] })
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     const text = component.text()
 
     expect(text.indexOf('Noch keine Karten im Side Deck.')).toBeGreaterThan(-1)
@@ -1212,7 +1210,7 @@ describe('deck editor add panel layout', () => {
     state.source = { items: [], total: 0 }
     state.deck = deckDetail({ main: [row({ name: 'Dark Magician', section: 'main' })] })
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     const body = () => component.find('#deck-add-panel-body')
 
     // Hidden below `lg`, always shown from `lg` up — and still in the DOM.
@@ -1234,7 +1232,7 @@ describe('deck editor add panel layout', () => {
     state.source = { items: [], total: 0 }
     state.deck = deckDetail({})
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     expect(component.find('#deck-add-panel-body').classes()).not.toContain('hidden')
     expect(component.find(toggle).attributes('aria-expanded')).toBe('true')
@@ -1249,7 +1247,7 @@ describe('deck editor add panel layout', () => {
     Element.prototype.scrollIntoView = scrollIntoView
 
     try {
-      const component = await mountSuspended(DeckEditorPage)
+      const component = await mountInApp(DeckEditorPage)
       expect(component.find('#deck-add-panel-body').classes()).toContain('hidden')
 
       const shortcut = component.findAll('button').find(button => button.text() === 'Karten hinzufügen')
@@ -1280,7 +1278,7 @@ describe('deck editor rule validation', () => {
     state.source = { items: [], total: 0 }
     state.deck = deckDetail({ main: [row({ name: 'Dark Magician', section: 'main' })] })
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     expect(component.text()).toContain('Regelprüfung')
     expect(component.text()).toContain('Kein Format gewählt')
@@ -1323,7 +1321,7 @@ describe('deck editor rule validation', () => {
       }),
     )
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     const text = component.text()
 
     expect(component.find('[aria-label="Regelprüfung Status"]').text()).toBe('Nicht legal – 2 Probleme')
@@ -1347,7 +1345,7 @@ describe('deck editor rule validation', () => {
       validation({ legal: true, cards: { 46986414: { maxCopies: 3, status: 'unrestricted', reasons: [] } } }),
     )
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     expect(component.find('[aria-label="Regelprüfung Status"]').text()).toBe('Legal')
     expect(component.text()).toContain('Das Deck erfüllt alle Regeln von "Nur alte Karten".')
@@ -1373,7 +1371,7 @@ describe('deck editor rule validation', () => {
     ))
     vi.stubGlobal('$fetch', fetchMock)
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     // The format select teleports its listbox, so drive its v-model directly.
     const formatSelect = selectWithOption(component.findAllComponents(USelect), '__no_format__')
@@ -1409,7 +1407,7 @@ describe('deck editor header toolbar (#198)', () => {
     state.source = { items: [], total: 0 }
     state.deck = { ...deckDetail({ main: [row({ name: 'Dark Magician', section: 'main' })] }), visibility: 'public' }
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     expect(controlNames(component)).toEqual([
       'Format',
@@ -1426,7 +1424,7 @@ describe('deck editor header toolbar (#198)', () => {
     state.source = { items: [], total: 0 }
     state.deck = deckDetail({ main: [row({ name: 'Dark Magician', section: 'main' })] })
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     const toolbar = component.find('[data-testid="deck-toolbar"]')
     const buttons = component.findAllComponents(UButton)
       .filter(button => toolbar.element.contains(button.element))
@@ -1447,7 +1445,7 @@ describe('deck editor header toolbar (#198)', () => {
       grants: [],
     })))
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     const share = () => component.findComponent(SharingShareButton)
 
     expect(component.findComponent(SharingVisibilityBadge).exists()).toBe(false)
@@ -1469,7 +1467,7 @@ describe('deck editor header toolbar (#198)', () => {
     state.source = { items: [], total: 0 }
     state.deck = deckDetail({ main: [row({ name: 'Dark Magician', section: 'main' })] })
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     const selects = component.findAllComponents(USelect)
     const format = selectWithOption(selects, 'tcg-advanced')
     const kind = selectWithOption(selects, 'physical')
@@ -1489,7 +1487,7 @@ describe('deck editor header and row layout', () => {
     state.source = { items: [], total: 0 }
     state.deck = deckDetail({ main: [row({ name: 'Dark Magician', section: 'main' })] })
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     const buttonTexts = component.findAll('button').map(button => button.text())
 
     // No standalone buttons: one code path, no duplicate markup per breakpoint.
@@ -1516,7 +1514,7 @@ describe('deck editor header and row layout', () => {
     state.source = { items: [], total: 0 }
     state.deck = deckDetail({})
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     expect(component.findAll('h1')).toHaveLength(1)
     expect(component.find('h1').text()).toBe('Test Deck')
@@ -1539,7 +1537,7 @@ describe('deck editor header and row layout', () => {
       total: 1,
     }
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     for (const label of [
       'Eine Kopie von Dark Magician aus dem Main Deck entfernen',
@@ -1597,7 +1595,7 @@ describe('deck editor cover card', () => {
 
   // The menus teleport their content, so drive their items directly. A row's
   // move items name the sections it is *not* in.
-  function rowMenu(component: Awaited<ReturnType<typeof mountSuspended>>, name: string, section: DeckSection): MenuItem[] {
+  function rowMenu(component: Awaited<ReturnType<typeof mountInApp>>, name: string, section: DeckSection): MenuItem[] {
     const menus = component.findAllComponents(UDropdownMenu) as unknown as Array<MenuWrapper & { find: (selector: string) => { exists: () => boolean } }>
     const others = (['main', 'extra', 'side'] as const)
       .filter(other => other !== section)
@@ -1611,7 +1609,7 @@ describe('deck editor cover card', () => {
     return (menu!.props('items') as MenuItem[][]).flat()
   }
 
-  function rowItem(component: Awaited<ReturnType<typeof mountSuspended>>, name: string, section: DeckSection) {
+  function rowItem(component: Awaited<ReturnType<typeof mountInApp>>, name: string, section: DeckSection) {
     const sectionLabel = { main: 'Main Deck', extra: 'Extra Deck', side: 'Side Deck' }[section]
     const item = component.findAll('li').find((li: DOMWrapper<Element>) => li.find(`[aria-label="${name} aus dem ${sectionLabel} entfernen"]`).exists())
     expect(item, `${name} (${section})`).toBeTruthy()
@@ -1622,7 +1620,7 @@ describe('deck editor cover card', () => {
     state.source = { items: [], total: 0 }
     state.deck = coverDeck()
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     const potMenu = rowMenu(component, 'Pot of Greed', 'main')
     expect(potMenu.map(item => item.label)).toEqual(['Nach Extra Deck', 'Nach Side Deck', 'Als Titelkarte festlegen', 'Zum Inventar', 'Zur Wunschliste'])
@@ -1640,7 +1638,7 @@ describe('deck editor cover card', () => {
     state.deck = coverDeck()
 
     const fetchMock = stubDeckFetch(() => Promise.resolve(coverDeck({ id: POT_OF_GREED, name: 'Pot of Greed' }, true)))
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     rowMenu(component, 'Pot of Greed', 'main').find(item => item.label === 'Als Titelkarte festlegen')!.onSelect()
     await flushPromises()
@@ -1659,7 +1657,7 @@ describe('deck editor cover card', () => {
     state.source = { items: [], total: 0 }
     state.deck = coverDeck()
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     expect(rowItem(component, 'Dark Magician', 'main').text()).toContain('Titelkarte (automatisch)')
     expect(rowItem(component, 'Dark Magician', 'side').text()).not.toContain('Titelkarte')
@@ -1674,7 +1672,7 @@ describe('deck editor cover card', () => {
     state.deck = coverDeck({ id: POT_OF_GREED, name: 'Pot of Greed' }, true)
 
     const fetchMock = stubDeckFetch(() => Promise.resolve(coverDeck()))
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     expect(rowItem(component, 'Pot of Greed', 'main').text()).toContain('Titelkarte')
 
@@ -1699,7 +1697,7 @@ describe('deck editor cover card', () => {
     state.deck = { ...coverDeck(), inactiveCoverChoice: coverOf(12580477, 'Raigeki') }
 
     const fetchMock = stubDeckFetch(() => Promise.resolve(coverDeck()))
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     expect(component.text()).toContain('Gewählte Titelkarte nicht aktiv')
     expect(component.text()).toContain('"Raigeki" ist nicht mehr im Main oder Extra Deck')
@@ -1723,7 +1721,7 @@ describe('deck editor cover card', () => {
     state.source = { items: [], total: 0 }
     state.deck = coverDeck()
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     expect(component.text()).not.toContain('Gewählte Titelkarte nicht aktiv')
   })
@@ -1732,7 +1730,7 @@ describe('deck editor cover card', () => {
     state.source = { items: [], total: 0 }
     state.deck = coverDeck({ id: POT_OF_GREED, name: 'Pot of Greed' }, true)
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     expect(component.text()).not.toContain('Gewählte Titelkarte nicht aktiv')
   })
@@ -1788,7 +1786,7 @@ describe('deck editor add panel paging', () => {
     state.source = { items: inventoryItems(12), total: 14 }
     const fetchMock = stubSourceFetch(() => Promise.resolve({ items: inventoryItems(2, 12), total: 14 }))
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     expect(panelCards(component)).toHaveLength(12)
     expect(component.text()).toContain('12 von 14 Karten')
@@ -1820,7 +1818,7 @@ describe('deck editor add panel paging', () => {
       return Promise.resolve(null)
     })
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     await checkboxByLabel(component, 'Auch Katalogkarten anzeigen').trigger('click')
     await flushPromises()
 
@@ -1842,7 +1840,7 @@ describe('deck editor add panel paging', () => {
     state.source = { items: inventoryItems(12), total: 14 }
     stubSourceFetch(() => Promise.resolve({ items: inventoryItems(2, 12), total: 14 }))
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     await loadMoreButton(component)!.trigger('click')
     await flushPromises()
     expect(panelCards(component)).toHaveLength(14)
@@ -1863,7 +1861,7 @@ describe('deck editor add panel paging', () => {
       resolvePage = resolve
     }))
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     await loadMoreButton(component)!.trigger('click')
 
     await selectWithOption(component.findAllComponents(USelect), '__all_types__')!.setValue('Normal Monster')
@@ -1883,7 +1881,7 @@ describe('deck editor add panel paging', () => {
     state.source = { items: inventoryItems(12), total: 14 }
     stubSourceFetch(() => Promise.reject(new Error('offline')))
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     await loadMoreButton(component)!.trigger('click')
     await flushPromises()
 
@@ -1896,7 +1894,7 @@ describe('deck editor add panel paging', () => {
     state.deck = deckDetail({})
     state.source = { items: inventoryItems(12), total: 12 }
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     expect(panelCards(component)).toHaveLength(12)
     expect(component.text()).toContain('12 Karten')
@@ -1912,7 +1910,7 @@ describe('deck editor wishlist and inventory (#178)', () => {
 
   type MenuItem = { label: string, icon?: string, disabled?: boolean, onSelect: () => void }
   type MenuWrapper = { props: (key: string) => unknown, find: (selector: string) => { exists: () => boolean } }
-  type Page = Awaited<ReturnType<typeof mountSuspended>>
+  type Page = Awaited<ReturnType<typeof mountInApp>>
 
   function body() {
     return new BodyWrapper(document.body)
@@ -1921,7 +1919,7 @@ describe('deck editor wishlist and inventory (#178)', () => {
   const mounted: Array<{ unmount: () => void }> = []
 
   async function mountPage() {
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     mounted.push(component)
     return component
   }
@@ -2304,7 +2302,7 @@ describe('deck editor in English', () => {
     }
     await setTestLocale('en')
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     const text = component.text()
 
     expect(component.find('[aria-label="Rule check status"]').text()).toBe('Not legal – 2 issues')
@@ -2337,7 +2335,7 @@ describe('deck editor in English', () => {
     state.source = { items: [], total: 0 }
     state.deck = goatDeck()
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     expect(component.find('[title="Nur Karten bis Juni 2005"]').text()).toBe('Verboten')
     expect(component.find('[title="GOAT-Banliste: Limited"]').text()).toBe('Limitiert (1)')
@@ -2375,7 +2373,7 @@ describe('deck editor: physical and virtual decks (#184, ADR 0036)', () => {
     }
   }
 
-  function availabilityOf(component: Awaited<ReturnType<typeof mountSuspended>>, name: string) {
+  function availabilityOf(component: Awaited<ReturnType<typeof mountInApp>>, name: string) {
     const item = component.findAll('li').find((li: DOMWrapper<Element>) => li.find(`[aria-label^="${name} aus dem"], [aria-label^="Remove ${name} from"]`).exists())
     expect(item, name).toBeTruthy()
     return item!.find('[data-testid="row-availability"]')
@@ -2385,7 +2383,7 @@ describe('deck editor: physical and virtual decks (#184, ADR 0036)', () => {
     return indicator.findAll('span:not(.sr-only)').map(line => line.text())
   }
 
-  function deckMenu(component: Awaited<ReturnType<typeof mountSuspended>>) {
+  function deckMenu(component: Awaited<ReturnType<typeof mountInApp>>) {
     const menus = component.findAllComponents(UDropdownMenu) as unknown as Array<{ props: (key: string) => unknown, find: (selector: string) => { exists: () => boolean } }>
     const menu = menus.find(candidate => candidate.find('[aria-label="Weitere Aktionen"], [aria-label="More actions"]').exists())
     return (menu!.props('items') as Array<Array<{ label: string, disabled?: boolean }>>).flat()
@@ -2395,7 +2393,7 @@ describe('deck editor: physical and virtual decks (#184, ADR 0036)', () => {
     state.source = { items: [], total: 0 }
     state.deck = overlappingDeck()
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     const magician = availabilityOf(component, 'Dark Magician')
     expect(lines(magician)).toEqual(['6 im Besitz · 0 frei', '3 benötigt'])
@@ -2423,7 +2421,7 @@ describe('deck editor: physical and virtual decks (#184, ADR 0036)', () => {
     state.source = { items: [], total: 0 }
     state.deck = overlappingDeck()
 
-    const component = await mountSuspended(DeckEditorPage, { attachTo: document.body })
+    const component = await mountInApp(DeckEditorPage, { attachTo: document.body })
 
     const magician = availabilityOf(component, 'Dark Magician')
     // A button, so it takes focus and a tap; the deck list is also in its accessible name.
@@ -2447,7 +2445,7 @@ describe('deck editor: physical and virtual decks (#184, ADR 0036)', () => {
     state.deck = overlappingDeck()
     vi.stubGlobal('$fetch', vi.fn(() => Promise.resolve(null)))
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     expect(deckMenu(component).find(item => item.label === 'Fehlende Karten auf die Wunschliste')!.disabled).toBe(false)
     const modal = component.findComponent(DecksDeckAddMissingToWishlistModal)
@@ -2464,7 +2462,7 @@ describe('deck editor: physical and virtual decks (#184, ADR 0036)', () => {
     const fetchMock = vi.fn((url: string) => Promise.resolve(url === '/api/decks/deck-1' ? overlappingDeck(true) : null))
     vi.stubGlobal('$fetch', fetchMock)
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     expect(component.findAll('[data-testid="row-availability"]')).toHaveLength(0)
     expect(component.text()).not.toMatch(/im Besitz|frei|benötigt/)
@@ -2491,7 +2489,7 @@ describe('deck editor: physical and virtual decks (#184, ADR 0036)', () => {
     }))
     vi.stubGlobal('$fetch', fetchMock)
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
     const select = selectWithOption(component.findAllComponents(USelect), 'virtual')!
     expect(optionLabels(select)).toEqual(['Physisch', 'Virtuell'])
     expect(select.props('modelValue')).toBe('physical')
@@ -2513,14 +2511,14 @@ describe('deck editor: physical and virtual decks (#184, ADR 0036)', () => {
     state.deck = overlappingDeck()
     await setTestLocale('en')
 
-    const component = await mountSuspended(DeckEditorPage)
+    const component = await mountInApp(DeckEditorPage)
 
     expect(lines(availabilityOf(component, 'Dark Magician'))).toEqual(['6 owned · 0 free', '3 needed'])
     expect(availabilityOf(component, 'Dark Magician').find('.sr-only').text()).toBe('In use in: Deck A (3), Deck B (3)')
     expect(optionLabels(selectWithOption(component.findAllComponents(USelect), 'virtual')!)).toEqual(['Physical', 'Virtual'])
 
     state.deck = overlappingDeck(false)
-    const virtual = await mountSuspended(DeckEditorPage)
+    const virtual = await mountInApp(DeckEditorPage)
     expect(virtual.find('[data-testid="virtual-deck-hint"]').text()).toContain('This deck is virtual')
     expect(virtual.text()).toContain('Switch to Physical')
     await setTestLocale('de')

@@ -92,13 +92,10 @@ async function onDelete(item: AssistantConversationListItem) {
         >
           {{ item.title }}
         </NuxtLink>
-        <UButton
-          icon="i-lucide-trash-2"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          class="tap-target shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
-          :aria-label="t('assistant.conversations.deleteLabel', { title: item.title })"
+        <LayoutRemoveButton
+          :label="t('assistant.conversations.deleteLabel', { title: item.title })"
+          :tooltip="t('common.delete')"
+          class="shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
           :loading="deletingId === item.id"
           @click="onDelete(item)"
         />

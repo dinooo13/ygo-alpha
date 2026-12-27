@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
-import { InventoryAddToInventoryModal, UApp } from '#components'
+import { InventoryAddToInventoryModal } from '#components'
 import WishlistPage from '~/pages/wishlist.vue'
 import AddToInventoryModal from '~/components/inventory/AddToInventoryModal.vue'
 import AddToWishlistButton from '~/components/wishlist/AddToWishlistButton.vue'
 import type { OwnProfile, WishlistItemView, WishlistResponse } from '~~/shared/sharing'
+import { mountInApp } from './fixtures/app'
 import { setTestLocale } from './fixtures/locale'
 
 const state = vi.hoisted(() => ({
@@ -69,7 +70,7 @@ describe('wishlist page', () => {
   it('shows the empty state when there are no items', async () => {
     state.wishlist = { items: [], total: 0, page: 1, pageSize: 24 }
 
-    const component = await mountSuspended(WishlistPage)
+    const component = await mountInApp(WishlistPage)
 
     expect(component.text()).toContain('Noch keine Karten auf der Wunschliste.')
   })
@@ -77,7 +78,7 @@ describe('wishlist page', () => {
   it('lists wishlist items', async () => {
     state.wishlist = { items: [item()], total: 1, page: 1, pageSize: 24 }
 
-    const component = await mountSuspended(WishlistPage)
+    const component = await mountInApp(WishlistPage)
 
     expect(component.text()).toContain('Kuriboh')
   })
@@ -90,10 +91,7 @@ describe('wishlist page', () => {
       pageSize: 24,
     }
 
-    // The badge's tooltip needs the provider UApp gives the real app.
-    const component = await mountSuspended(defineComponent({
-      setup: () => () => h(UApp, null, { default: () => h(WishlistPage) }),
-    }))
+    const component = await mountInApp(WishlistPage)
 
     const badges = component.findAll('[data-testid="card-retired-badge"]')
     expect(badges).toHaveLength(1)
@@ -110,7 +108,7 @@ describe('wishlist page', () => {
       pageSize: 24,
     }
 
-    const component = await mountSuspended(WishlistPage)
+    const component = await mountInApp(WishlistPage)
     const link = component.find('a[href="https://www.cardmarket.com/de/YuGiOh/Cards/Blue-Eyes-White-Dragon"]')
     expect(link.exists()).toBe(true)
     expect(link.attributes('target')).toBe('_blank')
@@ -129,11 +127,11 @@ describe('wishlist page', () => {
     const fetchMock = vi.fn(() => Promise.resolve(undefined))
     vi.stubGlobal('$fetch', fetchMock)
 
-    const component = await mountSuspended(WishlistPage)
-    const removeButton = component.findAll('button').find(btn => btn.text().includes('Entfernen'))
-    expect(removeButton).toBeTruthy()
+    const component = await mountInApp(WishlistPage)
+    const removeButton = component.find('button[aria-label="Kuriboh von der Wunschliste entfernen"]')
+    expect(removeButton.text()).toBe('')
 
-    await removeButton!.trigger('click')
+    await removeButton.trigger('click')
     await flushPromises()
 
     expect(fetchMock).toHaveBeenCalledWith('/api/wishlist/wish-1', { method: 'DELETE' })
@@ -143,7 +141,7 @@ describe('wishlist page', () => {
     state.wishlist = { items: [], total: 0, page: 1, pageSize: 24 }
     state.profile = { ...state.profile, wishlistVisibility: 'public' }
 
-    const component = await mountSuspended(WishlistPage)
+    const component = await mountInApp(WishlistPage)
 
     expect(component.text()).toContain('Öffentlich')
     expect(component.text()).toContain('Sichtbarkeit ändern')
@@ -155,7 +153,7 @@ describe('wishlist page', () => {
     state.wishlist = { items: [], total: 0, page: 1, pageSize: 24 }
     state.profile = { ...state.profile, wishlistVisibility: 'private' }
 
-    const component = await mountSuspended(WishlistPage)
+    const component = await mountInApp(WishlistPage)
 
     expect(component.text()).toContain('Privat')
   })
@@ -163,7 +161,7 @@ describe('wishlist page', () => {
   it('disables the minus button once a row reaches quantity 1', async () => {
     state.wishlist = { items: [item({ quantity: 1 })], total: 1, page: 1, pageSize: 24 }
 
-    const component = await mountSuspended(WishlistPage)
+    const component = await mountInApp(WishlistPage)
     const minusButton = component.find('button[aria-label="Ein Exemplar von Kuriboh entfernen"]')
 
     expect(minusButton.exists()).toBe(true)
@@ -173,7 +171,7 @@ describe('wishlist page', () => {
   it('keeps the minus button enabled above quantity 1', async () => {
     state.wishlist = { items: [item({ quantity: 2 })], total: 1, page: 1, pageSize: 24 }
 
-    const component = await mountSuspended(WishlistPage)
+    const component = await mountInApp(WishlistPage)
     const minusButton = component.find('button[aria-label="Ein Exemplar von Kuriboh entfernen"]')
 
     expect(minusButton.attributes('disabled')).toBeUndefined()
@@ -203,7 +201,7 @@ describe('wishlist row quantity writes', () => {
     state.wishlist = { items: [item({ quantity: 1 })], total: 1, page: 1, pageSize: 24 }
     const { calls, settle } = deferredPatches()
 
-    const component = await mountSuspended(WishlistPage)
+    const component = await mountInApp(WishlistPage)
     await component.find(plus).trigger('click')
     await component.find(plus).trigger('click')
     await flushPromises()
@@ -229,7 +227,7 @@ describe('wishlist row quantity writes', () => {
     state.wishlist = { items: [item({ quantity: 1 })], total: 1, page: 1, pageSize: 24 }
     const { settle } = deferredPatches()
 
-    const component = await mountSuspended(WishlistPage)
+    const component = await mountInApp(WishlistPage)
     await component.find(plus).trigger('click')
     await component.find(plus).trigger('click')
     await flushPromises()
@@ -247,7 +245,7 @@ describe('wishlist row quantity writes', () => {
     state.wishlist = { items: [item({ quantity: 2 })], total: 1, page: 1, pageSize: 24 }
     const { settle } = deferredPatches()
 
-    const component = await mountSuspended(WishlistPage)
+    const component = await mountInApp(WishlistPage)
     await component.find(minus).trigger('click')
     await flushPromises()
     expect(component.find<HTMLInputElement>(input).element.value).toBe('1')
@@ -304,7 +302,7 @@ describe('wishlist row to the inventory', () => {
 
   async function openFor(quantity: number) {
     state.wishlist = { items: [item({ quantity, name: 'Blue-Eyes White Dragon', nameDe: 'Blauäugiger w. Drache' })], total: 1, page: 1, pageSize: 24 }
-    const component = await mountSuspended(WishlistPage)
+    const component = await mountInApp(WishlistPage)
     const button = component.findAll('button').find(btn => btn.text() === 'Zum Inventar')
     expect(button).toBeTruthy()
     await button!.trigger('click')
@@ -361,7 +359,7 @@ describe('wishlist row to the inventory', () => {
       return calls.length === 1 ? new Promise(() => {}) : Promise.resolve(null)
     }))
     state.wishlist = { items: [item({ quantity: 1 })], total: 1, page: 1, pageSize: 24 }
-    const component = await mountSuspended(WishlistPage)
+    const component = await mountInApp(WishlistPage)
 
     await component.find('button[aria-label="Ein Exemplar von Kuriboh hinzufügen"]').trigger('click')
     await component.findAll('button').find(btn => btn.text() === 'Zum Inventar')!.trigger('click')
