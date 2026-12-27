@@ -164,19 +164,19 @@ test.describe('collections built from the inventory', () => {
 
     // One collection: only its cards, with only its copies.
     await pickOption(page, 'Quelle', 'Box A')
-    await expect(row(CARD.darkMagician)).toContainText('In Box A: 2')
+    await expect(row(CARD.darkMagician)).toContainText('In „Box A“: 2')
     await expect(row(CARD.potOfGreed)).toHaveCount(0)
 
     // "Ohne Sammlung": the loose copies.
     await pickOption(page, 'Quelle', 'Ohne Sammlung')
-    await expect(row(CARD.darkMagician)).toContainText('In Ohne Sammlung: 1')
-    await expect(row(CARD.potOfGreed)).toContainText('In Ohne Sammlung: 1')
+    await expect(row(CARD.darkMagician)).toContainText('In „Ohne Sammlung“: 1')
+    await expect(row(CARD.potOfGreed)).toContainText('In „Ohne Sammlung“: 1')
 
     // Adding still works from a collection, and the deck's own count stays the whole inventory's.
     await pickOption(page, 'Quelle', 'Box A')
     await page.getByRole('button', { name: `${CARD.darkMagician} zum Main Deck hinzufügen`, exact: true }).click()
     await expect(page.getByLabel('Anzahl im Main Deck')).toHaveText('1/40–60')
-    await expect(row(CARD.darkMagician)).toContainText('In Box A: 2 · im Deck: 1')
+    await expect(row(CARD.darkMagician)).toContainText('In „Box A“: 2 · im Deck: 1')
 
     // Back to everything.
     await pickOption(page, 'Quelle', 'Alle Sammlungen')

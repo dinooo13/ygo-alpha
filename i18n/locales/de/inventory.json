@@ -90,7 +90,8 @@
     "confirm": {
       "removeRow": {
         "title": "Aus Sammlung entfernen",
-        "description": "{name} aus „{collection}“ entfernen?"
+        "description": "{name} aus „{collection}“ entfernen?",
+        "descriptionPrinting": "{name} · {printing} aus „{collection}“ entfernen?"
       }
     },
     "select": {
