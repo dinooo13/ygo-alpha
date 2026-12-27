@@ -16,7 +16,7 @@ mark the old as superseded.
 | [0006](0006-ai-deck-assistant.md) | AI deck assistant | Superseded by [0011](0011-deck-assistance-in-chat.md) |
 | [0007](0007-sharing-and-profile-model.md) | Sharing and profile model | Accepted |
 | [0008](0008-tournament-model.md) | Tournament model | Accepted (scoring, byes, draws and pairing swaps partially superseded by [0031](0031-tournament-league-scoring.md)) |
-| [0009](0009-openai-compatible-assistant-provider.md) | OpenAI-compatible assistant provider | Accepted (structured-output parts superseded by [0011](0011-deck-assistance-in-chat.md), the no-SDK transport by [0020](0020-assistant-on-the-ai-sdk.md)) |
+| [0009](0009-openai-compatible-assistant-provider.md) | OpenAI-compatible assistant provider | Accepted (structured-output parts superseded by [0011](0011-deck-assistance-in-chat.md), the no-SDK transport by [0020](0020-assistant-on-the-ai-sdk.md); `NUXT_ASSISTANT_MODELS` removed by [0039](0039-assistant-usage-budget.md)) |
 | [0010](0010-chat-assistant-with-tools.md) | Chat assistant with tools | Accepted (partly superseded by [0011](0011-deck-assistance-in-chat.md); engine parts by [0020](0020-assistant-on-the-ai-sdk.md)) |
 | [0011](0011-deck-assistance-in-chat.md) | Deck assistance in the chat assistant | Accepted (deck link superseded by [0021](0021-no-deck-link-in-assistant-conversations.md)) |
 | [0012](0012-deck-cover-card.md) | Deck cover card chosen by the user | Accepted |
@@ -27,7 +27,7 @@ mark the old as superseded.
 | [0017](0017-inventory-without-collector-details.md) | Inventory without collector details | Accepted (printing part superseded by [0034](0034-inventory-printings.md)) |
 | [0018](0018-product-name-ygo-alpha.md) | Product name "YGO Alpha" | Accepted |
 | [0019](0019-retired-catalog-cards.md) | Retired catalog cards | Accepted (extended by [0024](0024-passcode-aliases-and-catalog-cleanup.md)) |
-| [0020](0020-assistant-on-the-ai-sdk.md) | The chat assistant on the Vercel AI SDK | Accepted, implemented (84a–84c); per-turn deck context removed by [0021](0021-no-deck-link-in-assistant-conversations.md); proposals end the turn: [0026](0026-proposal-ends-the-assistant-turn.md) |
+| [0020](0020-assistant-on-the-ai-sdk.md) | The chat assistant on the Vercel AI SDK | Accepted, implemented (84a–84c); per-turn deck context removed by [0021](0021-no-deck-link-in-assistant-conversations.md); proposals end the turn: [0026](0026-proposal-ends-the-assistant-turn.md); model picker superseded by [0039](0039-assistant-usage-budget.md) |
 | [0021](0021-no-deck-link-in-assistant-conversations.md) | No deck link in assistant conversations | Accepted (`deck_id` dropped by migration 0017, #137) |
 | [0022](0022-classic-plus-format.md) | Classic Plus as a built-in format with its own banlist | Accepted |
 | [0023](0023-markdown-in-assistant-answers.md) | Markdown in assistant answers | Accepted |
@@ -45,3 +45,4 @@ mark the old as superseded.
 | [0035](0035-published-docker-image.md) | A published Docker image on GHCR | Accepted |
 | [0036](0036-physical-and-virtual-decks.md) | Physical and virtual decks | Accepted |
 | [0037](0037-master-duel-format.md) | Master Duel as a built-in format with a hand-refreshed banlist | Accepted |
+| [0039](0039-assistant-usage-budget.md) | One assistant model and a usage budget per user | Accepted |

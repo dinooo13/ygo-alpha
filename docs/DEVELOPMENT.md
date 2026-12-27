@@ -38,10 +38,12 @@ See [`.env.example`](../.env.example) for all available variables:
 - `NUXT_INVITE_CODE` - shared invite code the register form asks for (case, spaces and dashes don't matter). Empty = anyone can sign up; **set it in production** ([ADR 0027](adr/0027-invite-code-and-admin-token.md))
 - `NUXT_ADMIN_TOKEN` - bearer token for the `/api/admin/**` catalog sync endpoints. Empty = those endpoints are off
 - `NUXT_ASSISTANT_API_KEY` - API key for the chat assistant (optional; falls back to `OPENAI_API_KEY`). Without a key or a custom base URL the feature is disabled and the UI shows a notice instead.
-- `NUXT_ASSISTANT_PROVIDER` / `NUXT_ASSISTANT_BASE_URL` / `NUXT_ASSISTANT_MODEL` / `NUXT_ASSISTANT_REASONING_EFFORT` - override the assistant's provider (`openai` / `fake`), the OpenAI-compatible endpoint's base URL, the model id, and an optional `reasoning_effort` some gateways (e.g. OpenCode Go) require; see [`.env.example`](../.env.example)
+- `NUXT_ASSISTANT_PROVIDER` / `NUXT_ASSISTANT_BASE_URL` / `NUXT_ASSISTANT_MODEL` / `NUXT_ASSISTANT_REASONING_EFFORT` - override the assistant's provider (`openai` / `fake`), the OpenAI-compatible endpoint's base URL, the model id (default `deepseek-v4.1-flash`), and an optional `reasoning_effort` some gateways (e.g. OpenCode Go) require; see [`.env.example`](../.env.example)
 - `NUXT_ASSISTANT_VISION_MODEL` - optional override model for chat turns that include an image (the chat assistant at `/assistant`, see below); leave empty to use `NUXT_ASSISTANT_MODEL` for those turns too
-- `NUXT_ASSISTANT_MODELS` - optional comma-separated list of model ids the user may pick from in the chat (e.g. `mimo-v2.6-pro,glm-5.3-flash,deepseek-v4.1-flash`); `NUXT_ASSISTANT_MODEL` is the default when it's on the list. Empty = only `NUXT_ASSISTANT_MODEL`, no picker
 - `NUXT_ASSISTANT_TITLE_MODEL` - the model that names a conversation after its first exchange (default `glm-5.3-flash`, on the same endpoint; `off` keeps the first message as the title)
+- `NUXT_ASSISTANT_PRICES` - what the models cost, as JSON by model id in US dollars per 1M tokens; the usage budget counts with it. Set it for any model other than the default ones: without a price a model counts at a high fallback
+- `NUXT_ASSISTANT_LIMITS_BUDGET_5H` / `_WEEK` / `_MONTH` - the usage budget per user in US dollars for the last 5 hours, 7 days and 30 days. Empty = no limit ([ADR 0039](adr/0039-assistant-usage-budget.md))
+- `NUXT_ASSISTANT_LIMITS_EXEMPT_EMAILS` - comma-separated e-mail addresses of users without a budget
 
 ## Development
 
@@ -53,7 +55,7 @@ pnpm dev
 
 For a throwaway server next to it (agents use this to check their work), run
 `PORT=3417 pnpm dev:agent`. It has a scratch database in `.agent/`, the E2E catalog fixture and
-the fake assistant. `PORT=3417 pnpm seed:demo` then adds a demo account
+the fake assistant with a small usage budget. `PORT=3417 pnpm seed:demo` then adds a demo account
 (`demo@example.com` / `demo-duelist-2026`) with decks, an inventory and a tournament; see
 `## Verify` in [`AGENTS.md`](../AGENTS.md).
 
@@ -391,11 +393,10 @@ specifically for turns that include an image; see [`.env.example`](../.env.examp
 Providers that require OpenCode Go's session header get it automatically —
 every request sends
 `x-opencode-session` and a `User-Agent` identifying this app, no
-configuration needed. On OpenCode Go, the recommended model is
-`mimo-v2.6-pro` (MiMo V2.6 Pro): it was verified with streamed (and parallel)
-tool calls and `image_url` data-URL photos (no separate vision model needed).
-`NUXT_ASSISTANT_REASONING_EFFORT`
-is optional for it; `glm-5.3-flash` remains a faster, cheaper alternative.
+configuration needed. Every turn uses one model, by default
+`deepseek-v4.1-flash` on OpenCode Go, which reads photos (no separate vision
+model needed) and takes `low`, `high` or `max` as
+`NUXT_ASSISTANT_REASONING_EFFORT`.
 The engine runs on the Vercel AI SDK (`ai` with
 `@ai-sdk/openai-compatible`): `streamText` drives the tool loop, each message
 is stored as AI SDK `UIMessage` parts (conversations of the former engine are
@@ -405,17 +406,26 @@ tools off after two identical failures and stop after three; a tool call
 written as text gets one corrective retry. The thread UI uses the SDK's chat
 client (`@ai-sdk/vue`) with Nuxt UI's chat components; see
 [`docs/adr/0020-assistant-on-the-ai-sdk.md`](adr/0020-assistant-on-the-ai-sdk.md).
-With `NUXT_ASSISTANT_MODELS` set, the composer offers a model picker (the
-choice is remembered per device, and each answer notes the model that wrote
-it) — e.g. MiMo for careful answers, a flash model for speed.
 Conversations are named by a small title model after the first exchange
 (`NUXT_ASSISTANT_TITLE_MODEL`, default `glm-5.3-flash`, `off` to keep the
 first message as the title).
 The chat's operational limits (tool-calling rounds per turn,
 tool result size, history window, model call timeout) are configurable via
 `NUXT_ASSISTANT_LIMITS_*`; see [`.env.example`](../.env.example) and
-`server/utils/assistant-limits.ts`. See
-[`docs/adr/0010-chat-assistant-with-tools.md`](adr/0010-chat-assistant-with-tools.md),
+`server/utils/assistant-limits.ts`.
+
+Every model call's tokens and cost are recorded in `assistant_usage`. With
+`NUXT_ASSISTANT_LIMITS_BUDGET_5H`, `_WEEK` or `_MONTH` set, each user has a
+budget for the last 5 hours, 7 days or 30 days: the composer shows how much of
+it is used (`GET /api/assistant/usage`, shares only), and once a window is used
+up a new turn is refused (429 `budget_exhausted`) and the composer stays locked
+until enough of the oldest usage has dropped out. Without a budget there is no
+meter and no limit. The fake provider reports fixed token counts, and
+`teure antwort` uses up the 5-hour budget of `pnpm dev:agent` and the E2E
+server in one turn. See
+[`docs/adr/0039-assistant-usage-budget.md`](adr/0039-assistant-usage-budget.md).
+
+See also [`docs/adr/0010-chat-assistant-with-tools.md`](adr/0010-chat-assistant-with-tools.md),
 [`docs/adr/0011-deck-assistance-in-chat.md`](adr/0011-deck-assistance-in-chat.md),
 [`docs/adr/0021-no-deck-link-in-assistant-conversations.md`](adr/0021-no-deck-link-in-assistant-conversations.md),
 and [`docs/adr/0009-openai-compatible-assistant-provider.md`](adr/0009-openai-compatible-assistant-provider.md).
