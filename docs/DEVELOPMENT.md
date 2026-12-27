@@ -539,7 +539,8 @@ The same control looks and behaves the same on every page (#199):
   (`CardMarketLink` is one). At most two are visible, the rest go in a ⋮ menu.
 - **Remove.** Removing something from a list is `LayoutRemoveButton`: a red
   ghost trash icon with a tooltip and a specific `label` ("… entfernen"). "×"
-  only closes a dialog or clears a field.
+  only closes a dialog, clears a field, or drops a chip or thumbnail from an
+  input.
 - **Toolbars.** Settings left, actions right, the ⋯ menu last, at most one
   primary button.
 - **Surfaces.** No bordered box inside a panel; hairlines separate list items.

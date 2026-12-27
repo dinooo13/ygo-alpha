@@ -307,6 +307,7 @@ function onChipClick(slot: 'a' | 'b') {
 
     <p
       v-if="errorMessage"
+      role="alert"
       class="text-sm text-error"
     >
       {{ errorMessage }}

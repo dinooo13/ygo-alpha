@@ -23,6 +23,8 @@ const state = vi.hoisted(() => ({
     updatedAt: '2025-01-01T00:00:00.000Z',
   } as OwnProfile,
   collections: { items: [{ id: 'col-1', name: 'Binder', description: null, cardCount: 0, visibility: 'private' }], allCount: 0 },
+  /** When set, the wishlist's `refresh()` is pending until this settles. */
+  wishlistRefresh: null as null | (() => Promise<void>),
 }))
 
 // `useOwnProfile()` shares its `/api/profile` fetch across every page that
@@ -37,13 +39,27 @@ mockNuxtImport('useFetch', () => {
     if (resolvedUrl === '/api/collections') {
       return { data: ref(state.collections), pending: ref(false), error: ref(null), refresh: vi.fn() }
     }
-    return { data: ref(state.wishlist), pending: ref(false), error: ref(null), refresh: vi.fn() }
+    const pending = ref(false)
+    const refresh = vi.fn(async () => {
+      if (!state.wishlistRefresh) {
+        return
+      }
+      pending.value = true
+      try {
+        await state.wishlistRefresh()
+      }
+      finally {
+        pending.value = false
+      }
+    })
+    return { data: ref(state.wishlist), pending, error: ref(null), refresh }
   }
 })
 
 enableAutoUnmount(afterEach)
 
 afterEach(async () => {
+  state.wishlistRefresh = null
   vi.unstubAllGlobals()
   await setTestLocale('de')
 })
@@ -324,6 +340,40 @@ describe('wishlist save status', () => {
     expect(status().text()).toBe('Gespeichert')
     expect(component.find('header [aria-live="polite"]').text()).toBe('0 Karten')
     expect(useToast().toasts.value).toEqual([])
+  })
+
+  it('keeps the other rows mounted while a removal refreshes, so their open writes still land', async () => {
+    state.wishlist = {
+      items: [item({ quantity: 1 }), item({ id: 'wish-2', catalogCardId: 2, name: 'Mirror Force' })],
+      total: 2,
+      page: 1,
+      pageSize: 24,
+    }
+    let settlePatch!: (value: unknown) => void
+    let settleRefresh!: () => void
+    state.wishlistRefresh = () => new Promise<void>((resolve) => {
+      settleRefresh = resolve
+    })
+    vi.stubGlobal('$fetch', vi.fn((url: string, options?: { method?: string }) => (url === '/api/wishlist/wish-1' && options?.method === 'PATCH'
+      ? new Promise((resolve) => {
+          settlePatch = resolve
+        })
+      : Promise.resolve(null))))
+    const component = await mountInApp(WishlistPage)
+    const status = () => component.find('header [data-testid="save-status"]')
+
+    await component.find(plus).trigger('click')
+    await component.find('button[aria-label="Mirror Force von der Wunschliste entfernen"]').trigger('click')
+    await flushPromises()
+    // The refresh after the removal is still running: Kuriboh's row stays.
+    expect(component.find(remove).exists()).toBe(true)
+    expect(status().text()).toBe('Speichert…')
+
+    settleRefresh()
+    settlePatch(item({ quantity: 2 }))
+    await flushPromises()
+    expect(component.find<HTMLInputElement>('input[aria-label="Anzahl von Kuriboh"]').element.value).toBe('2')
+    expect(status().text()).toBe('Gespeichert')
   })
 })
 

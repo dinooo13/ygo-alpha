@@ -201,6 +201,7 @@ function onPicked(card: PickedCatalogCard) {
 
       <LayoutRemoveButton
         :label="t('quickEntry.row.remove', { line: row.raw })"
+        size="md"
         class="shrink-0"
         @click="emit('remove')"
       />

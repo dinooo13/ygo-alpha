@@ -22,7 +22,7 @@
     "confirm": {
       "delete": {
         "title": "Sammlung löschen",
-        "description": "\"{name}\" löschen? Die Karten bleiben erhalten und werden zu \"Alle Karten\"."
+        "description": "\"{name}\" löschen? Die Karten bleiben erhalten und stehen danach unter „Ohne Sammlung“."
       }
     },
     "errors": {
