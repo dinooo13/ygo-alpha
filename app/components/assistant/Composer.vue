@@ -236,7 +236,7 @@ defineExpose({ restoreDraft, focus, send: onSend, text: () => text.value.trim() 
 
 // On the start page the field is in the server's HTML. What was typed there
 // while the page still loaded is taken out before hydration, which expects an
-// empty field, and put back after it.
+// empty field, and put back after it, before what was typed in between.
 const serverField = import.meta.client && useNuxtApp().isHydrating
   ? document.querySelector<HTMLTextAreaElement>('[data-assistant-composer] textarea')
   : null
@@ -246,7 +246,7 @@ if (serverField) {
 }
 onMounted(() => {
   if (typedEarly !== '') {
-    text.value = typedEarly
+    text.value = typedEarly + text.value
   }
 })
 
