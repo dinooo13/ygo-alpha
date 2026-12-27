@@ -76,14 +76,17 @@ What we checked before deciding:
    The key contains the card, language, set code and a hash of everything
    drawn, so a corrected text is drawn again; the cache name contains the
    version of decision 2.
-8. **The standard image is the fallback for everything.** It shows when no
-   printing is chosen, when drawing fails, and for cards we can't draw
+8. **The user's own printing comes first, the standard image is the fallback.**
+   The card detail starts with the printing it was opened from (an inventory
+   row, a quick entry line), else with the owned one with the most copies. The
+   standard image shows when the user owns no known printing, when they choose
+   it, when drawing fails, and for cards we can't draw
    correctly: Skill Cards and Tokens (no frame or no stats), a monster without
    a type line, a card without artwork, a Link Monster whose arrows don't
    match its rating. We never guess a missing value.
 9. **It doesn't pretend to be a scan.** No hologram, no copyright line, no
-   foil; the rarity is text next to the card, and the UI says that the card is
-   drawn.
+   foil; the rarity is text next to the card. The UI has no note saying so:
+   the owner found it distracting.
 
 ## Alternatives considered
 

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { CATALOG_FIXTURE_IDS, seedCatalogFixture } from '../../server/db/fixtures/catalog-fixture'
 import * as schema from '../../server/db/schema'
 import { createCollection } from '../../server/utils/collections'
-import { addOwnedCard, ownedQuantitiesByCard, validateInventoryInput } from '../../server/utils/inventory'
+import { addOwnedCard, listOwnedPrintings, ownedQuantitiesByCard, validateInventoryInput } from '../../server/utils/inventory'
 
 // The catalog's "Besitz: x" (#187) shows the deck builder's owned totals:
 // every copy of a card, across printings and collections, for one user.
@@ -45,6 +45,21 @@ describe('owned totals for the catalog (#187)', () => {
       { id: OTHER, name: 'B', email: 'b@example.com', emailVerified: false, createdAt: now, updatedAt: now },
     ]).run()
     seedCatalogFixture(db)
+  })
+
+  it('lists the known printings, the one with the most copies across collections first', async () => {
+    const box = (await createCollection(db, ME, { name: 'Box', description: null })).id
+    await own(db, ME, darkMagician, 9)
+    await own(db, ME, darkMagician, 3, { setCode: 'LOB-005' })
+    await own(db, ME, darkMagician, 2, { setCode: 'SDY-006' })
+    await own(db, ME, darkMagician, 2, { collectionId: box, setCode: 'SDY-006' })
+    await own(db, OTHER, darkMagician, 50, { setCode: 'LOB-005' })
+
+    expect(listOwnedPrintings(db, ME, darkMagician)).toEqual([
+      { setCode: 'SDY-006', rarity: null },
+      { setCode: 'LOB-005', rarity: null },
+    ])
+    expect(listOwnedPrintings(db, ME, potOfGreed)).toEqual([])
   })
 
   it('sums every copy across collections, "ohne Sammlung" and printings', async () => {

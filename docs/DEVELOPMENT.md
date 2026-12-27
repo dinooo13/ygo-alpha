@@ -137,15 +137,16 @@ leaves the app on English card data.
 
 ### Drawn printings
 
-The card detail of the catalog and the inventory has a select below the image.
-Choosing a printing draws the card in the browser, in the card language, with
-its set code ([ADR 0038](adr/0038-drawn-printing-cards.md)). It needs three
-things: the type line from a catalog sync (monsters only), the
-[card assets](#card-assets) and the [artwork](#card-artwork).
+The card detail has a select below the image, except in the deck editor. The
+chosen printing is drawn in the browser, in the card language, with its set
+code ([ADR 0038](adr/0038-drawn-printing-cards.md)). It needs three things: the
+type line from a catalog sync (monsters only), the [card assets](#card-assets)
+and the [artwork](#card-artwork).
 
-- `CardPrintingImage.vue` shows the image, the select and the status. The
-  catalog starts with the standard image; the inventory with the printing of
-  the row it was opened from, or the only owned one.
+- `CardPrintingImage.vue` shows the image, the select and the status. It starts
+  with the printing the overlay was opened from (an inventory row, a quick entry
+  line), else with the owned one with the most copies (`ownedPrintings` of
+  `GET /api/catalog/cards/:id`), else with the standard image.
 - `usePrintingDrawing` looks in the browser cache, else draws. What was shown
   (the standard image or the previous drawing) stays until the drawing is
   ready. When it fails, the standard image shows, with "Erneut versuchen".

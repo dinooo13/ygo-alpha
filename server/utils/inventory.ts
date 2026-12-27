@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { and, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
 import { createError } from 'h3'
 import type { useDb } from '../db'
 import { catalogCard, catalogPrinting, ownedCard } from '../db/schema'
@@ -945,6 +945,24 @@ export function ownedQuantitiesByCard(db: Db, userId: string, catalogCardIds: nu
     .all()
 
   return new Map(rows.map(row => [row.catalogCardId, row.owned ?? 0]))
+}
+
+/**
+ * The printings of a card the user owns, across all collections: the one with
+ * the most copies first. Copies without a set code are left out.
+ */
+export function listOwnedPrintings(db: Db, userId: string, catalogCardId: number) {
+  return db
+    .select({ setCode: sql<string>`${ownedCard.setCode}`, rarity: ownedCard.rarity })
+    .from(ownedCard)
+    .where(and(
+      eq(ownedCard.userId, userId),
+      eq(ownedCard.catalogCardId, catalogCardId),
+      isNotNull(ownedCard.setCode),
+    ))
+    .groupBy(ownedCard.setCode, ownedCard.rarity)
+    .orderBy(desc(sql`sum(${ownedCard.quantity})`), asc(ownedCard.setCode), asc(ownedCard.rarity))
+    .all()
 }
 
 /**

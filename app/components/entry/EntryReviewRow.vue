@@ -92,6 +92,10 @@ const candidateValue = computed({
 // preselected, several ask for a pick, none offer every rarity. "Seltenheit
 // unbekannt" stays possible.
 const printing = computed(() => rowPrinting(props.row))
+// The line's own printing, for the card overlay's image.
+const overlayPrintings = computed(() => printing.value
+  ? [{ setCode: printing.value.setCode, rarity: props.row.rarity, focused: true }]
+  : [])
 const askRarity = computed(() => needsRarity(props.row))
 const rarityValue = computed({
   get: () => props.row.rarity,
@@ -287,6 +291,7 @@ function onPicked(card: PickedCatalogCard) {
       v-model:open="isCardOpen"
       :card-id="selected?.cardId ?? null"
       :preview="selectedPreview"
+      :owned-printings="overlayPrintings"
       variant="catalog"
     />
   </div>

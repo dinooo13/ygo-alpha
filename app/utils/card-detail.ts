@@ -48,6 +48,8 @@ export interface CatalogCardDetail {
     imageUrlSmall: string | null
     imageUrlCropped: string | null
   }>
+  /** The known printings the user owns, the one with the most copies first; older fixtures may lack it. */
+  ownedPrintings?: Array<Pick<OwnedPrinting, 'setCode' | 'rarity'>>
 }
 
 /**
@@ -76,12 +78,12 @@ export interface CardDetailPreview {
  */
 export type CardDetailVariant = 'catalog' | 'deck' | 'inventory'
 
-/** A printing the user owns, for the image of the inventory's overlay (ADR 0038). */
+/** A printing the user owns or is adding, for the image of the overlay (ADR 0038). */
 export interface OwnedPrinting {
   setCode: string
   /** Rarity key, `null` = unknown. */
   rarity: string | null
-  /** The overlay was opened from a row with this printing. */
+  /** The overlay was opened from a row with this printing: the image starts with it. */
   focused: boolean
 }
 
