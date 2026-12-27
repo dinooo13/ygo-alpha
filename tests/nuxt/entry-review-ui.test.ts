@@ -303,6 +303,20 @@ describe('EntryReviewTable', () => {
     expect(minus().attributes('disabled')).toBeUndefined()
   })
 
+  it('opens the card with the printing of the line (ADR 0038)', async () => {
+    vi.stubGlobal('$fetch', vi.fn(async () => ({ items: [] })))
+    const printing = { setCode: 'SDY-006', setName: 'Starter Deck: Yugi', rarities: ['ur'] }
+    const [row] = createEntryRows([result('SDY-006', [{ ...setCodeResult.candidates[0]!, printing }], { setCode: 'SDY-006', query: 'SDY-006' })])
+    const component = await mountTable([row!])
+
+    await component.find('button[aria-haspopup="dialog"]').trigger('click')
+    const overlay = component.findComponent({ name: 'CardDetailModal' })
+    expect(overlay.props()).toMatchObject({
+      open: true,
+      ownedPrintings: [{ setCode: 'SDY-006', rarity: 'ur', focused: true }],
+    })
+  })
+
   it('asks for the rarity of a set code with several and saves the pick (ADR 0034)', async () => {
     const printing = { setCode: 'LC01-EN004', setName: 'Legendary Collection', rarities: ['ur', 'qcscr'] }
     const blueEyes = candidate({ cardId: 89631139, name: 'Blue-Eyes White Dragon', matchedBy: 'set_code', printing })
