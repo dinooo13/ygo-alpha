@@ -166,8 +166,27 @@ describe('useAssistantUsage', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(api.isBlocked.value).toBe(false)
 
-    await vi.advanceTimersByTimeAsync(5 * HOUR)
+    await vi.advanceTimersByTimeAsync(30 * MINUTE)
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('refreshes the shares when the oldest usage of a window drops out, at most every 30 seconds', async () => {
+    const window = { key: '5h' as const, percent: 45, exhausted: false, resetsAt: '2027-01-01T12:10:00' }
+    let usage = usageBudget({ windows: [window] })
+    const { api, fetchMock } = await mountUsage(() => usage)
+
+    usage = usageBudget({ windows: [{ ...window, percent: 20, resetsAt: '2027-01-01T12:10:02' }] })
+    await vi.advanceTimersByTimeAsync(10 * MINUTE + 1000)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(api.usage.value?.windows[0]?.percent).toBe(20)
+
+    usage = usageBudget({ windows: [{ ...window, percent: 0, resetsAt: null }] })
+    await vi.advanceTimersByTimeAsync(29_000)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(api.usage.value?.windows[0]?.percent).toBe(0)
+    await vi.advanceTimersByTimeAsync(24 * HOUR)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
   it('asks at most every 30 seconds when the server still blocks after the reset time, or doesn\'t answer', async () => {

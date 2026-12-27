@@ -3,7 +3,7 @@ import type { AssistantUsage } from '~~/shared/assistant-chat'
 const REQUEST_TIMEOUT_MS = 10_000
 /** The server frees a window at its reset time exactly; ask just after it. */
 const RESET_GRACE_MS = 1000
-/** Pause before asking again when the reset time has passed but the user is still blocked (clock skew, no connection). */
+/** Shortest pause while nothing is blocked, or when the reset time has passed but the user is still blocked (clock skew, no connection). */
 const RECHECK_MIN_MS = 30_000
 /** Longest wait before asking again, so a budget that changed meanwhile is noticed. */
 const RECHECK_MAX_MS = 60 * 60 * 1000
@@ -18,7 +18,7 @@ let lastApplied = 0
  * assistant's pages. null until the first `refresh()`, which the caller
  * makes in `onMounted`: reset times are shown in the browser's time zone, so
  * nothing about usage is rendered on the server. Refreshes by itself when
- * the tab becomes visible again and, while blocked, at the reset time.
+ * the tab becomes visible again and at the next reset time.
  */
 export function useAssistantUsage() {
   const usage = useState<AssistantUsage | null>('assistant-usage', () => null)
@@ -50,16 +50,20 @@ export function useAssistantUsage() {
 
   function scheduleRecheck() {
     clearTimeout(timer)
-    const until = usage.value?.blocked ? usage.value.blockedUntil : null
-    if (!isMounted || until === null) {
+    const blocked = usage.value?.blocked === true
+    // Blocked: when the user can go on. Else: when the first share falls.
+    const resets = blocked ? [usage.value!.blockedUntil] : (usage.value?.windows ?? []).map(window => window.resetsAt)
+    const times = resets.flatMap(reset => reset === null ? [] : [new Date(reset).getTime()])
+    if (!isMounted || times.length === 0) {
       return
     }
-    const wait = new Date(until).getTime() + RESET_GRACE_MS - Date.now()
+    const wait = Math.min(...times) + RESET_GRACE_MS - Date.now()
+    const shortest = blocked && wait > 0 ? 0 : RECHECK_MIN_MS
     timer = setTimeout(async () => {
       await refresh()
       // Also after a failed request, which changes nothing the watcher sees.
       scheduleRecheck()
-    }, wait > 0 ? Math.min(wait, RECHECK_MAX_MS) : RECHECK_MIN_MS)
+    }, Math.min(Math.max(wait, shortest), RECHECK_MAX_MS))
   }
 
   function onVisibilityChange() {

@@ -83,4 +83,6 @@ browser's time zone, so nothing about usage is rendered on the server.
 
 - The recorded cost is our own estimate, not the provider's bill.
 - Changing a price doesn't change what is already recorded.
+- An install on another provider than OpenCode Go has to set
+  `NUXT_ASSISTANT_MODEL`; before, an OpenAI key alone was enough.
 - Another default model needs a built-in price, or it counts at the fallback.
