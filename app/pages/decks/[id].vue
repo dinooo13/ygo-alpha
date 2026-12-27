@@ -1203,8 +1203,14 @@ const loadErrorDescription = computed(() => (error.value ? apiError(error.value,
         :title="deck.name"
         :description="deck.description ?? undefined"
       >
-        <p class="mt-1 text-sm text-muted">
-          {{ count('decks.editor.totalCards', counts.total) }}
+        <!-- Every change saves at once; the status sits by the count, not in
+             the toolbar, so no control moves when it comes and goes (#199). -->
+        <p class="mt-1 flex items-center gap-3 text-sm text-muted">
+          <span>{{ count('decks.editor.totalCards', counts.total) }}</span>
+          <LayoutSaveStatus
+            :pending="writes.pending.value"
+            :error="Boolean(errorMessage)"
+          />
         </p>
 
         <!-- Copies per card kind in Main and Extra (owner feedback in #148).
@@ -1836,6 +1842,7 @@ const loadErrorDescription = computed(() => (error.value ? apiError(error.value,
             :owned="overlayOwned"
             :physical="isPhysical"
             :held-elsewhere="overlayHeldElsewhere"
+            :pending="writes.pending.value"
             :error="errorMessage || undefined"
             @set="setOverlayQuantity"
           />

@@ -44,6 +44,9 @@ const items = computed(() => data.value?.items ?? [])
 const total = computed(() => data.value?.total ?? 0)
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
 
+// The rows save on their own; the header shows one status for all of them (#199).
+const { pending: savesPending, failed: saveFailed, track: trackSave } = useSaveActivity()
+
 function onUpdated(updated: WishlistItemView) {
   if (!data.value) {
     return
@@ -55,7 +58,6 @@ function onUpdated(updated: WishlistItemView) {
 }
 
 async function onRemoved(id: string) {
-  toast.add({ title: t('wishlist.toast.removed'), color: 'success' })
   if (!data.value) {
     return
   }
@@ -164,10 +166,18 @@ function nextPage() {
 
 <template>
   <div class="space-y-6">
-    <LayoutPageHeader
-      :title="t('wishlist.title')"
-      :description="count('wishlist.cardCount', total)"
-    >
+    <LayoutPageHeader :title="t('wishlist.title')">
+      <template #description>
+        <span class="flex items-center gap-3">
+          <!-- Announced: a removal shows no toast, and the save status is
+               silent for screen readers. -->
+          <span aria-live="polite">{{ count('wishlist.cardCount', total) }}</span>
+          <LayoutSaveStatus
+            :pending="savesPending"
+            :error="Boolean(saveFailed)"
+          />
+        </span>
+      </template>
       <template #actions>
         <SharingVisibilityBadge :visibility="ownProfile?.wishlistVisibility ?? null" />
         <NuxtLink
@@ -221,6 +231,7 @@ function nextPage() {
         v-for="item in items"
         :key="item.id"
         :item="item"
+        :track="trackSave"
         @updated="onUpdated"
         @removed="onRemoved"
         @open="openCardOverlay(item)"
