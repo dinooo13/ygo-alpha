@@ -201,8 +201,11 @@ the inventory stores the printing again, optionally.
       "Andere Seltenheit…" for the full list. Quick entry preselects a
       single rarity and asks when the code has several; rows and tiles show
       the printing; a "Set / Printing" filter.
-- [ ] The image of the printing instead of the card's artwork (needs
-      research: the card data has one image per artwork, not per set).
+- [x] The image of the printing (#180, [ADR 0038](adr/0038-drawn-printing-cards.md)):
+      no source has one per set, so the card detail in the catalog and the
+      inventory draws the chosen printing in the card language, from the
+      card's data and its artwork. It has the card's primary artwork and the
+      English set code; Skill Cards and Tokens keep the standard image.
 - [ ] Prices per printing. Links can't help here: Cardmarket's per-printing
       URLs can't be derived from set code and rarity (#185).
 

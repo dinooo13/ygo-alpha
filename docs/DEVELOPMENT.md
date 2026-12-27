@@ -135,6 +135,38 @@ German card texts: [ygoresources.com](https://db.ygoresources.com/) — card-his
 repo. The texts are Konami's; the repo has no licence. Turning the sync off
 leaves the app on English card data.
 
+### Drawn printings
+
+The card detail of the catalog and the inventory has a select below the image.
+Choosing a printing draws the card in the browser, in the card language, with
+its set code ([ADR 0038](adr/0038-drawn-printing-cards.md)). It needs three
+things: the type line from a catalog sync (monsters only), the
+[card assets](#card-assets) and the [artwork](#card-artwork).
+
+- `CardPrintingImage.vue` shows the image, the select and the status. The
+  catalog starts with the standard image; the inventory with the printing of
+  the row it was opened from, or the only owned one.
+- `usePrintingDrawing` looks in the browser cache, else draws. The standard
+  image stays until the drawing is ready, and comes back with "Erneut
+  versuchen" when it fails.
+- `app/utils/printing-card/data.ts` maps a catalog card to the library's data
+  and decides which cards can be drawn. The others (Skill Cards, Tokens, cards
+  with a value missing) have no select.
+- `app/utils/printing-card/renderer.ts` is the only module that imports
+  `yugioh-card` and `leafer`. They are browser-only and 290 KB gzipped, so load
+  it with `import()`. The build puts them in `_nuxt/on-demand/`, which is
+  neither prefetched nor precached (`nuxt.config.ts`, `pwa.config.ts`).
+  `e2e/server-bundle.spec.ts` checks that, and that nothing of them ends up in
+  the server bundle.
+- `app/utils/printing-card/render-cache.ts` keeps the last 150 drawings in the
+  Cache API, which browsers offer on HTTPS and `localhost` only. Elsewhere every
+  view draws again.
+
+When drawn cards look different after a change (the library, an asset,
+`renderer.ts`), raise `PRINTING_CARD_VERSION`, or browsers keep showing the old
+drawings. `tests/nuxt/printing-card-deps.test.ts` fails as a reminder. A changed
+card text needs nothing: it is part of the cache key.
+
 ### Card assets
 
 `public/card-assets/` holds the frames, icons and fonts for drawing a printing in
@@ -154,9 +186,6 @@ to the temp folder; look at it before you commit. When an asset changes after a
 release, raise `PRINTING_CARD_VERSION` (`app/utils/printing-card/version.ts`) and
 delete the old `v<n>` folder: the version is part of the URL, so browsers never
 use an old file.
-
-`app/utils/printing-card/data.ts` maps a catalog card to the library's data and
-decides which cards can be drawn.
 
 ### Local Card Images
 
@@ -779,4 +808,4 @@ compose.build.yaml    # Compose override that builds the image from the checkout
 
 ## Outlook
 
-Lists, decks and the other pages still hotlink their card images from YGOPRODeck. Only the artwork without a frame has a local copy (see [Card artwork](#card-artwork)).
+A local copy of the card images in the lists and the card detail is possible follow-up work; they are hotlinked from YGOPRODeck. Only the artworks for [drawn printings](#drawn-printings) come from our own copy.

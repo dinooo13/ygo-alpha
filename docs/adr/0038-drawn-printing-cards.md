@@ -2,9 +2,8 @@
 
 ## Status
 
-Accepted. Comes in three steps (#180): the assets, the type line and the
-mapping; the artwork on our own site; the drawing in the card detail. Done so
-far: the first.
+Accepted, implemented in three steps (#180): the assets, the type line and the
+mapping; the artwork on our own site; the drawing in the card detail.
 
 Extends [0001](0001-card-catalog-data-model.md): the catalog stores the
 monster type line, and artwork gets a local copy, which 0001 deferred. Uses
@@ -57,7 +56,9 @@ What we checked before deciding:
    layout. In German, "Zauberkarte" and "Fallenkarte" replace the label and
    our own nine attribute icons replace the English ones: the English icon
    with FINSTERNIS, LICHT, ERDE, WASSER, FEUER, WIND, GÖTTLICH, ZAUBER or
-   FALLE in place of its word.
+   FALLE in place of its word. Card texts that don't fit their box, most of
+   them German, are printed smaller; the library alone only condenses the last
+   paragraph and let about 500 texts run over ATK/DEF.
 4. **The drawn language is the card language** (`card_locale`, else the
    interface language; 0015), with the usual fallback to English for a card
    without German data.
@@ -114,5 +115,6 @@ What we checked before deciding:
   another.
 - The library is a beta and we rely on some of its internals. An upgrade is a
   deliberate change: new assets from the matching commit and a higher
-  `PRINTING_CARD_VERSION`.
+  `PRINTING_CARD_VERSION`. `leafer`, the canvas library below it, is pinned to
+  the version it uses, because we change two of its global settings.
 - The assets add about 0.6 MB to the repository and to every deploy.
