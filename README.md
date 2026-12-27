@@ -149,10 +149,12 @@ NUXT_ADMIN_TOKEN=$(openssl rand -hex 32)
 EOF
 docker compose up -d
 
-# load the catalog once (and again whenever you want new cards)
-curl -X POST http://localhost:3000/api/admin/catalog/sync \
-  -H "Authorization: Bearer $(sed -n 's/^NUXT_ADMIN_TOKEN=//p' .env)"
+# once the app is up: load the catalog (and again whenever you want new cards)
+docker compose exec app sync-catalog
 ```
+
+To update the catalog every day on its own, add `NUXT_CATALOG_SYNC_TIME=04:00` to `.env` and run
+`docker compose up -d` again. The time is UTC unless you also set `TZ`, for example `TZ=Europe/Vienna`.
 
 Set `NUXT_PUBLIC_BETTER_AUTH_URL` to exactly the address people open, such as `http://192.168.1.10:8080`: from any
 other address, login fails. `YGO_ALPHA_PORT`, `YGO_ALPHA_DATA_DIR` and `YGO_ALPHA_USER` in `.env` choose the host

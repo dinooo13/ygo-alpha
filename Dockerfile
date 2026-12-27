@@ -45,6 +45,13 @@ COPY --from=build /app/.output ./.output
 # they are not bundled into .output, so ship them alongside it.
 COPY --from=build /app/server/db/migrations ./server/db/migrations
 
+# `docker compose exec app sync-catalog` updates the card catalog by hand
+# (server/commands/sync-catalog.ts).
+COPY --chmod=755 <<'EOF' /usr/local/bin/sync-catalog
+#!/bin/sh
+cd /app && exec node .output/server/commands/sync-catalog.mjs
+EOF
+
 RUN mkdir -p /app/data && chown -R nuxt:nodejs /app/data
 
 USER nuxt

@@ -168,6 +168,9 @@ fork.
       to build it themselves: CI publishes the images it smoke-tested, and
       `compose.yaml` pulls `ghcr.io/dinooo13/ygo-alpha:latest`;
       `compose.build.yaml` keeps the build from source.
+- [x] The catalog updates itself every day at `NUXT_CATALOG_SYNC_TIME`, or by
+      hand with `docker compose exec app sync-catalog`, without the admin token
+      (#206, [ADR 0040](adr/0040-automatic-catalog-update.md)).
 
 Tester-Feedback Sept 2026 (done): the inventory is the master list and
 collections are built by moving copies out of it, per deck if wanted

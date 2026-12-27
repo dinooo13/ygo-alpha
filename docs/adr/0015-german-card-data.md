@@ -181,7 +181,8 @@ clone on the server, `nanotar` (buffers the whole 170 MB) and `tar-stream`
   `POST /api/admin/catalog/translations/sync` (same session check as the
   existing admin endpoint), which honour the SHA check.
 - No schedule and no startup run, as in ADR 0001. After deploying, run
-  `catalog:sync` once. A Nitro `scheduledTasks` entry is a possible follow-up.
+  `catalog:sync` once. (Since [0040](0040-automatic-catalog-update.md) an
+  update can run daily.)
 
 ### 6. Card language, API shape and search (F3b–F3d)
 

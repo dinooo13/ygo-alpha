@@ -1,5 +1,6 @@
 import type { useDb } from '../db'
 import { syncCardTranslations, type TranslationSyncOptions, type TranslationSyncResult } from './card-translations-sync'
+import { withCatalogSyncLock } from './catalog-sync-lock'
 import { syncCatalog, type CatalogSyncResult } from './catalog-sync'
 import type { fetchAllCards } from './ygoprodeck'
 
@@ -24,8 +25,15 @@ export interface CatalogRefreshOptions {
  * The translation sync runs with `force`: cards the card sync just added may
  * have German files at an unchanged commit. It is best effort — a failure is
  * logged and reported under `translations`, but the card result stands.
+ *
+ * Only one update runs at a time, in any process: a second one is refused
+ * (`withCatalogSyncLock`).
  */
 export async function refreshCatalog(db: Db, options: CatalogRefreshOptions = {}): Promise<CatalogRefreshResult> {
+  return await withCatalogSyncLock(db, () => refresh(db, options))
+}
+
+async function refresh(db: Db, options: CatalogRefreshOptions): Promise<CatalogRefreshResult> {
   const cardResult = await syncCatalog(db, options.fetchAllCards ? { fetchAllCards: options.fetchAllCards } : undefined)
 
   let translations: CatalogRefreshResult['translations']
@@ -39,4 +47,11 @@ export async function refreshCatalog(db: Db, options: CatalogRefreshOptions = {}
   }
 
   return { ...cardResult, translations }
+}
+
+/** One line for the log and for `sync-catalog`. */
+export function describeCatalogRefresh({ cardCount, translations }: CatalogRefreshResult): string {
+  return translations.status === 'error'
+    ? `${cardCount} cards synced, but the German card data failed (${translations.error})`
+    : `${cardCount} cards and ${translations.rows} German card texts synced`
 }

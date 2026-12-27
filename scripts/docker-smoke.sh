@@ -6,6 +6,10 @@
 # Synology-style uid:gid. Each run signs up, restarts and signs in again, so
 # the database must persist in the host folder.
 #
+# A last run updates the card catalog, by hand (`sync-catalog`) and at a set
+# time (NUXT_CATALOG_SYNC_TIME), against made-up card data
+# (scripts/fake-card-sources.mjs): nothing is fetched from the real sources.
+#
 # With SMOKE_SAVE_IMAGE=<file>, the tested image is written to that file
 # (`docker save`) once every scenario has passed; the workflow publishes it.
 #
@@ -227,6 +231,76 @@ scenario() {
 
 scenario default 8765 1001:1001 default
 scenario synology 8766 1026:100 custom
+
+# compose with the made-up card data loaded into every Node.js process of the
+# container; the image itself is the one that gets published.
+compose_catalog() {
+  compose_build -f "$tmp/smoke.yaml" -f "$tmp/catalog.yaml" "$@"
+}
+
+# write_catalog_override [<extra environment line>...]
+write_catalog_override() {
+  {
+    printf 'services:\n  app:\n    volumes:\n'
+    printf '      - %s:/fake-card-sources.mjs:ro\n' "$repo/scripts/fake-card-sources.mjs"
+    printf '    environment:\n      NODE_OPTIONS: --import=/fake-card-sources.mjs\n'
+    if [ $# -gt 0 ]; then printf '      %s\n' "$@"; fi
+  } > "$tmp/catalog.yaml"
+}
+
+echo "== Catalog update"
+port=8767
+data="$tmp/data-catalog"
+synced='3 cards and 3 German card texts synced'
+mkdir -p "$data"
+sudo chown 1001:1001 "$data"
+write_env "$port" "$data"
+write_catalog_override
+compose_catalog up -d --no-build
+wait_for_login "$port"
+
+# As root first: the lock file it creates must stay usable for the app's user.
+compose_catalog exec -T -u root app sync-catalog | tee "$tmp/sync.log"
+grep -q "$synced" "$tmp/sync.log" || fail "sync-catalog did not report the synced cards"
+[ "$(sudo stat -c %u:%g "$data/app.db.sync-lock")" = 1001:1001 ] ||
+  fail "the lock file does not belong to the app's user"
+
+echo "Two at once: one runs, the other is refused"
+compose_catalog exec -T app sync-catalog > "$tmp/first.log" 2>&1 & first=$!
+compose_catalog exec -T app sync-catalog > "$tmp/second.log" 2>&1 & second=$!
+failures=0
+wait "$first" || failures=$((failures + 1))
+wait "$second" || failures=$((failures + 1))
+cat "$tmp/first.log" "$tmp/second.log"
+[ "$failures" = 1 ] || fail "$failures of two updates at once failed, expected 1"
+grep -q 'already running' "$tmp/first.log" "$tmp/second.log" || fail "the second update does not say why"
+
+echo "A killed update does not block the next one"
+compose_catalog exec -T app sh -c 'sync-catalog & sleep 2; kill -9 $!; sync-catalog' | tee "$tmp/sync.log"
+grep -q "$synced" "$tmp/sync.log" || fail "no update after a killed one"
+
+if compose_catalog logs --no-color app | grep -F '[catalog]'; then
+  fail "the app updated the catalog by itself without NUXT_CATALOG_SYNC_TIME"
+fi
+
+echo "At a set time, in the container's time zone"
+compose_catalog down
+# 16 to 75 seconds from now, so the app is up by then.
+sync_time=$(TZ=Asia/Tokyo date -d '+75 seconds' +%H:%M)
+write_catalog_override "NUXT_CATALOG_SYNC_TIME: '$sync_time'" 'TZ: Asia/Tokyo'
+compose_catalog up -d --no-build
+wait_for_login "$port"
+compose_catalog logs --no-color app | grep -F "every day at $sync_time (Asia/Tokyo)" ||
+  fail "the app does not announce the automatic update"
+for _ in $(seq 1 120); do
+  if compose_catalog logs --no-color app | grep -F "Automatic update finished: $synced"; then
+    updated=true
+    break
+  fi
+  sleep 1
+done
+[ "${updated:-}" = true ] || fail "no automatic update at $sync_time"
+compose_catalog down
 
 if [ -n "$save_image" ]; then
   docker save -o "$save_image" "$image"

@@ -1,4 +1,5 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+import { build as bundle } from 'esbuild'
 import { NAMESPACES } from './i18n/namespaces'
 import { pwaOptions } from './pwa.config'
 
@@ -83,6 +84,25 @@ export default defineNuxtConfig({
     experimental: {
       tasks: true,
     },
+    hooks: {
+      // The commands of the Docker image (server/commands, ADR 0040): scripts
+      // of their own next to the server, on the node_modules Nitro put there.
+      async compiled(nitro) {
+        if (nitro.options.dev) {
+          return
+        }
+        await bundle({
+          entryPoints: [`${nitro.options.rootDir}/server/commands/sync-catalog.ts`],
+          outdir: `${nitro.options.output.serverDir}/commands`,
+          outExtension: { '.js': '.mjs' },
+          bundle: true,
+          platform: 'node',
+          format: 'esm',
+          target: 'node22',
+          external: ['better-sqlite3'],
+        })
+      },
+    },
   },
   // Dark first (ADR 0016). The choice lives in a cookie so the server can
   // render the right `<html class>` and `theme-color` (app/app.vue).
@@ -110,6 +130,9 @@ export default defineNuxtConfig({
     // Bearer token for /api/admin/** (catalog syncs, ADR 0027). '' = those
     // endpoints are off. Overridable via NUXT_ADMIN_TOKEN.
     adminToken: '',
+    // Time of day (`04:00`, in the process's time zone) of the daily catalog
+    // update (ADR 0040). '' = off. Overridable via NUXT_CATALOG_SYNC_TIME.
+    catalogSyncTime: '',
     // Set to '1' (via NUXT_E2E_SEED_CATALOG) to upsert the small, deterministic
     // E2E catalog fixture after migrations. Never enabled in normal runs —
     // see server/plugins/migrate.ts and server/db/fixtures/catalog-fixture.ts.
