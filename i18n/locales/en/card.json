@@ -37,7 +37,6 @@
       "showOwned": "Show your printing",
       "standard": "Standard image",
       "drawing": "Drawing the printing…",
-      "drawn": "Drawn from the card data, not a scan.",
       "failed": "This printing can't be drawn right now. You're seeing the standard image.",
       "alt": "{name}, printing {setCode}"
     },

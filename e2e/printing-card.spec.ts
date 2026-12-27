@@ -61,7 +61,6 @@ test.describe('drawn printings (ADR 0038)', () => {
 
     await choose(page, /LOB-005/)
     await expectDrawn(page, `${CARD.darkMagician}, Printing LOB-005`)
-    await expect(dialog.getByRole('status')).toHaveText('Aus den Kartendaten gezeichnet, kein Scan.')
     const requests = drawingRequests()
     expect(requests).toBeGreaterThan(0)
 
@@ -150,7 +149,7 @@ test.describe('drawn printings (ADR 0038)', () => {
     })
   }
 
-  test('inventory: shows the printing of the opened row and offers only the owned ones', async ({ page }) => {
+  test('inventory and catalog: start with the owned printing', async ({ page }) => {
     await registerAndLogin(page)
     const add = async (data: Record<string, unknown>) => {
       const response = await page.request.post('/api/inventory', { data: { catalog_card_id: DARK_MAGICIAN, quantity: 1, ...data } })
@@ -167,18 +166,23 @@ test.describe('drawn printings (ADR 0038)', () => {
     await expect(picker(page)).toHaveCount(0)
 
     // The only known printing is drawn right away.
-    await add({ set_code: 'SDY-006', rarity: 'ur' })
+    await add({ set_code: 'SDY-006', rarity: 'ur', quantity: 2 })
     await page.reload()
     await expectDrawn(page, `${CARD.darkMagician}, Printing SDY-006`)
 
-    // Of two, the one of the row it is opened from.
+    // Of two, the one with more copies, in the catalog too.
     await add({ set_code: 'LOB-005', rarity: 'ur' })
+    await openCard(page, DARK_MAGICIAN, CARD.darkMagician)
+    await expectDrawn(page, `${CARD.darkMagician}, Printing SDY-006`)
+    await choose(page, 'Standardbild')
+    await expect(dialog.getByRole('img', { name: CARD.darkMagician, exact: true })).toBeVisible()
     await page.goto(`/inventory?card=${DARK_MAGICIAN}`)
     await waitForHydration(page)
-    await expect(picker(page)).toHaveText('Standardbild')
+    await expectDrawn(page, `${CARD.darkMagician}, Printing SDY-006`)
     await picker(page).click()
     await expect(page.getByRole('option')).toHaveCount(3)
 
+    // Else the one of the row it is opened from.
     await page.goto('/inventory')
     await waitForHydration(page)
     await page.locator('main li').filter({ hasText: 'LOB-005' }).getByRole('button', { name: CARD.darkMagician, exact: true }).click()

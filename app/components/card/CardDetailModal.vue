@@ -35,7 +35,7 @@ const props = withDefaults(defineProps<{
   cardId: number | null
   variant?: CardDetailVariant
   preview?: CardDetailPreview | null
-  /** `inventory`: the printings to choose the image from. */
+  /** `inventory`: the printings to choose the image from. Elsewhere only a focused one counts, as the first choice. */
   ownedPrintings?: OwnedPrinting[]
 }>(), {
   variant: 'catalog',

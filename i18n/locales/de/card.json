@@ -37,7 +37,6 @@
       "showOwned": "Dein Printing anzeigen",
       "standard": "Standardbild",
       "drawing": "Printing wird gezeichnet…",
-      "drawn": "Aus den Kartendaten gezeichnet, kein Scan.",
       "failed": "Dieses Printing lässt sich gerade nicht zeichnen. Du siehst das Standardbild.",
       "alt": "{name}, Printing {setCode}"
     },

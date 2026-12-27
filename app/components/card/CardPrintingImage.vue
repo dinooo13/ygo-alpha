@@ -3,9 +3,11 @@
  * The image of the card detail overlay and the choice of a printing below it
  * (ADR 0038). The chosen printing is drawn in the card language.
  *
- * - The catalog offers all printings and starts with the standard image. The
- *   inventory offers the owned ones and starts with the row the overlay was
- *   opened from, else with the only one. The deck editor offers none.
+ * - The catalog offers all printings, the inventory the owned ones, the deck
+ *   editor none.
+ * - It starts with the printing the overlay was opened from (an inventory row,
+ *   a quick entry line), else with the owned one with the most copies, else
+ *   with the standard image.
  * - Without a printing to choose, and for a card we can't draw, only the
  *   standard image shows, and also when a drawing fails. Until a drawing is
  *   ready, the previous image stays.
@@ -25,6 +27,7 @@ const props = defineProps<{
   pendulum?: boolean
   detail: CatalogCardDetail | null
   variant: CardDetailVariant
+  /** What the caller knows of the printings; `inventory` offers these. */
   ownedPrintings: OwnedPrinting[]
 }>()
 
@@ -70,12 +73,22 @@ const items = computed<PrintingItem[]>(() => [
 ])
 
 function preselected(): string {
-  if (props.variant !== 'inventory') {
-    return STANDARD
+  const { detail, ownedPrintings } = props
+  // The detail's are sorted by copies. The caller's follow for a printing that
+  // was added since.
+  for (const { setCode, rarity } of [
+    ...ownedPrintings.filter(printing => printing.focused),
+    ...detail?.ownedPrintings ?? [],
+    ...ownedPrintings,
+  ]) {
+    const items = printings.value.filter(item => item.setCode === setCode)
+    // The user may not know the rarity, or the catalog may list another one.
+    const item = items.find(({ value }) => value === `${setCode}|${rarity}`) ?? items[0]
+    if (item) {
+      return item.value
+    }
   }
-  const [first, ...others] = printings.value
-  const focused = printings.value[props.ownedPrintings.findIndex(printing => printing.focused)]
-  return (focused ?? (others.length === 0 ? first : undefined))?.value ?? STANDARD
+  return STANDARD
 }
 
 // The preselection counts once per card, when its printings are there. Later
@@ -148,9 +161,6 @@ function onRetry() {
       >
         <template v-if="state === 'drawing'">
           {{ t('card.printing.drawing') }}
-        </template>
-        <template v-else-if="state === 'drawn'">
-          {{ t('card.printing.drawn') }}
         </template>
         <template v-else-if="state === 'failed'">
           {{ t('card.printing.failed') }}

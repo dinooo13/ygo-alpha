@@ -145,7 +145,7 @@ describe('CardPrintingImage', () => {
     finish(new Blob(['card']))
     await flushPromises()
     expect(image()).toEqual({ src: 'blob:drawing-1', alt: 'Dunkler Magier, Printing LOB-005' })
-    expect(status()).toBe('Aus den Kartendaten gezeichnet, kein Scan.')
+    expect(status()).toBe('')
     expect(busy().exists()).toBe(false)
     expect(drawn()).toMatchObject({ name: 'Dunkler Magier', cardNumber: 'LOB-005', labelLocale: 'de', monsterTypeLine: 'Hexer/Normal' })
 
@@ -235,6 +235,41 @@ describe('CardPrintingImage', () => {
     expect(urls).toEqual([])
   })
 
+  describe('starts with the printing the user owns', () => {
+    const owning = (...ownedPrintings: Array<Pick<OwnedPrinting, 'setCode' | 'rarity'>>) => ({ detail: cardDetail({}, { ownedPrintings }) })
+
+    it('catalog: the first owned one, and still offers all and the standard image', async () => {
+      const { items, selected, choose, image } = await mountImage(owning({ setCode: 'LOB-005', rarity: 'ur' }, { setCode: 'SDY-006', rarity: 'ur' }))
+
+      expect(selected()).toBe('LOB-005 (UR)')
+      expect(image()).toEqual({ src: 'blob:drawing-1', alt: 'Dunkler Magier, Printing LOB-005' })
+      expect(items()).toHaveLength(4)
+
+      await choose('Standardbild')
+      expect(image().src).toBe(STANDARD)
+    })
+
+    it.each([
+      ['without a rarity', { setCode: 'LOB-005', rarity: null }],
+      ['in a rarity the catalog does not list', { setCode: 'LOB-005', rarity: 'scr' }],
+    ])('also %s', async (_name, printing) => {
+      const { selected } = await mountImage(owning(printing))
+      expect(selected()).toBe('LOB-005 (UR)')
+    })
+
+    it('but first the one the overlay was opened from', async () => {
+      const { items, selected } = await mountImage({ ...owning({ setCode: 'LOB-005', rarity: 'ur' }), ownedPrintings: [{ ...SDY, focused: true }] })
+      expect(selected()).toBe('SDY-006 (UR)')
+      expect(items()).toHaveLength(4)
+    })
+
+    it('not for a card we can\'t draw', async () => {
+      const { select, image } = await mountImage({ detail: cardDetail({ typeLine: null }, { ownedPrintings: [{ setCode: 'LOB-005', rarity: 'ur' }] }) })
+      expect(select().exists()).toBe(false)
+      expect(image().src).toBe(STANDARD)
+    })
+  })
+
   describe('inventory', () => {
     it('offers the owned printings and starts with the row it was opened from', async () => {
       const { wrapper, items, selected } = await mountImage({ variant: 'inventory', ownedPrintings: [SDY, { ...LOB, focused: true }] })
@@ -249,9 +284,13 @@ describe('CardPrintingImage', () => {
       expect(drawn().cardNumber).toBe('LOB-005')
     })
 
-    it('starts with none of several printings', async () => {
-      const { selected } = await mountImage({ variant: 'inventory', ownedPrintings: [SDY, LOB] })
-      expect(selected()).toBe('Standardbild')
+    it('starts with the one with the most copies when it wasn\'t opened from a row', async () => {
+      const { selected } = await mountImage({
+        variant: 'inventory',
+        detail: cardDetail({}, { ownedPrintings: [{ setCode: 'LOB-005', rarity: null }, { setCode: 'SDY-006', rarity: 'ur' }] }),
+        ownedPrintings: [SDY, LOB],
+      })
+      expect(selected()).toBe('LOB-005')
     })
 
     it('starts with the only one, once the rows are there, and keeps it while they are edited', async () => {
