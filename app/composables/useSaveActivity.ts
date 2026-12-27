@@ -8,10 +8,14 @@ import type { QueuedWriteResult } from '~/composables/useQueuedWrites'
  *
  * - `pending`: tracked writes that haven't settled, over all rows.
  * - `failed`: a write failed since the last one started; a new write clears it.
+ * - `settled()`: resolves once no tracked write is out, so a write of the
+ *   page's own (the wish settled by "Zum Inventar") can't be overtaken by an
+ *   older answer of a row.
  */
 export function useSaveActivity() {
   const pending = ref(0)
   const failed = ref(false)
+  let waiting: Array<() => void> = []
 
   /** Counts a queued write until it settles, and hands the same promise back. */
   function track<T>(write: Promise<QueuedWriteResult<T>>): Promise<QueuedWriteResult<T>> {
@@ -24,11 +28,25 @@ export function useSaveActivity() {
         failed.value = true
       }
       pending.value -= 1
+      if (pending.value === 0) {
+        const done = waiting
+        waiting = []
+        done.forEach(resolve => resolve())
+      }
     })
     return write
   }
 
-  return { pending: readonly(pending), failed: readonly(failed), track }
+  function settled(): Promise<void> {
+    if (pending.value === 0) {
+      return Promise.resolve()
+    }
+    return new Promise((resolve) => {
+      waiting.push(resolve)
+    })
+  }
+
+  return { pending: readonly(pending), failed: readonly(failed), track, settled }
 }
 
 /** `track` of `useSaveActivity`, as a function prop. */

@@ -507,12 +507,17 @@ describe('wishlist row to the inventory', () => {
     expect(wishlistCalls()).toEqual([])
   })
 
-  it('starts at the quantity the row shows while its stepper write is still out', async () => {
-    // The stepper's PATCH never answers; the page's own wishlist write does.
+  it('starts at the quantity the row shows while its stepper write is still out, and settles the wish after it', async () => {
+    // The stepper's PATCH answers only when the test says so; the page's own wishlist write at once.
     const calls: Array<[string, unknown]> = []
+    let answerStepper!: (value: unknown) => void
     vi.stubGlobal('$fetch', vi.fn((url: string, options?: unknown) => {
       calls.push([url, options])
-      return calls.length === 1 ? new Promise(() => {}) : Promise.resolve(null)
+      return calls.length === 1
+        ? new Promise((resolve) => {
+            answerStepper = resolve
+          })
+        : Promise.resolve(null)
     }))
     state.wishlist = { items: [item({ quantity: 1 })], total: 1, page: 1, pageSize: 24 }
     const component = await mountInApp(WishlistPage)
@@ -524,6 +529,11 @@ describe('wishlist row to the inventory', () => {
     expect(modal.props('wishedQuantity')).toBe(2)
 
     modal.vm.$emit('saved', { quantity: 1, settleWish: true })
+    await flushPromises()
+    // The settlement waits: the stepper's older answer must not land after it.
+    expect(calls.filter(([url]) => url === '/api/wishlist/wish-1')).toHaveLength(1)
+
+    answerStepper(item({ quantity: 2 }))
     await flushPromises()
     expect(calls).toContainEqual(['/api/wishlist/wish-1', { method: 'PATCH', body: { quantity: 1 } }])
     expect(calls.filter(([, options]) => (options as { method?: string } | undefined)?.method === 'DELETE')).toEqual([])
