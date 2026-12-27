@@ -3,11 +3,15 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import Database from 'better-sqlite3'
+import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { openDb } from '../../server/db'
+import * as schema from '../../server/db/schema'
 import { refreshCatalog } from '../../server/utils/catalog-refresh'
 import { potOfGreedFixture } from './fixtures/ygoprodeck-cards'
+
+const openDb = (path: string) => drizzle(new Database(path), { schema })
 
 const REFUSED = { statusCode: 409, message: 'A catalog update is already running' }
 

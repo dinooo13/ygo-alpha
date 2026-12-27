@@ -1,5 +1,4 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
-import { build as bundle } from 'esbuild'
 import { NAMESPACES } from './i18n/namespaces'
 import { pwaOptions } from './pwa.config'
 
@@ -83,25 +82,6 @@ export default defineNuxtConfig({
     // https://nitro.build/guide/tasks
     experimental: {
       tasks: true,
-    },
-    hooks: {
-      // The commands of the Docker image (server/commands, ADR 0040): scripts
-      // of their own next to the server, on the node_modules Nitro put there.
-      async compiled(nitro) {
-        if (nitro.options.dev) {
-          return
-        }
-        await bundle({
-          entryPoints: [`${nitro.options.rootDir}/server/commands/sync-catalog.ts`],
-          outdir: `${nitro.options.output.serverDir}/commands`,
-          outExtension: { '.js': '.mjs' },
-          bundle: true,
-          platform: 'node',
-          format: 'esm',
-          target: 'node22',
-          external: ['better-sqlite3'],
-        })
-      },
     },
   },
   // Dark first (ADR 0016). The choice lives in a cookie so the server can

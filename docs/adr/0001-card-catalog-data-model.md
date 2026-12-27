@@ -10,6 +10,8 @@ The `catalog_printing` key is superseded by [0034](0034-inventory-printings.md):
 
 The session gate on `POST /api/admin/catalog/sync` is superseded by [0027](0027-invite-code-and-admin-token.md): the endpoint needs an admin bearer token.
 
+Extended by [0040](0040-automatic-catalog-update.md): the sync can run every day at a set time, or by hand with a command in the Docker image, and only one runs at a time.
+
 ## Context
 
 Phase 1 of the [Roadmap](../Roadmap.md) requires a global card catalog: the

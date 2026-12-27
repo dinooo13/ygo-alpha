@@ -23,10 +23,9 @@ Nothing kept two updates from running at the same time.
    (`server/utils/catalog-schedule.ts`).
 2. **`sync-catalog` in the image updates it by hand**
    (`docker compose exec app sync-catalog`), without the admin token: whoever
-   can run it already has the container and its database. It is a process of
-   its own, so it can wait as long as the update takes. Nitro builds the server
-   only, so `nuxt.config.ts` bundles the command with esbuild into
-   `.output/server/commands`, next to the `node_modules` it shares.
+   can run it already has the container and its database. It only asks the
+   running server, over a Unix socket inside the container
+   (`server/plugins/command-socket.ts`), and waits for the answer.
 3. **One update at a time, in any process.** `refreshCatalog()` and the German
    sync on its own hold an exclusive SQLite lock on an empty file next to the
    database (`app.db.sync-lock`); a second update is refused with 409
@@ -40,9 +39,13 @@ still answers 200 in that last case, as before.
 
 ## Consequences
 
-- While `sync-catalog` runs, two processes write the database. SQLite takes
-  turns; the steps of the sync that read before they write take the write lock
-  first (`WRITE_FIRST` in `catalog-retire.ts`), so a save in the app at that
-  moment can't make them fail.
-- What `server/commands` imports can't use Nitro's globals or auto-imports.
-  `scripts/docker-smoke.sh` runs the command in the built image.
+- The server stays the only process that writes the database. A command that
+  wrote it itself was tried first: SQLite refuses a transaction that reads
+  before it writes, without waiting, while another process is writing, so users
+  got errors when they moved cards or edited decks during an update.
+- The update shares the server's one thread, which used to freeze the app for
+  many seconds. The sync now lets waiting requests through after every 500
+  rows, so a page or a save waits a few seconds at most.
+- The update goes on when the command is interrupted.
+- The socket exists only where `YGO_ALPHA_COMMAND_SOCKET` is set, which the
+  Dockerfile does.
