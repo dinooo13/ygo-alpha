@@ -819,12 +819,12 @@ describe('deck editor mutations', () => {
     await flushPromises()
     // The server counts only that collection's copies, so the owned count is that collection's.
     expect(sourceQuery()).toMatchObject({ collectionId: 'box-1', scoped: 1 })
-    expect(component.text()).toContain('In Box 1: 2 · im Deck: 1')
+    expect(component.text()).toContain('In „Box 1“: 2 · im Deck: 1')
 
     await source.setValue('__none__')
     await flushPromises()
     expect(sourceQuery()).toMatchObject({ collectionId: '__none__', scoped: 1 })
-    expect(component.text()).toContain('In Ohne Sammlung: 2')
+    expect(component.text()).toContain('In „Ohne Sammlung“: 2')
 
     await source.setValue('__all_sources__')
     await flushPromises()

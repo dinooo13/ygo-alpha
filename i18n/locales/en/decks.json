@@ -165,7 +165,7 @@
         "allKinds": "All kinds",
         "source": "Source",
         "sourceAll": "All collections",
-        "ownedInSource": "In {source}: {owned} · in deck: {inDeck}"
+        "ownedInSource": "In \"{source}\": {owned} · in deck: {inDeck}"
       },
       "overlay": {
         "title": "In the deck",

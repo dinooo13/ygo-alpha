@@ -503,6 +503,19 @@ describe('InventoryOwnedCardEditor', () => {
       button('Seltenheit: Box 1')
     })
 
+    it.each([
+      ['de', 'Aus Box 1 · LOB-005 (UR) entfernen', 'Dunkler Magier · LOB-005 (UR) aus „Box 1“ entfernen?'],
+      ['en', 'Remove from Box 1 · LOB-005 (UR)', 'Remove Dunkler Magier · LOB-005 (UR) from "Box 1"?'],
+    ] as const)('asks with the printing next to the card and only the collection quoted (%s)', async (locale, label, question) => {
+      await setTestLocale(locale)
+      await mountEditor([{ id: 'r-lob', collectionId: 'col-1', quantity: 1, note: null, ...LOB }])
+
+      await button(label).trigger('click')
+      await vi.waitFor(() => {
+        expect(body().text()).toContain(question)
+      })
+    })
+
     it('saves a picked printing at once and reports a merge into an existing stack', async () => {
       const { component, server, afterWrite } = await mountEditor([
         { id: 'r-unknown', collectionId: null, quantity: 2, note: null },

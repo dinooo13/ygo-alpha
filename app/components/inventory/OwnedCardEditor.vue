@@ -274,9 +274,14 @@ function setPrinting(row: OwnedRow, printing: StackPrinting) {
 }
 
 async function requestRemove(row: OwnedRow) {
+  const names = { name: props.cardLabel, collection: collectionName(row.collectionId) }
+  const printing = printingLabel(row)
   const confirmed = await confirm({
     title: t('inventory.confirm.removeRow.title'),
-    description: t('inventory.confirm.removeRow.description', { name: props.cardLabel, collection: collectionLabel(row) }),
+    // The printing stands with the card, so only the collection's name is quoted.
+    description: printing
+      ? t('inventory.confirm.removeRow.descriptionPrinting', { ...names, printing })
+      : t('inventory.confirm.removeRow.description', names),
   })
   if (!confirmed) {
     return

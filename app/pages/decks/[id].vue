@@ -395,7 +395,7 @@ const sourceSelection = computed({
     sourceCollectionId.value = value === ALL_SOURCES ? '' : value
   },
 })
-// The shown owned counts are this collection's: "In Box 1: 2".
+// The shown owned counts are this collection's: "In „Box 1“: 2".
 const sourceLabel = computed(() => {
   if (includeCatalog.value || !sourceCollectionId.value) {
     return null
