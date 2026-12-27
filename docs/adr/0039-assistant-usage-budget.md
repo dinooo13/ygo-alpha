@@ -85,6 +85,11 @@ reload:
   `providerMetadata.ygo.durationMs` to its end chunk, which the AI SDK keeps on
   the part ("Nachgedacht · 4 s"). Older and cut-off reasoning has none.
 
+An action card is built from the stored proposal as well, in the reader's
+language. The summary stored with it is only the fallback for old proposals
+without card names. No state was added: `failed`, which an action gets when it
+no longer fits the user's data, shows as "Veraltet".
+
 ## Not modelled
 
 - **Peak hours.** Go doubles this model's prices Monday to Friday 01:00–04:00

@@ -112,15 +112,34 @@ test.describe('axe: no WCAG A/AA violations', () => {
         violations.push(...await axeViolations(page, path))
       }
 
-      // The assistant with its usage budget used up (#203): the locked
-      // composer and the open list of windows, then the start page.
+      // The assistant (#203). First a thread with everything in it: questions,
+      // an open work log, an action card and the open usage popover.
       const conversationResponse = await page.request.post('/api/assistant/chat')
       expect(conversationResponse.ok()).toBe(true)
       const conversation = await conversationResponse.json() as { id: string }
       await page.goto(`/assistant/${conversation.id}`)
       await waitForHydration(page)
-      await page.getByLabel('Nachricht', { exact: true }).fill('teure antwort')
-      await page.getByRole('button', { name: 'Senden', exact: true }).click()
+      const message = page.getByLabel('Nachricht', { exact: true })
+      const send = page.getByRole('button', { name: 'Senden', exact: true })
+      await message.fill('recherche')
+      await send.click()
+      await page.getByRole('button', { name: '3 Schritte', exact: true }).click()
+      await expect(page.getByText('Sucht im Katalog: Blue-Eyes')).toBeVisible()
+      await message.fill('füge 2 hinzu')
+      await send.click()
+      await expect(page.getByTestId('action-status')).toHaveText('Offen')
+      await expect(page.getByRole('button', { name: 'Übernehmen', exact: true })).toBeEnabled()
+      await page.getByTestId('assistant-usage-meter').click()
+      await expect(page.getByTestId('assistant-usage-windows')).toBeVisible()
+      await settleAnimations(page)
+      violations.push(...await axeCurrent(page, 'assistant, work log, action card and usage'))
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('assistant-usage-windows')).toBeHidden()
+
+      // Then with its budget used up: the locked composer and the open list
+      // of windows, then the start page.
+      await message.fill('teure antwort')
+      await send.click()
       await expect(page.getByTestId('assistant-usage-blocked')).toBeVisible()
       await page.getByTestId('assistant-usage-meter').click()
       await expect(page.getByTestId('assistant-usage-windows')).toBeVisible()

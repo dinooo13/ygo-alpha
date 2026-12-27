@@ -454,9 +454,10 @@ text and printings, search the inventory, list collections/decks/formats,
 read and validate a deck) and, for anything that would change data — adding
 cards to the inventory, creating a deck, changing a deck's cards or its
 format — it only
-ever proposes a **pending action**, shown as a card with `Übernehmen` /
-`Verwerfen` buttons; nothing is written until the user confirms it. A
-message can include up to 6 photos (resized client-side before upload) that
+ever proposes a **pending action**, shown as a card that lists its changes
+(the first five, the rest on demand) with `Übernehmen` / `Verwerfen` buttons;
+nothing is written until the user confirms it. If it no longer fits the data
+by then, nothing changes and the card says `Veraltet`. A message can include up to 6 photos (resized client-side before upload) that
 the model identifies against the catalog. Voice dictation is currently not
 offered (it was removed again because it didn't work reliably). The
 assistant answers in the interface language (German or English, see
@@ -620,6 +621,13 @@ stripes and dots next to the written card type. See
   scores), all SIL OFL, bundled from `@fontsource-variable/*` — no font CDN
   at build or run time, and web fonts are not precached by the service
   worker.
+- **The assistant is quiet.** Its thread is one column of plain text: the
+  user's question in a bubble, tool calls and reasoning as muted lines with a
+  small icon, no frames or avatars. Only two things are a surface, the
+  composer and an action card, and both have the same one (`bg-default`,
+  `ring-default`, `rounded-xl`, `shadow-panel`). A card's state is its badge,
+  never a colored frame, glow or stripe, and its one primary button is
+  "Übernehmen". Nuxt UI's chat parts are themed in `app/app.config.ts`.
 - **Accessibility.** WCAG AA contrast in both modes (checked by
   `e2e/a11y-axe.spec.ts`), a visible focus ring (violet in light, gold in
   dark), the 44px touch targets below `lg` (`tap-target` for buttons,
