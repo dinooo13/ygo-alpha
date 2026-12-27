@@ -68,13 +68,15 @@ describe('the cache of drawn printings', () => {
     expect(await readDrawing(`/${MAX_DRAWINGS + 1}`)).not.toBeNull()
   })
 
-  it('deletes the caches of other versions, and only those', async () => {
+  it('deletes the caches of older versions, and only those', async () => {
+    const newer = `ygo-printing-cards-v${PRINTING_CARD_VERSION + 1}`
     await fake.api.open('ygo-printing-cards-v0')
+    await fake.api.open(newer)
     await fake.api.open('workbox-precache')
 
     await storeDrawing('/a', drawing())
 
-    expect([...fake.stores.keys()].sort()).toEqual(['workbox-precache', NAME])
+    expect([...fake.stores.keys()].sort()).toEqual(['workbox-precache', NAME, newer])
   })
 
   it('starts over when the storage is full', async () => {
