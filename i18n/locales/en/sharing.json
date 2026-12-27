@@ -33,6 +33,7 @@
       "regenerate": "Create a new link",
       "grantsTitle": "Shared with individual players",
       "noGrants": "Not shared with any players yet.",
+      "removeGrant": "Remove the share with {name}",
       "confirm": {
         "regenerate": {
           "title": "Create a new link",

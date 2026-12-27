@@ -189,7 +189,7 @@ test.describe('responsive layout at 390px', () => {
     expect(panelOverflow.scrollWidth).toBeLessThanOrEqual(panelOverflow.clientWidth)
   })
 
-  // #196: "Zum Inventar", the Cardmarket link (icon only) and "Entfernen" share one line.
+  // #196: "Zum Inventar", the Cardmarket link and the remove button (icons only) share one line.
   test('a wishlist row keeps its actions on one line at 390px', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await registerAndLogin(page)
@@ -202,7 +202,7 @@ test.describe('responsive layout at 390px', () => {
     const actions = [
       row.getByRole('button', { name: 'Zum Inventar' }),
       row.getByRole('link', { name: `${CARD.darkMagician} bei Cardmarket (öffnet in neuem Tab)` }),
-      row.getByRole('button', { name: 'Entfernen', exact: true }),
+      row.getByRole('button', { name: `${CARD.darkMagician} von der Wunschliste entfernen` }),
     ]
     await expect(actions[1]!.getByText('Cardmarket')).toBeHidden()
     const boxes = await Promise.all(actions.map(action => action.boundingBox()))

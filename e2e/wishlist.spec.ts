@@ -77,7 +77,7 @@ test.describe('wishlist', () => {
     // Remove it again — the list goes back to its empty state.
     await page.goto('/wishlist')
     await waitForHydration(page)
-    await page.getByRole('button', { name: 'Entfernen', exact: true }).click()
+    await page.getByRole('button', { name: `${CARD.kuriboh} von der Wunschliste entfernen` }).click()
     await expect(page.getByText('Noch keine Karten auf der Wunschliste.')).toBeVisible()
   })
 

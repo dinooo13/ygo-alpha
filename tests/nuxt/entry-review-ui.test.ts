@@ -1,4 +1,4 @@
-import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
@@ -13,6 +13,7 @@ import {
   summarizeEntryRows,
 } from '~/utils/card-entry'
 import type { EntryCandidate, EntryDefaults, EntryRow, EntrySuggestResult } from '~/utils/card-entry'
+import { mountInApp } from './fixtures/app'
 import { setTestLocale } from './fixtures/locale'
 
 mockNuxtImport('useFetch', () => {
@@ -89,7 +90,7 @@ const conflictResult = result('Pot of Greed (SDY-006)', [
 ], { setCode: 'SDY-006', query: 'Pot of Greed' })
 
 async function mountTable(rows: EntryRow[]) {
-  return mountSuspended(EntryReviewTable, {
+  return mountInApp(EntryReviewTable, {
     props: {
       rows,
       collections: [{ id: 'col-1', name: 'Box 1' }],
@@ -205,7 +206,7 @@ describe('EntryReviewTable', () => {
   })
 
   it('formats the summary counts for the locale (#62)', async () => {
-    const component = await mountSuspended(EntryReviewTable, {
+    const component = await mountInApp(EntryReviewTable, {
       props: { rows: createEntryRows(Array.from({ length: 1234 }, () => exactResult)), collections: [] },
       global: { stubs: { EntryReviewRow: true } },
     })
@@ -251,7 +252,7 @@ describe('EntryReviewTable', () => {
     const rowSelects = component.findAll('[aria-label^="Sammlung für"]')
     expect(rowSelects.map(select => select.text())).toEqual(['Standard', 'Box 1'])
 
-    const vm = component.vm as unknown as { defaults: EntryDefaults }
+    const vm = component.findComponent(EntryReviewTable).vm as unknown as { defaults: EntryDefaults }
     expect(buildBulkEntries(rows, vm.defaults).map(entry => entry.item.collectionId)).toEqual([null, 'col-1'])
 
     vm.defaults.collectionId = 'col-1'
@@ -264,7 +265,7 @@ describe('EntryReviewTable', () => {
   })
 
   it('preselects the collection the user came from', async () => {
-    const component = await mountSuspended(EntryReviewTable, {
+    const component = await mountInApp(EntryReviewTable, {
       props: {
         rows: createEntryRows([exactResult]),
         collections: [{ id: 'col-1', name: 'Box 1' }],
@@ -272,15 +273,15 @@ describe('EntryReviewTable', () => {
       },
     })
 
-    const vm = component.vm as unknown as { defaults: { collectionId: string } }
+    const vm = component.findComponent(EntryReviewTable).vm as unknown as { defaults: { collectionId: string } }
     expect(vm.defaults.collectionId).toBe('col-1')
   })
 
   it('emits nothing and keeps rows untouched until the user saves', async () => {
     const component = await mountTable(createEntryRows([exactResult]))
 
-    expect(component.emitted('saved')).toBeUndefined()
-    expect(component.emitted('update:rows')).toBeUndefined()
+    expect(component.findComponent(EntryReviewTable).emitted('saved')).toBeUndefined()
+    expect(component.findComponent(EntryReviewTable).emitted('update:rows')).toBeUndefined()
   })
 
   it('sets a row\'s quantity with the stepper (#148)', async () => {
@@ -293,7 +294,7 @@ describe('EntryReviewTable', () => {
     expect(minus().attributes('disabled')).toBeDefined()
 
     await component.find('button[aria-label="Eine Kopie mehr für Dark Magician"]').trigger('click')
-    const updates = component.emitted('update:rows') as Array<[EntryRow[]]>
+    const updates = component.findComponent(EntryReviewTable).emitted('update:rows') as Array<[EntryRow[]]>
     const updated = updates.at(-1)![0]
     expect(updated[0]!.quantity).toBe(2)
 
@@ -318,7 +319,7 @@ describe('EntryReviewTable', () => {
     ])
 
     await menu.vm.$emit('update:modelValue', 'qcscr')
-    const updated = (component.emitted('update:rows') as Array<[EntryRow[]]>).at(-1)![0]
+    const updated = (component.findComponent(EntryReviewTable).emitted('update:rows') as Array<[EntryRow[]]>).at(-1)![0]
     expect(updated[0]).toMatchObject({ rarity: 'qcscr' })
     expect(buildBulkEntries(updated, { collectionId: '__no_collection__' })[0]!.item).toMatchObject({ setCode: 'LC01-EN004', rarity: 'qcscr' })
 
@@ -333,7 +334,7 @@ describe('EntryReviewTable', () => {
     expect(remove).toBeTruthy()
     await remove!.trigger('click')
 
-    const updates = component.emitted('update:rows') as Array<[EntryRow[]]> | undefined
+    const updates = component.findComponent(EntryReviewTable).emitted('update:rows') as Array<[EntryRow[]]> | undefined
     expect(updates?.at(-1)?.[0]).toHaveLength(1)
   })
 
@@ -343,7 +344,7 @@ describe('EntryReviewTable', () => {
 
     // Row rendering is irrelevant here (and slow at this size) — the batching
     // is what is under test.
-    const component = await mountSuspended(EntryReviewTable, {
+    const component = await mountInApp(EntryReviewTable, {
       props: {
         rows: createEntryRows(Array.from({ length: 52 }, () => exactResult)),
         collections: [],
@@ -359,9 +360,9 @@ describe('EntryReviewTable', () => {
       .filter(call => call[0] === '/api/inventory/bulk')
     expect(bulkCalls.map(call => call[1].body.items.length)).toEqual([50, 2])
 
-    const updates = component.emitted('update:rows') as Array<[EntryRow[]]>
+    const updates = component.findComponent(EntryReviewTable).emitted('update:rows') as Array<[EntryRow[]]>
     expect(updates.at(-1)?.[0]).toHaveLength(0)
-    expect(component.emitted('saved')?.at(-1)).toEqual([{ created: 100, merged: 0 }])
+    expect(component.findComponent(EntryReviewTable).emitted('saved')?.at(-1)).toEqual([{ created: 100, merged: 0 }])
   }, 20_000)
 
   it('reports what was written, stack by stack, without putting the rows back', async () => {
@@ -378,12 +379,12 @@ describe('EntryReviewTable', () => {
     await findButton(component, 'Alle speichern')!.trigger('click')
     await flushPromises()
 
-    expect(component.emitted('savedCopies')?.at(-1)).toEqual([[
+    expect(component.findComponent(EntryReviewTable).emitted('savedCopies')?.at(-1)).toEqual([[
       { ownedCardId: 'stack-a', catalogCardId: 46986414, name: 'Dark Magician', nameDe: 'Dunkler Magier', quantity: 3, collectionId: null },
       { ownedCardId: 'stack-b', catalogCardId: 55144522, name: 'Pot of Greed', nameDe: null, quantity: 1, collectionId: 'col-1' },
     ]])
     // The saved rows leave the queue for good; the panel does not feed it.
-    const updates = component.emitted('update:rows') as Array<[EntryRow[]]>
+    const updates = component.findComponent(EntryReviewTable).emitted('update:rows') as Array<[EntryRow[]]>
     expect(updates.at(-1)?.[0]).toHaveLength(0)
     expect(fetchMock.mock.calls.filter(call => (call as unknown as [string])[0] === '/api/inventory/bulk')).toHaveLength(1)
   })
@@ -415,9 +416,9 @@ describe('EntryReviewTable', () => {
     expect(text).toContain('„SDY-006“: Die Anzahl darf höchstens 999 betragen.')
     expect(text).not.toContain('Dark Magician“: Die Anzahl')
 
-    const updates = component.emitted('update:rows') as Array<[EntryRow[]]>
+    const updates = component.findComponent(EntryReviewTable).emitted('update:rows') as Array<[EntryRow[]]>
     expect(updates.at(-1)?.[0]).toHaveLength(2)
-    expect(component.emitted('saved')).toBeUndefined()
+    expect(component.findComponent(EntryReviewTable).emitted('saved')).toBeUndefined()
   })
 })
 
@@ -450,7 +451,7 @@ describe('Schnellerfassung page', () => {
     const fetchMock = vi.fn(async () => ({ results: [exactResult, noMatchResult] }))
     vi.stubGlobal('$fetch', fetchMock)
 
-    const component = await mountSuspended(QuickEntryPage)
+    const component = await mountInApp(QuickEntryPage)
     const textarea = component.find('textarea')
 
     await textarea.setValue('Dark Magician\nVöllig unbekannt')
@@ -475,7 +476,7 @@ describe('Schnellerfassung page', () => {
       : { results: [exactResult] })
     vi.stubGlobal('$fetch', fetchMock)
 
-    const component = await mountSuspended(QuickEntryPage)
+    const component = await mountInApp(QuickEntryPage)
     expect(component.find('[data-testid="just-saved"]').exists()).toBe(false)
 
     await component.find('textarea').setValue('Dark Magician')
@@ -499,7 +500,7 @@ describe('Schnellerfassung page', () => {
     await setTestLocale('en')
     vi.stubGlobal('$fetch', vi.fn(async () => ({ results: [exactResult, noMatchResult] })))
 
-    const component = await mountSuspended(QuickEntryPage)
+    const component = await mountInApp(QuickEntryPage)
     expect(component.text()).toContain('Quick entry')
     expect(component.text()).toContain('Card list')
     expect(component.text()).toContain('Examples: 3x Dark Magician, Dark Magician x3')

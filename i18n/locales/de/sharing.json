@@ -33,6 +33,7 @@
       "regenerate": "Neuen Link erzeugen",
       "grantsTitle": "Für einzelne Spieler freigegeben",
       "noGrants": "Noch keine Spieler freigegeben.",
+      "removeGrant": "Freigabe für {name} entfernen",
       "confirm": {
         "regenerate": {
           "title": "Neuen Link erzeugen",

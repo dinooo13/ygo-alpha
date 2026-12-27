@@ -538,14 +538,9 @@ async function save() {
                 {{ summaryFor(rule) }}
               </p>
             </div>
-            <UButton
+            <LayoutRemoveButton
               v-if="!readonly"
-              icon="i-lucide-trash-2"
-              color="error"
-              variant="ghost"
-              size="xs"
-              :aria-label="t('formats.editor.removeRule', { index: index + 1 })"
-              class="tap-target"
+              :label="t('formats.editor.removeRule', { index: index + 1 })"
               @click="removeRule(index)"
             />
           </div>

@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
-import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { CardFacetFilters, USelect, USelectMenu } from '#components'
 import RuleFormatEditor from '~/components/formats/RuleFormatEditor.vue'
 import { DEFAULT_MAX_COPIES } from '~~/shared/rule-formats'
 import type { RuleSet } from '~~/shared/rule-formats'
+import { mountInApp } from './fixtures/app'
 import { selectWithOption } from './fixtures/select-wrapper'
 import { setTestLocale } from './fixtures/locale'
 
@@ -51,7 +52,7 @@ function formatCalls(mock: ReturnType<typeof stubFetch>) {
   return mock.mock.calls.filter(([url]) => String(url).startsWith('/api/formats'))
 }
 
-function addRule(component: Awaited<ReturnType<typeof mountSuspended>>, label: string) {
+function addRule(component: Awaited<ReturnType<typeof mountInApp>>, label: string) {
   return component.find(`[aria-label="Regel hinzufügen: ${label}"]`).trigger('click')
 }
 
@@ -81,7 +82,7 @@ describe('rule format editor', () => {
       ],
     }
 
-    const component = await mountSuspended(RuleFormatEditor, {
+    const component = await mountInApp(RuleFormatEditor, {
       props: {
         initialValues: {
           id: 'own-1',
@@ -107,7 +108,7 @@ describe('rule format editor', () => {
   it('renders the editor and its rule summaries in English', async () => {
     await setTestLocale('en')
 
-    const component = await mountSuspended(RuleFormatEditor, {
+    const component = await mountInApp(RuleFormatEditor, {
       props: {
         initialValues: {
           id: 'own-1',
@@ -141,7 +142,7 @@ describe('rule format editor', () => {
   })
 
   it('adds and removes rules', async () => {
-    const component = await mountSuspended(RuleFormatEditor)
+    const component = await mountInApp(RuleFormatEditor)
 
     expect(component.text()).toContain('Noch keine Regeln')
 
@@ -160,7 +161,7 @@ describe('rule format editor', () => {
   it('sends a normalized payload when creating a format', async () => {
     const fetchMock = stubFetch(() => Promise.resolve({ id: 'new-1', name: 'Nur alte Karten' }))
 
-    const component = await mountSuspended(RuleFormatEditor)
+    const component = await mountInApp(RuleFormatEditor)
 
     await component.find('input[aria-label="Formatname"]').setValue('  Nur alte Karten  ')
     await addRule(component, 'Deckgröße')
@@ -195,13 +196,13 @@ describe('rule format editor', () => {
       },
     ]])
 
-    expect(component.emitted('saved')).toEqual([[{ id: 'new-1', name: 'Nur alte Karten' }]])
+    expect(component.findComponent(RuleFormatEditor).emitted('saved')).toEqual([[{ id: 'new-1', name: 'Nur alte Karten' }]])
   })
 
   it('PATCHes an existing format instead of creating a new one', async () => {
     const fetchMock = stubFetch(() => Promise.resolve({ id: 'own-1', name: 'Mein Format' }))
 
-    const component = await mountSuspended(RuleFormatEditor, {
+    const component = await mountInApp(RuleFormatEditor, {
       props: {
         initialValues: {
           id: 'own-1',
@@ -238,7 +239,7 @@ describe('rule format editor', () => {
       },
     }))
 
-    const component = await mountSuspended(RuleFormatEditor)
+    const component = await mountInApp(RuleFormatEditor)
     await addRule(component, 'Banliste')
 
     const checkButton = () => component.findAll('button').find(button => button.text().includes('Deck prüfen'))
@@ -265,7 +266,7 @@ describe('rule format editor', () => {
   })
 
   it('starts the copies rule at the default maximum', async () => {
-    const component = await mountSuspended(RuleFormatEditor)
+    const component = await mountInApp(RuleFormatEditor)
     await addRule(component, 'Kopien pro Karte')
 
     const input = component.find<HTMLInputElement>('input[aria-label="Kopien pro Karte"]')
@@ -274,7 +275,7 @@ describe('rule format editor', () => {
 
   it('takes digits only in its number fields and saves nothing else (#199)', async () => {
     const fetchMock = stubFetch(() => Promise.resolve({ id: 'new-1', name: 'Kleines Deck' }))
-    const component = await mountSuspended(RuleFormatEditor)
+    const component = await mountInApp(RuleFormatEditor)
     await component.find('input[aria-label="Formatname"]').setValue('Kleines Deck')
     await addRule(component, 'Deckgröße')
     const min = component.find<HTMLInputElement>('input[aria-label="Mindestanzahl"]')
@@ -303,7 +304,7 @@ describe('rule format editor', () => {
   it('filters type, attribute and race with the shared facet menus, without a level menu (#120)', async () => {
     const fetchMock = stubFetch(() => Promise.resolve({ id: 'new-1', name: 'Nur DARK' }))
 
-    const component = await mountSuspended(RuleFormatEditor)
+    const component = await mountInApp(RuleFormatEditor)
     await component.find('input[aria-label="Formatname"]').setValue('Nur DARK')
     await addRule(component, 'Kartenfilter')
 
@@ -330,7 +331,7 @@ describe('rule format editor', () => {
   })
 
   it('keeps the name of an empty set a rule names and offers it there, but no other empty set (ADR 0025)', async () => {
-    const component = await mountSuspended(RuleFormatEditor, {
+    const component = await mountInApp(RuleFormatEditor, {
       props: {
         initialValues: {
           id: 'own-1',
@@ -353,7 +354,7 @@ describe('rule format editor', () => {
   })
 
   it('offers no empty set to a new rule (ADR 0025)', async () => {
-    const component = await mountSuspended(RuleFormatEditor)
+    const component = await mountInApp(RuleFormatEditor)
     await addRule(component, 'Kartenfilter')
 
     const setMenu = selectWithOption(component.findAllComponents(USelectMenu), 'metal-raiders')
@@ -362,7 +363,7 @@ describe('rule format editor', () => {
   })
 
   it('explains that a "?" ATK/DEF is inside no range once one is set (#140)', async () => {
-    const component = await mountSuspended(RuleFormatEditor)
+    const component = await mountInApp(RuleFormatEditor)
     await addRule(component, 'Kartenfilter')
 
     const hint = 'Karten mit „?“ als ATK oder DEF liegen in keinem ATK-/DEF-Bereich.'
@@ -376,7 +377,7 @@ describe('rule format editor', () => {
   })
 
   it('hides every editing control for a read-only built-in format', async () => {
-    const component = await mountSuspended(RuleFormatEditor, {
+    const component = await mountInApp(RuleFormatEditor, {
       props: {
         readonly: true,
         initialValues: {
@@ -397,7 +398,7 @@ describe('rule format editor', () => {
   })
 
   it('disables the facet menus of a read-only filter rule', async () => {
-    const component = await mountSuspended(RuleFormatEditor, {
+    const component = await mountInApp(RuleFormatEditor, {
       props: {
         readonly: true,
         initialValues: {

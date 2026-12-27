@@ -199,12 +199,9 @@ function onPicked(card: PickedCatalogCard) {
         </p>
       </div>
 
-      <UButton
-        icon="i-lucide-x"
-        color="neutral"
-        variant="ghost"
-        :aria-label="t('quickEntry.row.remove', { line: row.raw })"
-        class="tap-target shrink-0"
+      <LayoutRemoveButton
+        :label="t('quickEntry.row.remove', { line: row.raw })"
+        class="shrink-0"
         @click="emit('remove')"
       />
     </div>
