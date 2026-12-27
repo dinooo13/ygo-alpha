@@ -15,10 +15,10 @@
 // UI shows (#117). The title's language is the last line of its instructions
 // (`TITLE_LANGUAGE_INSTRUCTION[locale]`).
 //
-// Texts saved as message content (fallback answers, the "cancelled" marker)
-// and the default conversation title are user-facing, so they are localized
-// once, when they are created, with the turn's locale (`TURN_TEXT`). The UI
-// shows them as they were stored.
+// Texts saved as message content (fallback answers) and the default
+// conversation title are user-facing, so they are localized once, when they
+// are created, with the turn's locale (`TURN_TEXT`). The UI shows them as
+// they were stored.
 
 import type { AppLocale } from '../../shared/locale'
 import deCardMessages from '../../i18n/locales/de/card.json'
@@ -185,6 +185,8 @@ export const TOOL_TEXT = {
   textWrittenToolCallHint: 'Your last message contained a tool call written as text. That does not run the tool. If you need the tool, call it now through the tool-calling interface with its JSON arguments; otherwise answer the user normally.',
   /** A tool call that never got a result because the turn was cancelled or timed out. */
   cancelled: 'The tool call was cancelled.',
+  /** Ends a cancelled answer in the model's history (never shown or stored). */
+  cancelledAnswer: '[The user stopped this answer before it was finished.]',
   /** A stored tool call of the former engine whose result row is missing. */
   missingResult: 'No result was recorded for this tool call.',
   unexpectedError: 'An unexpected error occurred.',
@@ -223,8 +225,6 @@ export interface TurnText {
   cutOffFallback: string
   /** Appended to an answer cut off by a length limit. */
   cutOffSuffix: string
-  /** Appended to (or replacing) whatever was produced before the user cancelled. */
-  cancelledSuffix: string
   noAnswer: string
   tooManySteps: string
   /** The turn stopped after the same tool call failed repeatedly (#54). */
@@ -237,7 +237,6 @@ export const TURN_TEXT: Record<AppLocale, TurnText> = {
     timeout: 'Die Anfrage hat zu lange gedauert. Bitte versuche es erneut oder formuliere sie einfacher.',
     cutOffFallback: 'Die Antwort wurde abgeschnitten.',
     cutOffSuffix: '… (Antwort wurde gekürzt)',
-    cancelledSuffix: '… (abgebrochen)',
     noAnswer: 'Ich konnte dazu keine Antwort erzeugen. Bitte formuliere die Frage anders.',
     tooManySteps: 'Ich konnte die Anfrage nicht in wenigen Schritten abschließen. Bitte formuliere sie konkreter oder in kleineren Schritten.',
     repeatedToolFailure: 'Ich komme mit einem Werkzeugaufruf gerade nicht weiter. Formuliere die Anfrage bitte etwas anders.',
@@ -247,7 +246,6 @@ export const TURN_TEXT: Record<AppLocale, TurnText> = {
     timeout: 'The request took too long. Please try again or phrase it more simply.',
     cutOffFallback: 'The answer was cut off.',
     cutOffSuffix: '… (answer was shortened)',
-    cancelledSuffix: '… (cancelled)',
     noAnswer: 'I couldn\'t come up with an answer to that. Please rephrase the question.',
     tooManySteps: 'I couldn\'t finish the request in a few steps. Please make it more specific or split it into smaller steps.',
     repeatedToolFailure: 'I got stuck on a tool call. Please rephrase the request.',

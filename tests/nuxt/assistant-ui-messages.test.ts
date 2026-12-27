@@ -19,6 +19,7 @@ import {
   loadUiMessages,
   trimUiHistory,
   validateAssistantTurnRequest,
+  withCancelledNotes,
   withProposalStatus,
 } from '../../server/utils/assistant-ui-messages'
 import { createDeck, updateDeck } from '../../server/utils/decks'
@@ -393,6 +394,29 @@ describe('loadUiMessages (running turn)', () => {
     legacyRow({ id: 'u1', role: 'user', content: 'x', parts: [{ type: 'text', text: 'x' }] })
     legacyRow({ id: 'a1', role: 'assistant', parts: [] })
     expect(loadUiMessages(db, 'user-a', conversationId).map(message => message.id)).toEqual(['u1'])
+  })
+})
+
+describe('withCancelledNotes (#203)', () => {
+  const NOTE = TOOL_TEXT.cancelledAnswer
+
+  it('ends a cancelled answer with a note: in its last text, else in a step of its own', () => {
+    const tool = { type: 'tool-list_decks', toolCallId: 'c', state: 'output-error', input: {}, errorText: 'cancelled' } as AssistantUIMessagePart
+    const messages: AssistantUIMessage[] = [
+      { id: 'a1', role: 'assistant', metadata: { cancelled: true }, parts: [{ type: 'text', text: 'Teil ' }] },
+      { id: 'a2', role: 'assistant', metadata: { cancelled: true }, parts: [{ type: 'step-start' }, tool] },
+      { id: 'a3', role: 'assistant', metadata: { cancelled: true }, parts: [] },
+    ]
+    const [text, call, empty] = withCancelledNotes(messages)
+    expect(text!.parts).toEqual([{ type: 'text', text: `Teil\n\n${NOTE}` }])
+    expect(call!.parts).toEqual([{ type: 'step-start' }, tool, { type: 'step-start' }, { type: 'text', text: NOTE, state: 'done' }])
+    expect(empty!.parts).toEqual([{ type: 'step-start' }, { type: 'text', text: NOTE, state: 'done' }])
+    expect(messages[0]!.parts).toEqual([{ type: 'text', text: 'Teil ' }])
+  })
+
+  it('leaves every other answer alone, also an old one with the marker in its text', () => {
+    const old: AssistantUIMessage = { id: 'a', role: 'assistant', parts: [{ type: 'text', text: 'Teil … (abgebrochen)' }] }
+    expect(withCancelledNotes([old])[0]).toBe(old)
   })
 })
 

@@ -254,8 +254,8 @@ export function loadUiMessages(db: Db, userId: string, conversationId: string): 
   const cardNames = resolveCardNames(db, parts.map(toolPartCardId))
 
   return messages
-    // A turn still running has an empty answer until its first step ends.
-    .filter(message => message.role !== 'assistant' || !isEmptyAssistantParts(message.parts))
+    // A turn still running has an empty answer until its first step ends; a cancelled one may stay empty.
+    .filter(message => message.role !== 'assistant' || message.metadata?.cancelled === true || !isEmptyAssistantParts(message.parts))
     .map(message => ({ ...message, parts: hydrateUiParts(message.parts, viewsById, deckNames, cardNames) }))
 }
 
@@ -347,9 +347,29 @@ export function withProposalStatus(messages: AssistantUIMessage[], actions: Acti
 }
 
 /**
+ * Tells the model which answers the user cut off: the thread shows that from
+ * `metadata.cancelled`, which the model never reads. Answers from before the
+ * flag carry a marker in their text. A new step, so the note never lands
+ * between a tool call and its result.
+ */
+export function withCancelledNotes(messages: AssistantUIMessage[]): AssistantUIMessage[] {
+  return messages.map((message) => {
+    if (message.role !== 'assistant' || message.metadata?.cancelled !== true) {
+      return message
+    }
+    const last = message.parts.at(-1)
+    const parts: AssistantUIMessagePart[] = last?.type === 'text' && last.text.trim() !== ''
+      ? [...message.parts.slice(0, -1), { ...last, text: `${last.text.trimEnd()}\n\n${TOOL_TEXT.cancelledAnswer}` }]
+      : [...message.parts, { type: 'step-start' }, { type: 'text', text: TOOL_TEXT.cancelledAnswer, state: 'done' }]
+    return { ...message, parts }
+  })
+}
+
+/**
  * The model's history: every message, converted and trimmed. Not hydrated
  * for display (the model never reads display data), but proposals carry
- * their current status (#116, `withProposalStatus`). Legacy answers get
+ * their current status (#116, `withProposalStatus`) and cancelled answers a
+ * note (`withCancelledNotes`). Legacy answers get
  * their `data-action` parts for that; `convertToModelMessages` leaves them
  * out like every data part.
  */
@@ -365,7 +385,7 @@ export function loadUiHistory(db: Db, conversationId: string, limits: { historyM
     viewsByMessage.set(row.messageId, [...(viewsByMessage.get(row.messageId) ?? []), toActionView(row)])
   }
   const messages = legacyRowsToUIMessages(loadRows(db, conversationId), viewsByMessage)
-  return trimUiHistory(withProposalStatus(messages, actionRows), limits)
+  return trimUiHistory(withCancelledNotes(withProposalStatus(messages, actionRows)), limits)
 }
 
 // --- Writing --------------------------------------------------------------------
@@ -436,9 +456,9 @@ export function insertAssistantPlaceholder(db: Db, fields: { conversationId: str
   return row!
 }
 
-/** Stores an assistant message's current parts (after every step, and at the end of the turn). */
-export function updateAssistantMessage(db: Db, id: string, parts: AssistantUIMessagePart[]): void {
-  db.update(assistantMessage).set({ parts, content: uiMessageText(parts) }).where(eq(assistantMessage.id, id)).run()
+/** Stores an assistant message's current parts (after every step, and at the end of the turn), and `metadata` when it is given. */
+export function updateAssistantMessage(db: Db, id: string, parts: AssistantUIMessagePart[], metadata?: MessageRow['metadata']): void {
+  db.update(assistantMessage).set({ parts, content: uiMessageText(parts), ...(metadata ? { metadata } : {}) }).where(eq(assistantMessage.id, id)).run()
 }
 
 export function deleteAssistantMessage(db: Db, id: string): void {

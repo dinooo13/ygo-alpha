@@ -19,7 +19,6 @@ import type { AssistantLimits } from '../../server/utils/assistant-limits'
 import { AssistantToolError, assistantErrorCode, createFakeLanguageModel } from '../../server/utils/assistant-model'
 import type { AssistantLanguageModel } from '../../server/utils/assistant-model'
 import {
-  appendToLastText,
   cleanToolErrorOutputs,
   detectTextWrittenToolCall,
   fallbackText,
@@ -28,10 +27,11 @@ import {
   stepProposals,
 } from '../../server/utils/assistant-turn'
 import type { AssistantTurnOptions } from '../../server/utils/assistant-turn'
-import { loadUiMessages, validateAssistantTurnRequest } from '../../server/utils/assistant-ui-messages'
+import { loadUiMessages, uiMessageText, validateAssistantTurnRequest } from '../../server/utils/assistant-ui-messages'
 import { CARD_NAME_INSTRUCTION, CARD_TERMS_INSTRUCTION, REPLY_LANGUAGE_INSTRUCTION, TOOL_TEXT, TURN_TEXT } from '../../server/utils/assistant-prompts'
 import { createDeck, upsertDeckCard } from '../../server/utils/decks'
 import { createRuleFormat, validateRuleFormatInput } from '../../server/utils/rule-formats'
+import { reasoningDurationMs } from '../../shared/assistant-ui'
 import type { AssistantUIMessage } from '../../shared/assistant-ui'
 import { seedGermanNames } from './fixtures/german-names'
 
@@ -643,7 +643,12 @@ describe('startAssistantTurn: cancel, timeouts and errors', () => {
     })
   }
 
-  it('saves the partial answer marked as cancelled when the client goes away', async () => {
+  function lastStored(conversationId: string) {
+    const { content, parts, metadata } = storedMessages(conversationId).at(-1)!
+    return { content, parts, metadata }
+  }
+
+  it('saves the partial answer as it is, flagged as cancelled, when the client goes away', async () => {
     const conversationId = newConversation()
     const { model } = scriptedModel([hangingAfter('Ich schaue na')])
     const controller = new AbortController()
@@ -661,12 +666,43 @@ describe('startAssistantTurn: cancel, timeouts and errors', () => {
     }
 
     expect(chunks.at(-1)).toMatchObject({ type: 'abort' })
-    expect(storedMessages(conversationId).at(-1)!.content).toBe(`Ich schaue na ${TURN_TEXT.de.cancelledSuffix}`)
+    expect(lastStored(conversationId)).toMatchObject({ content: 'Ich schaue na', metadata: { cancelled: true } })
+    expect(loadUiMessages(db, 'user-a', conversationId).at(-1)!.metadata).toMatchObject({ cancelled: true })
   })
 
-  it('saves just the cancelled marker when nothing was produced yet, and closes open tool calls', async () => {
-    const parts = appendToLastText([{ type: 'step-start' }], TURN_TEXT.en.cancelledSuffix)
-    expect(parts).toEqual([{ type: 'step-start' }, { type: 'text', text: '… (cancelled)', state: 'done' }])
+  it('does the same when the response stream itself is cancelled', async () => {
+    const conversationId = newConversation()
+    const { model } = scriptedModel([hangingAfter('Ich schaue na')])
+    const turn = startAssistantTurn({
+      db, userId: 'user-a', conversationId, request: validateAssistantTurnRequest(userText('Hallo')), model, locale: 'de', cardLocale: 'de', limits: LIMITS,
+    })
+    const reader = turn.stream.getReader()
+    for (let chunk = await reader.read(); chunk.value?.type !== 'text-delta'; chunk = await reader.read()) {
+      expect(chunk.done).toBe(false)
+    }
+    await reader.cancel()
+    expect(lastStored(conversationId)).toMatchObject({ content: 'Ich schaue na', metadata: { cancelled: true } })
+  })
+
+  it('keeps a cancelled answer without any content, tells the model, and lets it be regenerated', async () => {
+    const conversationId = newConversation()
+    const { model } = scriptedModel([async (options: CallOptions) => new ReadableStream<StreamPart>({
+      start(controller) {
+        options.abortSignal?.addEventListener('abort', () => controller.error(new DOMException('The operation was aborted.', 'AbortError')))
+      },
+    })])
+    const controller = new AbortController()
+    setTimeout(() => controller.abort(), 20)
+    await runTurn(conversationId, model, { signal: controller.signal })
+    const messages = loadUiMessages(db, 'user-a', conversationId)
+    expect(messages.map(message => message.role)).toEqual(['user', 'assistant'])
+    expect(messages[1]!.metadata).toMatchObject({ cancelled: true })
+    expect(uiMessageText(messages[1]!.parts)).toBe('')
+
+    const next = scriptedModel([text('Gern.')])
+    await runTurn(conversationId, next.model, { body: userText('Weiter') })
+    expect(JSON.stringify(next.calls[0]!.prompt)).toContain(TOOL_TEXT.cancelledAnswer)
+    expect(JSON.stringify(loadUiMessages(db, 'user-a', conversationId))).not.toContain(TOOL_TEXT.cancelledAnswer)
   })
 
   it('ends a turn that runs past its deadline with the timeout text', async () => {
@@ -943,9 +979,42 @@ describe('the fake model end-to-end (NUXT_ASSISTANT_PROVIDER=fake)', () => {
     const turn = runTurn(conversationId, createFakeLanguageModel(), { body: userText('langsame antwort'), signal: controller.signal })
     setTimeout(() => controller.abort(), 1500)
     await turn
-    const content = storedMessages(conversationId).at(-1)!.content
-    expect(content).toMatch(/^Wort1 Wort2 .*\(abgebrochen\)$/)
+    const { content, metadata } = storedMessages(conversationId).at(-1)!
+    expect(content).toMatch(/^Wort1 Wort2 /)
     expect(content).not.toContain('Wort60')
+    expect(metadata).toEqual({ model: 'fake', cancelled: true })
+  })
+
+  it('stamps how long the reasoning took on its part: streamed, stored, and read back (#203)', async () => {
+    const conversationId = newConversation()
+    const { chunks } = await runTurn(conversationId, createFakeLanguageModel(), { body: userText('denk lange nach') })
+    const end = chunks.find(chunk => chunk.type === 'reasoning-end')
+    const streamed = reasoningDurationMs(end as { providerMetadata?: Record<string, Record<string, unknown>> })
+    expect(streamed).toBeGreaterThan(1000)
+    const reasoning = loadUiMessages(db, 'user-a', conversationId).at(-1)!.parts.find(part => part.type === 'reasoning')!
+    expect(reasoningDurationMs(reasoning)).toBe(streamed)
+  }, 20_000)
+
+  it('researches in three steps and answers in Markdown (#203)', async () => {
+    const conversationId = newConversation()
+    await runTurn(conversationId, createFakeLanguageModel(), { body: userText('recherche bitte') })
+    expect(assistantParts(conversationId).filter(part => part.type !== 'step-start').map(part => part.type))
+      .toEqual(['reasoning', 'tool-search_catalog', 'tool-search_inventory', 'tool-list_decks', 'text'])
+  })
+
+  it('proposes a deck with the card of the last search (#203)', async () => {
+    const conversationId = newConversation()
+    const fake = createFakeLanguageModel()
+    await runTurn(conversationId, fake, { body: userText('suche Dark Magician') })
+    await runTurn(conversationId, fake, { body: userText('baue ein deck') })
+    expect(db.select().from(schema.assistantAction).get()!).toMatchObject({ kind: 'create_deck', status: 'pending' })
+  })
+
+  it('fails like a provider that is down on "anbieter-fehler" (#203)', async () => {
+    const conversationId = newConversation()
+    const { chunks } = await runTurn(conversationId, createFakeLanguageModel(), { body: userText('anbieter-fehler') })
+    expect(chunks).toContainEqual({ type: 'error', errorText: 'assistant_unreachable' })
+    expect(storedMessages(conversationId).map(row => row.role)).toEqual(['user'])
   })
 
   it('recovers from a "text-werkzeug" answer with one continuation (#54)', async () => {
