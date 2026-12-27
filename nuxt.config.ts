@@ -101,13 +101,9 @@ export default defineNuxtConfig({
       // Falls back to the OPENAI_API_KEY env var when empty. Leave empty for
       // keyless local servers (e.g. Ollama) alongside a custom baseUrl.
       apiKey: '',
-      model: 'gpt-4o-mini',
-      // Optional comma-separated list of model ids the user may pick from in
-      // the chat (e.g. 'mimo-v2.6-pro,glm-5.3-flash'). Empty = only `model`;
-      // `model` is the default when it's on the list, else the list's first.
-      models: '',
-      // Optional `reasoning_effort` (low | medium | high); some gateways such
-      // as OpenCode Go require it for certain models. Empty = not sent.
+      model: 'deepseek-v4.1-flash',
+      // Optional `reasoning_effort` (e.g. low | high); which values a model
+      // takes is up to the provider. Empty = not sent.
       reasoningEffort: '',
       // Phase 8 chat assistant: model used for any turn that includes an
       // image, when set. Empty = use `model` for those turns too.

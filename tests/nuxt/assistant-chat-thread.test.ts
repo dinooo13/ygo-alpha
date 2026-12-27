@@ -1,10 +1,10 @@
 // The assistant's thread on the AI SDK's chat client (ChatThread.vue +
 // useAssistantChat, docs/adr/0020-assistant-on-the-ai-sdk.md): what a turn
 // sends, how streamed parts render (text, chips, proposals), the German
-// plurals (#70), the error texts, retry, cancel, regenerate, the model
-// picker, card names in chips and collapsed reasoning (#128), and the title
-// request after a turn (#129). The stream endpoint is a stubbed `fetch` answering with the UI
-// message stream protocol; `GET …/messages` is a stubbed `$fetch`.
+// plurals (#70), the error texts, retry, cancel, regenerate, card
+// names in chips and collapsed reasoning (#128), and the title request after
+// a turn (#129). The stream endpoint is a stubbed `fetch` answering with the
+// UI message stream protocol; `GET …/messages` is a stubbed `$fetch`.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
@@ -15,7 +15,6 @@ import AssistantComposer from '~/components/assistant/Composer.vue'
 import type { AssistantUIMessage } from '~~/shared/assistant-ui'
 import { isEndedTurnStored } from '~/composables/useAssistantChat'
 import { assistantChatErrorCode } from '~/utils/assistant-chat-error'
-import { ASSISTANT_MODEL_COOKIE } from '~/utils/assistant-models'
 import { setTestLocale } from './fixtures/locale'
 import {
   controlledUiStream,
@@ -63,7 +62,6 @@ function toolPart(name: string, input: Record<string, unknown>, result: unknown)
 afterEach(async () => {
   await setTestLocale('de')
   vi.unstubAllGlobals()
-  useCookie(ASSISTANT_MODEL_COOKIE).value = null
 })
 
 describe('AssistantChatThread: a turn', () => {
@@ -369,43 +367,6 @@ describe('AssistantChatThread: regenerate and the model picker', () => {
     await vi.waitFor(() => expect(component.text()).toContain('Neue Antwort.'))
     expect(postedBody(fetchMock)).toMatchObject({ trigger: 'regenerate-message' })
     expect(component.text()).not.toContain('Ich habe 1 Karte gefunden')
-  })
-
-  it('sends the picked model, remembers it on this device, and names the model under each answer', async () => {
-    stubMessages(searchConversation())
-    const fetchMock = vi.fn(() => Promise.resolve(uiStreamResponse(textAnswer('a3', 'Schnell.', { model: 'glm-5.3-flash' }))))
-    vi.stubGlobal('fetch', fetchMock)
-
-    const component = await mountThread({ models: ['mimo-v2.6-pro', 'glm-5.3-flash', 'deepseek-v4.1-flash'], defaultModel: 'mimo-v2.6-pro' })
-    expect(component.find('[data-testid="assistant-answer-model"]').text()).toBe('MiMo v2.6 Pro')
-
-    component.findComponent(AssistantComposer).vm.$emit('update:model', 'glm-5.3-flash')
-    await flushPromises()
-    expect(useCookie(ASSISTANT_MODEL_COOKIE).value).toBe('glm-5.3-flash')
-
-    await sendText(component, 'Hallo')
-    await vi.waitFor(() => expect(component.text()).toContain('Schnell.'))
-    expect(postedBody(fetchMock)).toMatchObject({ model: 'glm-5.3-flash' })
-    expect(component.findAll('[data-testid="assistant-answer-model"]').map(label => label.text())).toEqual(['MiMo v2.6 Pro', 'GLM 5.3 Flash'])
-  })
-
-  it('falls back to the default model when the remembered one is no longer offered', async () => {
-    useCookie(ASSISTANT_MODEL_COOKIE).value = 'retired-model'
-    stubMessages([])
-    const fetchMock = vi.fn(() => Promise.resolve(uiStreamResponse(textAnswer('a1', 'OK.'))))
-    vi.stubGlobal('fetch', fetchMock)
-
-    const component = await mountThread({ models: ['mimo-v2.6-pro', 'glm-5.3-flash'], defaultModel: 'mimo-v2.6-pro' })
-    await sendText(component, 'Hallo')
-    await vi.waitFor(() => expect(component.text()).toContain('OK.'))
-    expect(postedBody(fetchMock)).toMatchObject({ model: 'mimo-v2.6-pro' })
-  })
-
-  it('shows no picker and no model note with a single model', async () => {
-    stubMessages(searchConversation())
-    const component = await mountThread({ models: ['mimo-v2.6-pro'], defaultModel: 'mimo-v2.6-pro' })
-    expect(component.find('[data-testid="assistant-model-select"]').exists()).toBe(false)
-    expect(component.find('[data-testid="assistant-answer-model"]').exists()).toBe(false)
   })
 })
 

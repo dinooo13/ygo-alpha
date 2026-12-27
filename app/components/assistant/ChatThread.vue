@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { AssistantConversationSummary } from '~~/shared/assistant-chat'
 import type { AssistantUIMessage } from '~~/shared/assistant-ui'
-import { ASSISTANT_MODEL_COOKIE, assistantModelLabel } from '~/utils/assistant-models'
 import { isToolPart } from '~/utils/assistant-tool-activity'
 
 // One conversation's thread and composer on the AI SDK's chat client and
@@ -15,13 +14,8 @@ const props = withDefaults(defineProps<{
   conversationId: string
   /** Sent once the conversation is loaded (an example prompt from /assistant). */
   initialPrompt?: string
-  /** The models the user may pick from (the server's list) and its default. */
-  models?: string[]
-  defaultModel?: string | null
 }>(), {
   initialPrompt: '',
-  models: () => [],
-  defaultModel: null,
 })
 
 const emit = defineEmits<{
@@ -34,19 +28,6 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-
-// --- Model picker: remembered on this device, else the server's default ---
-
-const modelCookie = useCookie<string | null>(ASSISTANT_MODEL_COOKIE, { maxAge: 60 * 60 * 24 * 365, sameSite: 'lax', path: '/' })
-const canPickModel = computed(() => props.models.length > 1)
-const selectedModel = computed<string | null>({
-  get: () => modelCookie.value && props.models.includes(modelCookie.value)
-    ? modelCookie.value
-    : props.defaultModel ?? props.models[0] ?? null,
-  set: (id) => {
-    modelCookie.value = id
-  },
-})
 
 const {
   conversation,
@@ -64,7 +45,6 @@ const {
   updateAction,
   actionView,
 } = useAssistantChat(props.conversationId, {
-  model: () => canPickModel.value ? selectedModel.value ?? undefined : undefined,
   onTurnEnd: () => emit('turnEnd'),
   onTitleChange: () => emit('titleChange'),
 })
@@ -78,15 +58,6 @@ const threadMessages = computed<AssistantUIMessage[]>(() => messages.value.map(m
 
 const isTurnRunning = computed(() => status.value === 'submitted' || status.value === 'streaming')
 const lastMessageId = computed(() => messages.value.at(-1)?.id)
-
-/** The model under an answer — only worth a note when there's a choice, or it isn't the default. */
-function answerModel(message: AssistantUIMessage): string | null {
-  const model = message.metadata?.model
-  if (!model || (!canPickModel.value && model === props.defaultModel)) {
-    return null
-  }
-  return assistantModelLabel(model)
-}
 
 /** "Neu erzeugen" on the last answer: while no turn runs, and none of its proposals was applied or rejected yet. */
 function canRegenerate(message: AssistantUIMessage): boolean {
@@ -214,15 +185,10 @@ watch(conversation, (summary) => {
             </template>
 
             <div
-              v-if="answerModel(message) || canRegenerate(message)"
+              v-if="canRegenerate(message)"
               class="flex items-center gap-2 text-xs text-muted"
             >
-              <span
-                v-if="answerModel(message)"
-                data-testid="assistant-answer-model"
-              >{{ answerModel(message) }}</span>
               <UButton
-                v-if="canRegenerate(message)"
                 icon="i-lucide-refresh-cw"
                 :label="t('assistant.thread.regenerate')"
                 color="neutral"
@@ -246,10 +212,8 @@ watch(conversation, (summary) => {
     </p>
 
     <AssistantComposer
-      v-model:model="selectedModel"
       :status="status"
       :cancelling="isCancelling"
-      :models="canPickModel ? models : []"
       @send="send"
       @stop="stop"
       @retry="retry"

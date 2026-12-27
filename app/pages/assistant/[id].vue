@@ -138,8 +138,6 @@ async function onDeleted(id: string) {
           :key="conversationId"
           :conversation-id="conversationId"
           :initial-prompt="initialPrompt"
-          :models="status?.models ?? []"
-          :default-model="status?.defaultModel ?? null"
           @loaded="(summary) => { loadedConversation = summary }"
           @turn-end="refreshConversations"
           @title-change="refreshConversations"

@@ -756,8 +756,8 @@ async function toolSetDeckFormat(db: Db, userId: string, cardLocale: AppLocale, 
 //
 // The parameter schemas are hand-written, flat JSON Schema on purpose (#54,
 // ADR 0020): plain `type`s, no `['string', 'null']` unions, no `anyOf`, no
-// `$ref`. The configured OpenAI-compatible model (MiMo) garbled calls against
-// union types into empty arguments. Don't generate them from zod either — its
+// `$ref`. An OpenAI-compatible model (MiMo) garbled calls against union types
+// into empty arguments. Don't generate them from zod either — its
 // `.nullable()`/`.optional()` conversion brings those unions back. Every
 // value is validated again by the tool's own `validate*` code anyway.
 

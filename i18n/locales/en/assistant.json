@@ -48,7 +48,6 @@
       "removeImage": "Remove image {index}",
       "send": "Send",
       "retry": "Try again",
-      "model": "Model",
       "cancelling": "Cancelling…",
       "errors": {
         "tooManyImages": "At most {max} images are allowed per message.",

@@ -14,7 +14,6 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
-import { createError } from 'h3'
 import { AISDKError, APICallError, InvalidToolInputError, NoSuchToolError, RetryError, simulateReadableStream } from 'ai'
 import type { LanguageModel, streamText } from 'ai'
 import { MockLanguageModelV4 } from 'ai/test'
@@ -31,8 +30,6 @@ export interface DeckAssistantRuntimeConfig {
   reasoningEffort: string
   /** NUXT_ASSISTANT_VISION_MODEL — used for chat turns with images; '' = use `model`. */
   visionModel: string
-  /** NUXT_ASSISTANT_MODELS — comma-separated model ids the user may pick from; '' = only `model`. */
-  models?: string
   /** NUXT_ASSISTANT_TITLE_MODEL — names a conversation after its first exchange (#129); '' = `DEFAULT_TITLE_MODEL`, 'off' = never. */
   titleModel?: string
 }
@@ -40,7 +37,7 @@ export interface DeckAssistantRuntimeConfig {
 export type AssistantProvider = 'openai' | 'fake' | null
 
 export const DEFAULT_BASE_URL = 'https://api.openai.com/v1'
-export const DEFAULT_MODEL = 'gpt-4o-mini'
+export const DEFAULT_MODEL = 'deepseek-v4.1-flash'
 export const FAKE_MODEL_ID = 'fake'
 /** The title model when none is configured (#129): OpenCode Go's fast model. */
 export const DEFAULT_TITLE_MODEL = 'glm-5.3-flash'
@@ -96,22 +93,6 @@ export function resolveVisionModel(config: DeckAssistantRuntimeConfig): string {
   return (config.visionModel ?? '').trim()
 }
 
-/**
- * The models the user may pick from (the owner's allowlist, `NUXT_ASSISTANT_MODELS`,
- * comma-separated, passed to the provider as they are) and the default one:
- * `NUXT_ASSISTANT_MODEL` when it is on the list, else the list's first entry.
- * Without a list, only the configured model. `fallback` is the model id when
- * nothing is configured at all.
- */
-export function resolveModelChoice(config: DeckAssistantRuntimeConfig, fallback = resolveModelId(config)): { models: string[], defaultModel: string } {
-  const listed = [...new Set((config.models ?? '').split(',').map(id => id.trim()).filter(id => id !== ''))]
-  if (listed.length === 0) {
-    return { models: [fallback], defaultModel: fallback }
-  }
-  const configured = (config.model ?? '').trim()
-  return { models: listed, defaultModel: listed.includes(configured) ? configured : listed[0]! }
-}
-
 export function resolveProvider(config: DeckAssistantRuntimeConfig): AssistantProvider {
   const raw = (config.provider ?? '').trim().toLowerCase()
   if (raw === 'fake') {
@@ -141,9 +122,7 @@ export function getAssistantStatus(): AssistantStatus {
   const provider = resolveProvider(config)
 
   if (provider === 'fake') {
-    // The fake answers the same whichever id is picked; a list makes the picker testable.
-    const { models, defaultModel } = resolveModelChoice(config, FAKE_MODEL_ID)
-    return { enabled: true, provider: 'fake', model: defaultModel, models, defaultModel, baseUrl: null, chat: true, vision: true, visionModel: null }
+    return { enabled: true, provider: 'fake', model: FAKE_MODEL_ID, baseUrl: null, chat: true, vision: true, visionModel: null }
   }
   if (provider === 'openai') {
     const baseUrl = resolveBaseUrl(config)
@@ -156,13 +135,10 @@ export function getAssistantStatus(): AssistantStatus {
       // somehow isn't a parseable URL — still never a secret.
     }
     const visionModel = resolveVisionModel(config)
-    const { models, defaultModel } = resolveModelChoice(config)
     return {
       enabled: true,
       provider: 'openai',
-      model: defaultModel,
-      models,
-      defaultModel,
+      model: resolveModelId(config),
       baseUrl: host,
       chat: true,
       // Every provider reachable here (a real OpenAI-compatible endpoint, or
@@ -171,7 +147,7 @@ export function getAssistantStatus(): AssistantStatus {
       visionModel: visionModel !== '' ? visionModel : null,
     }
   }
-  return { enabled: false, provider: null, model: null, models: [], defaultModel: null, baseUrl: null, chat: false, vision: false, visionModel: null }
+  return { enabled: false, provider: null, model: null, baseUrl: null, chat: false, vision: false, visionModel: null }
 }
 
 // --- Request identity (User-Agent) --------------------------------------------
@@ -200,7 +176,7 @@ type ProviderOptions = NonNullable<Parameters<typeof streamText>[0]['providerOpt
 export const ASSISTANT_PROVIDER_NAME = 'assistant'
 
 export interface AssistantLanguageModel {
-  /** The model id picked for the turn (`fake` for the fake, unless a list is configured). */
+  /** The configured model id (`fake` for the fake). */
   readonly id: string
   /** The model for one turn: the vision model for a turn with images, when one is configured. */
   modelFor: (hasImages: boolean) => LanguageModel
@@ -244,24 +220,19 @@ export function createOpenAiCompatibleLanguageModel(options: CreateOpenAiCompati
   }
 }
 
-/**
- * The model the user picked (`modelId`, one of the configured models) or the
- * default one; null when the assistant isn't configured (503
- * `assistant_not_configured`). Throws 400 `assistant_model_not_allowed` for
- * a model that isn't on the list.
- */
-export function useAssistantLanguageModel(modelId?: string): AssistantLanguageModel | null {
+/** The configured model; null when the assistant isn't configured (503 `assistant_not_configured`). */
+export function useAssistantLanguageModel(): AssistantLanguageModel | null {
   const config = useAssistantRuntimeConfig()
   const provider = resolveProvider(config)
 
   if (provider === 'fake') {
-    return createFakeLanguageModel(pickModel(resolveModelChoice(config, FAKE_MODEL_ID), modelId))
+    return createFakeLanguageModel()
   }
   if (provider === 'openai') {
     return createOpenAiCompatibleLanguageModel({
       baseUrl: resolveBaseUrl(config),
       apiKey: resolveApiKey(config),
-      model: pickModel(resolveModelChoice(config), modelId),
+      model: resolveModelId(config),
       reasoningEffort: resolveReasoningEffort(config),
       visionModel: resolveVisionModel(config) || undefined,
     })
@@ -300,17 +271,6 @@ export function useAssistantTitleModel(): AssistantTitleModel | null {
   return { id, model: model.modelFor(false), ...(model.providerOptions ? { providerOptions: model.providerOptions } : {}) }
 }
 
-/** `requested` when it is one of `choice.models`, the default when nothing was requested; else 400 `assistant_model_not_allowed`. */
-export function pickModel(choice: { models: string[], defaultModel: string }, requested: string | undefined): string {
-  if (requested === undefined) {
-    return choice.defaultModel
-  }
-  if (!choice.models.includes(requested)) {
-    throw createError({ statusCode: 400, statusMessage: 'This model is not available', data: { code: 'assistant_model_not_allowed' } })
-  }
-  return requested
-}
-
 // --- Errors ---------------------------------------------------------------------
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -323,7 +283,7 @@ function unwrapRetryError(error: unknown): unknown {
 }
 
 /**
- * Wording of a provider that rejects the picked model for the account's
+ * Wording of a provider that rejects the model for the account's
  * setup rather than failing (#124) — e.g. OpenCode Go's HTTP 400 "Upstream
  * request failed: This Go model requires Global regions. Select Global in
  * your workspace's Privacy settings to use it." Kept narrow on purpose: a
@@ -341,7 +301,7 @@ export function isProviderSetupError(cause: APICallError): boolean {
 /**
  * The error code (ADR 0014, `errors.api.<code>`) the UI shows for an error
  * that ended a turn: the provider's HTTP status (401/403 → misconfigured,
- * 429 → busy), a provider setup problem with the picked model (404, or setup
+ * 429 → busy), a provider setup problem with the model (404, or setup
  * wording such as "requires Global regions" → model unavailable, #124),
  * any other provider error, a network failure or step timeout
  * (unreachable), an h3 error's `data.code`, else `unexpected`.
@@ -774,8 +734,7 @@ export function fakeStreamParts(turn: FakeTurn): FakeStreamPart[] {
   return parts
 }
 
-/** `id`: the model id the fake reports (and the answer stores) — its script is the same for every id. */
-export function createFakeLanguageModel(id: string = FAKE_MODEL_ID): AssistantLanguageModel {
+export function createFakeLanguageModel(): AssistantLanguageModel {
   const model = new MockLanguageModelV4({
     provider: 'fake',
     modelId: FAKE_MODEL_ID,
@@ -790,7 +749,7 @@ export function createFakeLanguageModel(id: string = FAKE_MODEL_ID): AssistantLa
       }
     },
   })
-  return { id, modelFor: () => model }
+  return { id: FAKE_MODEL_ID, modelFor: () => model }
 }
 
 // --- Fake title model (#129) ------------------------------------------------------
