@@ -75,7 +75,8 @@ export function sortCardListMatches(results: EntrySuggestResult[], cardIds: numb
       // The same line can come back from two batches ("Kuribo", "2x Kuribo").
       const key = `${row.query.toLowerCase()}|${row.setCode ?? ''}`
       if (!open.has(key)) {
-        open.set(key, certain.length > 1 ? { ...row, selectedCardId: null } : row)
+        // The line contradicts itself or names two cards, so no card is preselected.
+        open.set(key, card ? { ...row, selectedCardId: null } : row)
       }
     }
     else if (taken.has(card.cardId)) {
