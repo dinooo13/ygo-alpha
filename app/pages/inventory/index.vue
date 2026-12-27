@@ -4,7 +4,7 @@ import { isCardKind } from '~~/shared/card-kind'
 import { UNASSIGNED_COLLECTION_ID } from '~~/shared/inventory'
 import type { InventorySearchFilters } from '~/components/inventory/InventorySearchPanel.vue'
 import type { MoveEntry } from '~/components/inventory/MoveCopiesModal.vue'
-import type { CardDetailPreview, CardDetailSummary } from '~/utils/card-detail'
+import type { CardDetailPreview, CardDetailSummary, OwnedPrinting } from '~/utils/card-detail'
 import type { InventorySearchResultItem } from '~/utils/inventory-search-result'
 import { isPreviousHistoryEntry } from '~/utils/history-entry'
 import { csvQueryValue, queryList } from '~/utils/query-list'
@@ -468,6 +468,8 @@ const detailContext = ref<DetailContext | null>(null)
 // What the panel shows. Not cleared on close: the overlay keeps its content
 // during the close animation.
 const shownDetail = ref<DetailContext | null>(null)
+// The printings the editor in the panel lists, for the panel's image.
+const ownedPrintings = ref<OwnedPrinting[]>([])
 
 function previewFromListItem(item: InventoryItem): CardDetailPreview {
   return {
@@ -950,6 +952,7 @@ async function onMoved() {
       v-model:open="isDetailOpen"
       :card-id="shownDetail?.cardId ?? null"
       :preview="shownDetail?.preview ?? null"
+      :owned-printings="ownedPrintings"
       variant="inventory"
     >
       <template #context="{ card }">
@@ -961,6 +964,7 @@ async function onMoved() {
           :collections="collectionOptions"
           :focus-row-id="shownDetail.focusRowId"
           :after-write="scheduleRefresh"
+          @printings="ownedPrintings = $event"
         />
       </template>
       <template #actions="{ card }">

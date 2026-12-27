@@ -159,6 +159,19 @@ test.describe('axe: no WCAG A/AA violations', () => {
       await settleAnimations(page)
       violations.push(...await axeCurrent(page, 'deck test hand'))
 
+      // Choosing a printing (ADR 0038): the open select, then the drawn card.
+      await page.goto(`/catalog?card=${DARK_MAGICIAN}`)
+      await waitForHydration(page)
+      await page.getByTestId('card-printing').click()
+      const printing = page.getByRole('option', { name: /LOB-005/ })
+      await expect(printing).toBeVisible()
+      await settleAnimations(page)
+      violations.push(...await axeCurrent(page, 'printing select'))
+      await printing.click()
+      await expect(page.getByRole('img', { name: `${CARD.darkMagician}, Printing LOB-005` })).toBeVisible()
+      await settleAnimations(page)
+      violations.push(...await axeCurrent(page, 'drawn printing'))
+
       // "Zum Inventar" stacks the add dialog on top of the catalog overlay.
       await page.goto(`/catalog?card=${DARK_MAGICIAN}`)
       await waitForHydration(page)

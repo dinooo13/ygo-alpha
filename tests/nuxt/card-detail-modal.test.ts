@@ -277,6 +277,20 @@ describe('CardDetailModal', () => {
     expect(text.indexOf('Kontextbereich')).toBeLessThan(text.indexOf('Kartentext'))
   })
 
+  it('offers the printings of the variant for the image (ADR 0038)', async () => {
+    const detail = cardDetail({ typeLine: ['Dragon', 'Normal'] })
+    const catalog = await mountModal({ detail })
+    await vi.waitFor(() => {
+      expect(dialog().text()).toContain('Printing anzeigen')
+    })
+    catalog.component.unmount()
+
+    await mountModal({ detail, props: { variant: 'inventory', ownedPrintings: [{ setCode: 'LOB-001', rarity: 'ur', focused: false }, { setCode: 'SDK-001', rarity: 'ur', focused: false }] } })
+    await vi.waitFor(() => {
+      expect(dialog().text()).toContain('Dein Printing anzeigen')
+    })
+  })
+
   it('shows the preview at once and the text once it has loaded', async () => {
     let resolve!: (detail: CatalogCardDetail) => void
     const fetch = vi.fn(() => new Promise<CatalogCardDetail>((done) => {

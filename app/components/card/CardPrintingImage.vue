@@ -1,0 +1,177 @@
+<script setup lang="ts">
+/**
+ * The image of the card detail overlay and the choice of a printing below it
+ * (ADR 0038). The chosen printing is drawn in the card language.
+ *
+ * - The catalog offers all printings and starts with the standard image. The
+ *   inventory offers the owned ones and starts with the row the overlay was
+ *   opened from, else with the only one. The deck editor offers none.
+ * - Without a printing to choose, and for a card we can't draw, only the
+ *   standard image shows. It also stands in until a drawing is ready and
+ *   when it fails.
+ */
+import type { CardFrame } from '~~/shared/card-frame'
+import { printingLabel } from '~~/shared/printing'
+import { rarityByKey } from '~~/shared/rarity'
+import type { CardDetailVariant, CatalogCardDetail, OwnedPrinting } from '~/utils/card-detail'
+import { canDrawPrintingCard, renderCacheKey, toPrintingCardData } from '~/utils/printing-card/data'
+
+const props = defineProps<{
+  /** The standard image. */
+  src: string | null
+  /** The card's name. */
+  alt: string
+  frame?: CardFrame
+  pendulum?: boolean
+  detail: CatalogCardDetail | null
+  variant: CardDetailVariant
+  ownedPrintings: OwnedPrinting[]
+}>()
+
+const { t, te } = useI18n()
+const { cardLocale } = useCardLocale()
+
+interface PrintingItem {
+  value: string
+  label: string
+  description?: string
+  avatar: { src?: string, icon?: string, alt: string }
+  setCode?: string
+}
+
+const STANDARD = '__standard__'
+
+const printings = computed<PrintingItem[]>(() => {
+  const { detail, variant } = props
+  if (!detail || variant === 'deck' || !canDrawPrintingCard(detail)) {
+    return []
+  }
+  const avatar = { src: `/api/catalog/artwork/${detail.images[0]!.id}`, alt: '' }
+  const list = variant === 'inventory'
+    ? props.ownedPrintings.map(({ setCode, rarity }) => ({
+        setCode,
+        rarityKey: rarity,
+        rarity: null,
+        setName: detail.printings.find(printing => printing.setCode === setCode)?.setName,
+      }))
+    : detail.printings
+  return list.map(({ setCode, rarityKey = null, rarity, setName }) => ({
+    value: `${setCode}|${rarityKey ?? rarity}`,
+    label: printingLabel({ setCode, rarity: rarityKey }) ?? setCode,
+    description: [rarityByKey(rarityKey)?.name ?? rarity, setName].filter(Boolean).join(' · '),
+    avatar,
+    setCode,
+  }))
+})
+
+const items = computed<PrintingItem[]>(() => [
+  { value: STANDARD, label: t('card.printing.standard'), avatar: { icon: 'i-lucide-image', alt: '' } },
+  ...printings.value,
+])
+
+const preselected = computed(() => {
+  if (props.variant !== 'inventory') {
+    return STANDARD
+  }
+  const [first, ...others] = printings.value
+  const focused = printings.value[props.ownedPrintings.findIndex(printing => printing.focused)]
+  return (focused ?? (others.length === 0 ? first : undefined))?.value ?? STANDARD
+})
+
+// Null until the user picks something. A pick that is gone (the inventory row
+// got another printing meanwhile) doesn't count any more.
+const picked = ref<string | null>(null)
+watch(() => props.detail, () => {
+  picked.value = null
+})
+const selection = computed({
+  get: () => items.value.some(item => item.value === picked.value) ? picked.value! : preselected.value,
+  set: (value: string) => {
+    picked.value = value
+  },
+})
+
+// A message in the card language, which may differ from the interface's.
+function cardLabel(key: string): string | null {
+  const locale = cardLocale.value
+  return te(key, locale) ? t(key, {}, { locale }) : null
+}
+
+const request = computed(() => {
+  const setCode = printings.value.find(item => item.value === selection.value)?.setCode
+  const data = props.detail && setCode
+    ? toPrintingCardData(props.detail, { setCode, locale: cardLocale.value, label: cardLabel })
+    : null
+  return data && { key: renderCacheKey(props.detail!.card.id, data), data }
+})
+
+const { drawing, state, retry } = usePrintingDrawing(request)
+
+const select = useTemplateRef('select')
+
+function onRetry() {
+  // The button goes away while it draws, so the focus moves to the select.
+  select.value?.triggerRef?.focus()
+  retry()
+}
+</script>
+
+<template>
+  <div
+    class="space-y-4"
+    :aria-busy="state === 'drawing'"
+  >
+    <CardFloatingImage
+      :src="drawing?.url ?? src"
+      :alt="drawing ? t('card.printing.alt', { name: alt, setCode: drawing.setCode }) : alt"
+      :frame="frame"
+      :pendulum="pendulum"
+      class="mx-auto w-44 sm:w-52 md:w-full"
+    />
+
+    <div
+      v-if="printings.length > 0"
+      class="mx-auto max-w-64 space-y-2"
+    >
+      <UFormField
+        :label="variant === 'inventory' ? t('card.printing.showOwned') : t('card.printing.show')"
+        size="sm"
+      >
+        <USelectMenu
+          ref="select"
+          v-model="selection"
+          :items="items"
+          value-key="value"
+          :filter-fields="['label', 'description']"
+          :search-input="{ placeholder: t('inventory.printing.search') }"
+          class="w-full max-lg:min-h-11"
+          data-testid="card-printing"
+        />
+      </UFormField>
+      <p
+        role="status"
+        class="text-xs text-muted"
+      >
+        <template v-if="state === 'drawing'">
+          {{ t('card.printing.drawing') }}
+        </template>
+        <template v-else-if="state === 'drawn'">
+          {{ t('card.printing.drawn') }}
+        </template>
+        <template v-else-if="state === 'failed'">
+          {{ t('card.printing.failed') }}
+        </template>
+      </p>
+      <UButton
+        v-if="state === 'failed'"
+        icon="i-lucide-refresh-cw"
+        color="neutral"
+        variant="outline"
+        size="sm"
+        class="tap-target"
+        :label="t('common.retry')"
+        @click="onRetry"
+      />
+    </div>
+  </div>
+</template>

@@ -3,8 +3,8 @@
  * The one card detail overlay (#88), for the catalog, the inventory and the deck editor.
  *
  * - Both variants: the card name as the dialog title, the type / attribute /
- *   race / level / rank / link chips, the floating tilt/foil card (`CardFloatingImage`,
- *   ADR 0016), ATK/DEF (and a Pendulum monster's scale) and the card text in the card language, with a hint
+ *   race / level / rank / link chips, the floating card with the choice of a
+ *   printing (`CardPrintingImage`, ADR 0038), ATK/DEF (and a Pendulum monster's scale) and the card text in the card language, with a hint
  *   when a card has no German text (ADR 0015).
  * - `variant="catalog"` adds the English-name subtitle, the printings and
  *   the TCG/OCG release dates; `variant="deck"` (the deck editor) is the
@@ -27,7 +27,7 @@
  */
 import { cardFrame } from '~~/shared/card-frame'
 import { cardLevel } from '~/utils/card-level'
-import type { CardDetailPreview, CardDetailSummary, CardDetailVariant } from '~/utils/card-detail'
+import type { CardDetailPreview, CardDetailSummary, CardDetailVariant, OwnedPrinting } from '~/utils/card-detail'
 import { formatCardStat } from '~~/shared/card-stats'
 import { rarityLabel } from '~~/shared/rarity'
 
@@ -35,9 +35,12 @@ const props = withDefaults(defineProps<{
   cardId: number | null
   variant?: CardDetailVariant
   preview?: CardDetailPreview | null
+  /** `inventory`: the printings to choose the image from. */
+  ownedPrintings?: OwnedPrinting[]
 }>(), {
   variant: 'catalog',
   preview: null,
+  ownedPrintings: () => [],
 })
 
 defineSlots<{
@@ -166,13 +169,15 @@ const hasDates = computed(() => Boolean(detail.value?.card.tcgDate || detail.val
     <template #body>
       <div class="grid gap-6 md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
         <div class="space-y-4 md:sticky md:top-0 md:self-start">
-          <CardFloatingImage
+          <CardPrintingImage
             v-if="shown"
             :src="imageSrc"
             :alt="cardName(shown)"
             :frame="frame?.frame"
             :pendulum="frame?.pendulum"
-            class="mx-auto w-44 sm:w-52 md:w-full"
+            :detail="detail"
+            :variant="variant"
+            :owned-printings="ownedPrintings"
           />
           <USkeleton
             v-else

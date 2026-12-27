@@ -76,6 +76,15 @@ export interface CardDetailPreview {
  */
 export type CardDetailVariant = 'catalog' | 'deck' | 'inventory'
 
+/** A printing the user owns, for the image of the inventory's overlay (ADR 0038). */
+export interface OwnedPrinting {
+  setCode: string
+  /** Rarity key, `null` = unknown. */
+  rarity: string | null
+  /** The overlay was opened from a row with this printing. */
+  focused: boolean
+}
+
 /** The card an overlay action works on (the shape `AddToInventoryModal` takes). */
 export interface CardDetailSummary {
   id: number
