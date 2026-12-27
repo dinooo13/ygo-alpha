@@ -32,6 +32,14 @@
       "photo": "Photo {index}",
       "scrollToBottom": "Jump to the end",
       "regenerate": "Regenerate the answer",
+      "retry": "Try again",
+      "copy": "Copy message",
+      "copied": "Copied",
+      "copyFailed": "Copying to the clipboard didn't work.",
+      "cancelled": "Cancelled",
+      "unanswered": "This message has no answer yet.",
+      "answering": "The assistant is answering…",
+      "answered": "The answer is ready.",
       "errors": {
         "load": "The conversation couldn't be loaded.",
         "connectionLost": "The connection was interrupted. Please try again.",
@@ -47,7 +55,6 @@
       "addPhoto": "Add a photo",
       "removeImage": "Remove image {index}",
       "send": "Send",
-      "retry": "Try again",
       "cancelling": "Cancelling…",
       "errors": {
         "tooManyImages": "At most {max} images are allowed per message.",
@@ -71,6 +78,16 @@
       "blocked": "Limit reached – available again {time}",
       "blockedNoTime": "Limit reached."
     },
+    "work": {
+      "working": "Working…",
+      "running": "running",
+      "steps": "{count} step | {count} steps",
+      "failedSteps": "{count} failed",
+      "thinking": "Thinking…",
+      "thought": "Thought",
+      "seconds": "{seconds} s",
+      "minutes": "{minutes} min {seconds} s"
+    },
     "tool": {
       "label": {
         "search_catalog": "Searching the catalog",
@@ -87,11 +104,16 @@
         "set_deck_format": "Proposing a format change"
       },
       "withDetail": "{label}: {detail}",
+      "count": {
+        "cards": "{count} card | {count} cards",
+        "collections": "{count} collection | {count} collections",
+        "decks": "{count} deck | {count} decks",
+        "formats": "{count} format | {count} formats",
+        "results": "{count} result | {count} results"
+      },
       "outcome": {
-        "results": "{count} result | {count} results",
-        "atLeast": "at least {count} result | at least {count} results",
-        "pending": "Proposal created",
-        "done": "OK"
+        "atLeast": "at least {count}",
+        "pending": "Proposal created"
       },
       "failed": "Failed"
     },

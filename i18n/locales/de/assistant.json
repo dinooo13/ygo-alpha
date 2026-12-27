@@ -32,6 +32,14 @@
       "photo": "Foto {index}",
       "scrollToBottom": "Zum Ende springen",
       "regenerate": "Antwort neu erzeugen",
+      "retry": "Erneut versuchen",
+      "copy": "Nachricht kopieren",
+      "copied": "Kopiert",
+      "copyFailed": "Das Kopieren in die Zwischenablage hat nicht geklappt.",
+      "cancelled": "Abgebrochen",
+      "unanswered": "Diese Nachricht hat noch keine Antwort.",
+      "answering": "Der Assistent antwortet…",
+      "answered": "Die Antwort ist fertig.",
       "errors": {
         "load": "Die Unterhaltung konnte nicht geladen werden.",
         "connectionLost": "Die Verbindung wurde unterbrochen. Bitte versuche es erneut.",
@@ -47,7 +55,6 @@
       "addPhoto": "Foto hinzufügen",
       "removeImage": "Bild {index} entfernen",
       "send": "Senden",
-      "retry": "Erneut versuchen",
       "cancelling": "Wird abgebrochen…",
       "errors": {
         "tooManyImages": "Es sind höchstens {max} Bilder pro Nachricht erlaubt.",
@@ -71,6 +78,16 @@
       "blocked": "Limit erreicht – wieder verfügbar am {time}",
       "blockedNoTime": "Limit erreicht."
     },
+    "work": {
+      "working": "Arbeitet…",
+      "running": "läuft",
+      "steps": "{count} Schritt | {count} Schritte",
+      "failedSteps": "{count} fehlgeschlagen",
+      "thinking": "Denkt nach…",
+      "thought": "Nachgedacht",
+      "seconds": "{seconds} s",
+      "minutes": "{minutes} min {seconds} s"
+    },
     "tool": {
       "label": {
         "search_catalog": "Sucht im Katalog",
@@ -87,11 +104,16 @@
         "set_deck_format": "Schlägt eine Formatänderung vor"
       },
       "withDetail": "{label}: {detail}",
+      "count": {
+        "cards": "{count} Karte | {count} Karten",
+        "collections": "{count} Sammlung | {count} Sammlungen",
+        "decks": "{count} Deck | {count} Decks",
+        "formats": "{count} Format | {count} Formate",
+        "results": "{count} Ergebnis | {count} Ergebnisse"
+      },
       "outcome": {
-        "results": "{count} Ergebnis | {count} Ergebnisse",
-        "atLeast": "mindestens {count} Ergebnis | mindestens {count} Ergebnisse",
-        "pending": "Vorschlag angelegt",
-        "done": "OK"
+        "atLeast": "mindestens {count}",
+        "pending": "Vorschlag angelegt"
       },
       "failed": "Fehlgeschlagen"
     },

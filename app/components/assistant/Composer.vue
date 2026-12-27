@@ -24,7 +24,6 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   send: [payload: AssistantDraft]
   stop: []
-  retry: []
   refreshUsage: []
 }>()
 
@@ -53,13 +52,12 @@ const hasDraft = computed(() => text.value.trim() !== '' || images.value.length 
 const canSend = computed(() => !isBusy.value && !isBlocked.value && !isProcessingImage.value && hasDraft.value)
 const canAddImage = computed(() => !isBusy.value && !isBlocked.value && images.value.length < ASSISTANT_MESSAGE_IMAGES_MAX)
 
-// After an error the button retries — unless there's a new message in the
-// field, which it then sends, or the budget is used up (a disabled "Senden").
+// After an error the button stays "Senden": the retry is in the thread, next to the error.
 const submitStatus = computed<ChatStatus>(() => {
   if (props.cancelling) {
     return 'streaming'
   }
-  return props.status === 'error' && (hasDraft.value || isBlocked.value) ? 'ready' : props.status
+  return props.status === 'error' ? 'ready' : props.status
 })
 
 const submitLabel = computed(() => {
@@ -67,8 +65,6 @@ const submitLabel = computed(() => {
     case 'submitted':
     case 'streaming':
       return props.cancelling ? t('assistant.composer.cancelling') : t('common.cancel')
-    case 'error':
-      return t('assistant.composer.retry')
     default:
       return t('assistant.composer.send')
   }
@@ -215,7 +211,7 @@ function onSubmitClick(event: MouseEvent) {
 </script>
 
 <template>
-  <div class="border-t border-default p-3">
+  <div class="pt-2">
     <AssistantUsageNotice
       :usage="usage"
       class="mb-2.5"
@@ -322,7 +318,7 @@ function onSubmitClick(event: MouseEvent) {
           />
         </div>
 
-        <!-- Wraps below the photo buttons when a phone has no room for a long label ("Erneut versuchen"). -->
+        <!-- Wraps below the photo buttons when a phone has no room for a long label ("Wird abgebrochen…"). -->
         <div class="ms-auto flex items-center gap-1.5">
           <AssistantUsageMeter
             :usage="usage"
@@ -338,7 +334,6 @@ function onSubmitClick(event: MouseEvent) {
             class="shrink-0"
             @click="onSubmitClick"
             @stop="emit('stop')"
-            @reload="emit('retry')"
           />
         </div>
       </template>

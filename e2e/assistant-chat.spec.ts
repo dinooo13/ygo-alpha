@@ -230,7 +230,7 @@ test.describe('Chat assistant', () => {
     await message.fill('suche Dark Magician')
     await send.click()
     await expect(page.getByText('Searching the catalog: Dark Magician')).toBeVisible()
-    await expect(page.getByText('1 result', { exact: false })).toBeVisible()
+    await expect(page.getByTestId('assistant-work-outcome')).toHaveText('1 card')
 
     await message.fill('add 2')
     await send.click()
@@ -276,7 +276,7 @@ test.describe('Chat assistant on the AI SDK (#84)', () => {
     await page.reload()
     await waitForHydration(page)
     await expect(page.getByText('Sucht im Katalog: Dark Magician')).toBeVisible()
-    await expect(page.getByText('1 Ergebnis', { exact: false }).first()).toBeVisible()
+    await expect(page.getByTestId('assistant-work-outcome').first()).toHaveText('1 Karte')
     await expect(page.getByText('Schlägt vor, Karten ins Inventar aufzunehmen')).toBeVisible()
     await expect(page.getByText(`1 Karte zum Inventar hinzufügen: ${CARD.darkMagician} x2`)).toBeVisible()
     await expect(page.getByText('Übernommen')).toBeVisible()
@@ -324,7 +324,7 @@ test.describe('Chat assistant on the AI SDK (#84)', () => {
     await expect(page.getByText(`1 Karte zum Inventar hinzufügen: ${CARD.darkMagician} x2`)).toBeVisible()
   })
 
-  test('"Abbrechen" stops the answer and keeps what came, marked "(abgebrochen)"', async ({ page }) => {
+  test('"Abbrechen" stops the answer and keeps what came, marked as "Abgebrochen", with a retry', async ({ page }) => {
     await registerAndLogin(page)
     await openNewConversation(page)
 
@@ -333,13 +333,62 @@ test.describe('Chat assistant on the AI SDK (#84)', () => {
     await expect(page.getByText(/Wort3/)).toBeVisible()
     await page.getByRole('button', { name: 'Abbrechen', exact: true }).click()
 
-    await expect(page.getByText(/\(abgebrochen\)/)).toBeVisible()
+    const notice = page.getByTestId('assistant-notice')
+    await expect(notice).toContainText('Abgebrochen')
     await expect(page.getByText(/Wort60/)).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Senden', exact: true })).toBeVisible()
 
     await page.reload()
     await waitForHydration(page)
-    await expect(page.getByText(/\(abgebrochen\)/)).toBeVisible()
+    await expect(notice).toContainText('Abgebrochen')
+    await expect(page.getByText(/Wort3/)).toBeVisible()
+
+    await notice.getByRole('button', { name: 'Erneut versuchen' }).click()
+    await expect(page.getByRole('button', { name: 'Abbrechen', exact: true })).toBeVisible()
+    await expect(notice).toHaveCount(0)
+    await expect(page.getByTestId('assistant-thread').getByText('langsame antwort bitte')).toHaveCount(1)
+  })
+
+  test('a failing provider shows in the thread; the question stays answerable, also after a reload', async ({ page }) => {
+    await registerAndLogin(page)
+    await openNewConversation(page)
+
+    await page.getByLabel('Nachricht', { exact: true }).fill('anbieter-fehler')
+    await page.getByRole('button', { name: 'Senden', exact: true }).click()
+    const alert = page.getByTestId('assistant-thread').getByRole('alert')
+    const retry = page.getByRole('button', { name: 'Erneut versuchen' })
+    await expect(alert).toBeVisible()
+    await retry.click()
+    await expect(alert).toBeVisible()
+
+    await page.reload()
+    await waitForHydration(page)
+    await expect(page.getByTestId('assistant-notice')).toContainText('Diese Nachricht hat noch keine Antwort.')
+    const request = page.waitForRequest(/\/stream$/)
+    await retry.click()
+    expect((await request).postDataJSON()).toMatchObject({ trigger: 'regenerate-message' })
+    await expect(alert).toBeVisible()
+    // Asked once, however often it was retried.
+    await expect(page.getByTestId('assistant-thread').getByText('anbieter-fehler', { exact: true })).toHaveCount(1)
+  })
+
+  test('several steps fold into one line that opens again (#203)', async ({ page }) => {
+    await registerAndLogin(page)
+    await openNewConversation(page)
+
+    await page.getByLabel('Nachricht', { exact: true }).fill('recherche')
+    await page.getByRole('button', { name: 'Senden', exact: true }).click()
+    const summary = page.getByRole('button', { name: '3 Schritte', exact: true })
+    await expect(summary).toHaveAttribute('aria-expanded', 'false')
+    const search = page.getByText('Sucht im Katalog: Blue-Eyes')
+    await expect(search).toBeHidden()
+
+    await page.reload()
+    await waitForHydration(page)
+    await expect(search).toBeHidden()
+    await summary.press('Enter')
+    await expect(search).toBeVisible()
+    await expect(page.getByTestId('assistant-tool')).toHaveCount(3)
   })
 
   test('empty tool arguments end in a text answer instead of a loop (#54)', async ({ page }) => {
@@ -395,7 +444,7 @@ test.describe('Assistant polish (#128, #129)', () => {
 
     await send(page, 'denk nach')
     await expect(page.getByText('Fertig überlegt.')).toBeVisible()
-    const trigger = page.getByTestId('assistant-reasoning').locator('[data-slot="trigger"]')
+    const trigger = page.getByTestId('assistant-reasoning').getByRole('button')
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
     await expect(page.getByText('Ich überlege kurz.')).toBeHidden()
 
@@ -405,7 +454,7 @@ test.describe('Assistant polish (#128, #129)', () => {
 
     await page.reload()
     await waitForHydration(page)
-    await expect(page.getByTestId('assistant-reasoning').locator('[data-slot="trigger"]')).toHaveAttribute('aria-expanded', 'false')
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
     await expect(page.getByText('Ich überlege kurz.')).toBeHidden()
   })
 

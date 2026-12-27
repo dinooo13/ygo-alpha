@@ -2,14 +2,15 @@
 import type { AssistantConversationSummary } from '~~/shared/assistant-chat'
 import type { AssistantUIMessage } from '~~/shared/assistant-ui'
 import type { AssistantDraft } from '~/composables/useAssistantChat'
-import { isToolPart } from '~/utils/assistant-tool-activity'
+import { ASSISTANT_COLUMN_CLASS } from '~/utils/assistant-layout'
+import { buildAnswerSegments } from '~/utils/assistant-work-log'
 
 // One conversation's thread and composer on the AI SDK's chat client and
 // Nuxt UI's chat components (docs/adr/0020-assistant-on-the-ai-sdk.md). Keyed
 // by the conversation id in the page, so every conversation gets its own
-// chat. Each message is rendered from its parts, in order: text, the
-// model's reasoning (collapsed, also while streaming — #128), tool chips and
-// proposals.
+// chat. An answer is rendered from its parts, in order (#203): plain text, the
+// work log of what the model did in between (reasoning and tool calls), and
+// proposals. A turn that didn't end in an answer says so in the thread.
 
 const props = withDefaults(defineProps<{
   conversationId: string
@@ -59,24 +60,90 @@ const {
   },
 })
 
-// `step-start` parts only mark the model's steps; a message with nothing
-// else (yet) isn't shown, so the "typing" indicator stays until there is.
-const threadMessages = computed<AssistantUIMessage[]>(() => messages.value.map(message => ({
-  ...message,
-  parts: message.parts.filter(part => part.type !== 'step-start'),
-})))
-
 const isTurnRunning = computed(() => status.value === 'submitted' || status.value === 'streaming')
-const lastMessageId = computed(() => messages.value.at(-1)?.id)
+const lastMessage = computed(() => messages.value.at(-1))
 
-/** "Neu erzeugen" on the last answer: while no turn runs, some budget is left, and none of its proposals was applied or rejected yet. */
+/** Whether the last answer may be replaced: while no turn runs, some budget is left, and none of its proposals was applied or rejected yet. */
 function canRegenerate(message: AssistantUIMessage): boolean {
-  return message.id === lastMessageId.value
+  return message.id === lastMessage.value?.id
     && !isTurnRunning.value
+    && !isCancelling.value
     && !isBlocked.value
     && status.value !== 'error'
     && message.parts.every(part => part.type !== 'data-action' || actionView(part.data).status === 'pending')
 }
+
+type TurnNotice = { kind: 'error' | 'cancelled' | 'unanswered', text: string, canRetry: boolean }
+
+/** How the thread's last turn ended, when that wasn't with an answer. Also for a question that was stored but never answered: its retry must not depend on an error, which a reload or a refused retry clears. */
+const lastTurnNotice = computed<TurnNotice | null>(() => {
+  const last = lastMessage.value
+  if (isTurnRunning.value || isCancelling.value || !last) {
+    return null
+  }
+  if (errorText.value !== '') {
+    return { kind: 'error', text: errorText.value, canRetry: !isBlocked.value }
+  }
+  return last.role === 'user'
+    ? { kind: 'unanswered', text: t('assistant.thread.unanswered'), canRetry: !isBlocked.value }
+    : null
+})
+
+function noticeOf(message: AssistantUIMessage): TurnNotice | null {
+  if (lastTurnNotice.value && message.id === threadMessages.value.at(-1)?.id) {
+    return lastTurnNotice.value
+  }
+  return message.metadata?.cancelled
+    ? { kind: 'cancelled', text: t('assistant.thread.cancelled'), canRetry: canRegenerate(message) }
+    : null
+}
+
+// UChatMessages leaves out a message without parts; this keeps one that only holds a notice.
+const NOTICE_ONLY: AssistantUIMessage['parts'] = [{ type: 'step-start' }]
+
+// `step-start` parts only mark the model's steps; a message with nothing else
+// (yet) isn't shown, so the "working" line stays until there is. A notice
+// stands in the answer it is about, else in an answer of its own: only the
+// last message of UChatMessages is as high as the view, so anything below the
+// messages would be far away from them.
+const threadMessages = computed<AssistantUIMessage[]>(() => {
+  const list = messages.value.map((message) => {
+    const parts = message.parts.filter(part => part.type !== 'step-start')
+    return { ...message, parts: parts.length === 0 && message.metadata?.cancelled ? NOTICE_ONLY : parts }
+  })
+  const last = list.at(-1)
+  if (!lastTurnNotice.value || !last) {
+    return list
+  }
+  if (last.role === 'user') {
+    return [...list, { id: `${last.id}-notice`, role: 'assistant', parts: NOTICE_ONLY }]
+  }
+  return last.parts.length > 0 ? list : [...list.slice(0, -1), { ...last, parts: NOTICE_ONLY }]
+})
+
+function segmentsOf(message: AssistantUIMessage) {
+  return buildAnswerSegments(message.parts, isTurnRunning.value && message.id === lastMessage.value?.id)
+}
+
+function photosOf(message: AssistantUIMessage): Array<{ index: number, url?: string }> {
+  return message.parts.flatMap(part => part.type === 'file' || part.type === 'data-image' ? [part] : [])
+    .map((part, index) => part.type === 'file' ? { index: index + 1, url: part.url } : { index: part.data.index })
+}
+
+function textOf(message: AssistantUIMessage): string {
+  return message.parts.flatMap(part => part.type === 'text' && part.text.trim() !== '' ? [part.text] : []).join('\n\n')
+}
+
+// Said to screen readers instead of the streaming text. An error speaks for itself (`role="alert"`).
+const announcement = ref('')
+watch(status, (now, before) => {
+  if (now === 'submitted' || now === 'streaming') {
+    announcement.value = t('assistant.thread.answering')
+  }
+  else if (before === 'submitted' || before === 'streaming') {
+    announcement.value = now === 'error' ? '' : t(isCancelling.value ? 'assistant.thread.cancelled' : 'assistant.thread.answered')
+  }
+})
 
 // `aria-label` is a native attribute the button passes through; its props
 // type only knows button props.
@@ -117,131 +184,131 @@ watch(conversation, (summary) => {
   </p>
 
   <template v-else-if="isReady">
+    <p
+      role="status"
+      class="sr-only"
+    >
+      {{ announcement }}
+    </p>
+
     <div
       data-testid="assistant-thread"
-      class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain p-4"
+      class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain py-4 sm:py-6"
     >
-      <p
-        v-if="threadMessages.length === 0"
-        class="text-sm text-muted"
-      >
-        {{ t('assistant.thread.empty') }}
-      </p>
+      <div :class="ASSISTANT_COLUMN_CLASS">
+        <p
+          v-if="threadMessages.length === 0"
+          class="text-sm text-muted"
+        >
+          {{ t('assistant.thread.empty') }}
+        </p>
 
-      <UChatMessages
-        :messages="threadMessages"
-        :status="status"
-        should-auto-scroll
-        :auto-scroll="autoScrollButton"
-        :assistant="{ icon: 'i-lucide-sparkles', variant: 'naked', side: 'left' }"
-        :user="{ variant: 'solid', side: 'right' }"
-      >
-        <template #files="{ parts }">
-          <img
-            v-for="(part, index) in parts"
-            :key="index"
-            :src="part.url"
-            :alt="t('assistant.thread.photo', { index: index + 1 })"
-            class="size-16 rounded-md object-cover ring-1 ring-default"
-          >
-        </template>
+        <UChatMessages
+          :messages="threadMessages"
+          :status="status"
+          should-auto-scroll
+          :auto-scroll="autoScrollButton"
+          :assistant="{ variant: 'naked', side: 'left' }"
+          :user="{ variant: 'naked', side: 'right' }"
+        >
+          <template #indicator>
+            <AssistantWorkRow
+              icon="i-lucide-sparkles"
+              :label="t('assistant.work.working')"
+              busy
+            />
+          </template>
 
-        <template #content="{ message }">
-          <template v-if="message.role === 'user'">
-            <ul
-              v-if="message.parts.some(part => part.type === 'data-image')"
-              class="mb-1.5 flex flex-wrap gap-1"
+          <template #content="{ message }">
+            <div
+              v-if="message.role === 'user'"
+              class="flex flex-col items-end gap-1.5"
             >
-              <template
-                v-for="(part, index) in message.parts"
-                :key="index"
+              <ul
+                v-if="photosOf(message).length > 0"
+                class="flex flex-wrap justify-end gap-1.5"
               >
                 <li
-                  v-if="part.type === 'data-image'"
-                  class="inline-flex items-center gap-1 rounded-full bg-on-primary/15 px-2 py-0.5 text-xs"
+                  v-for="photo in photosOf(message)"
+                  :key="photo.index"
                 >
-                  <UIcon
-                    name="i-lucide-image"
-                    class="size-3"
-                  />
-                  {{ t('assistant.thread.photo', { index: part.data.index }) }}
+                  <img
+                    v-if="photo.url"
+                    :src="photo.url"
+                    :alt="t('assistant.thread.photo', { index: photo.index })"
+                    class="size-14 rounded-lg object-cover ring-1 ring-default"
+                  >
+                  <!-- The photo itself is never stored (ADR 0010). -->
+                  <span
+                    v-else
+                    class="inline-flex items-center gap-1.5 rounded-lg bg-elevated px-2.5 py-1 text-xs text-muted"
+                  >
+                    <UIcon
+                      name="i-lucide-image"
+                      class="size-3.5"
+                    />
+                    {{ t('assistant.thread.photo', { index: photo.index }) }}
+                  </span>
                 </li>
-              </template>
-            </ul>
-            <template
-              v-for="(part, index) in message.parts"
-              :key="index"
-            >
+              </ul>
               <AssistantMessageText
-                v-if="part.type === 'text' && part.text !== ''"
-                :text="part.text"
-              />
-            </template>
-          </template>
-
-          <template v-else>
-            <template
-              v-for="(part, index) in message.parts"
-              :key="`${message.id}-${index}`"
-            >
-              <AssistantMessageText
-                v-if="part.type === 'text' && part.text.trim() !== ''"
-                :text="part.text"
-                markdown
-                :streaming="part.state === 'streaming' && isTurnRunning && message.id === lastMessageId"
-                class="w-fit max-w-full rounded-2xl rounded-bl-md bg-elevated px-3.5 py-2.5 text-default ring-1 ring-default sm:max-w-[85%]"
-              />
-              <AssistantReasoning
-                v-else-if="part.type === 'reasoning'"
-                :text="part.text"
-                :streaming="part.state === 'streaming' && isTurnRunning && message.id === lastMessageId"
-              />
-              <AssistantToolPart
-                v-else-if="isToolPart(part)"
-                :part="part"
-              />
-              <AssistantActionCard
-                v-else-if="part.type === 'data-action'"
-                :action="actionView(part.data)"
-                @updated="updateAction"
-              />
-            </template>
-
-            <div
-              v-if="canRegenerate(message)"
-              class="flex items-center gap-2 text-xs text-muted"
-            >
-              <UButton
-                icon="i-lucide-refresh-cw"
-                :label="t('assistant.thread.regenerate')"
-                color="neutral"
-                variant="link"
-                size="xs"
-                class="px-0"
-                @click="regenerate"
+                v-if="textOf(message) !== ''"
+                :text="textOf(message)"
+                class="max-w-full rounded-2xl bg-elevated px-3.5 py-2 text-default"
               />
             </div>
-          </template>
-        </template>
-      </UChatMessages>
-    </div>
 
-    <p
-      v-if="errorText"
-      class="px-4 pb-2 text-sm text-error"
-      role="alert"
-    >
-      {{ errorText }}
-    </p>
+            <template v-else>
+              <template
+                v-for="segment in segmentsOf(message)"
+                :key="`${message.id}-${segment.key}`"
+              >
+                <AssistantMessageText
+                  v-if="segment.type === 'text'"
+                  :text="segment.text"
+                  markdown
+                  :streaming="segment.streaming"
+                  class="text-default"
+                />
+                <AssistantWorkLog
+                  v-else-if="segment.type === 'work'"
+                  :rows="segment.rows"
+                  :running="segment.running"
+                />
+                <AssistantActionCard
+                  v-else
+                  :action="actionView(segment.action)"
+                  @updated="updateAction"
+                />
+              </template>
+              <AssistantTurnNotice
+                v-if="noticeOf(message)"
+                v-bind="noticeOf(message)!"
+                @retry="retry"
+              />
+            </template>
+          </template>
+
+          <template #actions="{ message }">
+            <AssistantMessageActions
+              v-if="message.parts !== NOTICE_ONLY"
+              :text="textOf(message)"
+              :can-regenerate="message.role === 'assistant' && !message.metadata?.cancelled && canRegenerate(message)"
+              @regenerate="regenerate"
+            />
+          </template>
+        </UChatMessages>
+      </div>
+    </div>
 
     <AssistantComposer
       ref="composer"
+      :class="ASSISTANT_COLUMN_CLASS"
       :status="status"
       :cancelling="isCancelling"
       :usage="usage"
       @send="send"
       @stop="stop"
-      @retry="retry"
       @refresh-usage="refreshUsage"
     />
   </template>

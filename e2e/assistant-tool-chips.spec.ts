@@ -50,13 +50,13 @@ test.describe('Assistant tool chips', () => {
     const chip = page.getByTestId('assistant-tool')
     await expect(chip).toHaveAttribute('data-outcome', 'ok')
 
-    const label = chip.locator('[data-slot="label"]')
+    const label = chip.getByTestId('assistant-work-label')
     const { scrollWidth, clientWidth } = await label.evaluate(element => ({ scrollWidth: element.scrollWidth, clientWidth: element.clientWidth }))
     expect(scrollWidth).toBeLessThanOrEqual(clientWidth)
 
-    const suffix = chip.locator('[data-slot="suffix"]')
-    await expect(suffix).toContainText('0 Ergebnisse')
-    const box = (await suffix.boundingBox())!
+    const outcome = chip.getByTestId('assistant-work-outcome')
+    await expect(outcome).toHaveText('0 Karten')
+    const box = (await outcome.boundingBox())!
     expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.x + box.width).toBeLessThanOrEqual(390)
   })

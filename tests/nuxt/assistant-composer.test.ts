@@ -142,15 +142,14 @@ describe('AssistantComposer', () => {
     expect(cancelButton!.attributes('disabled')).toBeDefined()
   })
 
-  it('offers "Erneut versuchen" after an error, and "Senden" again once something is typed', async () => {
+  it('stays "Senden" after an error; the retry is in the thread (#203)', async () => {
     const component = await mountSuspended(AssistantComposer, { props: { status: 'error' } })
-
-    await findButton(component, 'Erneut versuchen')!.trigger('click')
-    expect(component.emitted('retry')).toHaveLength(1)
+    expect(findButton(component, 'Erneut versuchen')).toBeUndefined()
+    expect(sendButton(component)!.attributes('disabled')).toBeDefined()
 
     await component.find('textarea').setValue('Neue Nachricht')
-    expect(findButton(component, 'Erneut versuchen')).toBeUndefined()
-    expect(sendButton(component)).toBeTruthy()
+    await sendButton(component)!.trigger('click')
+    expect(component.emitted('send')).toEqual([[{ text: 'Neue Nachricht', files: [] }]])
   })
 
   it('locks the field, the photo button and Senden while the budget is used up, and keeps the draft (#203)', async () => {
@@ -175,12 +174,6 @@ describe('AssistantComposer', () => {
     expect(component.findAll('img')).toHaveLength(1)
     expect(component.find('[role="status"]').text()).toBe('')
     expect(sendButton(component)!.attributes('disabled')).toBeUndefined()
-  })
-
-  it('offers a disabled "Senden" instead of a retry after an error while the budget is used up', async () => {
-    const component = await mountSuspended(AssistantComposer, { props: { status: 'error', usage: blockedBudget() } })
-    expect(findButton(component, 'Erneut versuchen')).toBeUndefined()
-    expect(sendButton(component)!.attributes('disabled')).toBeDefined()
   })
 
   it('puts a message that wasn\'t sent before what was written since', async () => {

@@ -133,7 +133,9 @@ async function onDeleted(id: string) {
         </template>
       </USlideover>
 
-      <section class="panel flex min-w-0 flex-1 flex-col overflow-hidden">
+      <!-- No surface of its own (#203): the messages stand on the page. Up to
+           the screen's edges on a phone, where the column brings the padding. -->
+      <section class="flex min-w-0 flex-1 flex-col max-lg:-mx-4">
         <AssistantChatThread
           :key="conversationId"
           :conversation-id="conversationId"
