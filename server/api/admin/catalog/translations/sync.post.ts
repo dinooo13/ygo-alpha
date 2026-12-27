@@ -1,6 +1,7 @@
 import { useDb } from '../../../../db'
 import { requireAdminToken } from '../../../../utils/admin-token'
 import { syncCardTranslations } from '../../../../utils/card-translations-sync'
+import { withCatalogSyncLock } from '../../../../utils/catalog-sync-lock'
 
 /**
  * Triggers the German card data sync on its own (ADR 0015). It is skipped
@@ -12,6 +13,7 @@ import { syncCardTranslations } from '../../../../utils/card-translations-sync'
 export default defineEventHandler(async (event) => {
   requireAdminToken(event)
 
-  const result = await syncCardTranslations(useDb())
+  const db = useDb()
+  const result = await withCatalogSyncLock(db, () => syncCardTranslations(db))
   return result
 })

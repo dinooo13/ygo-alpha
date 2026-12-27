@@ -37,6 +37,7 @@ See [`.env.example`](../.env.example) for all available variables:
 - `NUXT_DB_FILE_PATH` - path to the SQLite database file (default: `./data/app.db`; the directory is created automatically)
 - `NUXT_INVITE_CODE` - shared invite code the register form asks for (case, spaces and dashes don't matter). Empty = anyone can sign up; **set it in production** ([ADR 0027](adr/0027-invite-code-and-admin-token.md))
 - `NUXT_ADMIN_TOKEN` - bearer token for the `/api/admin/**` catalog sync endpoints. Empty = those endpoints are off
+- `NUXT_CATALOG_SYNC_TIME` - time of day (`04:00`) at which the app updates the card catalog every day. Empty = off (see [Card Catalog](#card-catalog))
 - `NUXT_ASSISTANT_API_KEY` - API key for the chat assistant (optional; falls back to `OPENAI_API_KEY`). Without a key or a custom base URL the feature is disabled and the UI shows a notice instead.
 - `NUXT_ASSISTANT_PROVIDER` / `NUXT_ASSISTANT_BASE_URL` / `NUXT_ASSISTANT_MODEL` / `NUXT_ASSISTANT_REASONING_EFFORT` - override the assistant's provider (`openai` / `fake`), the OpenAI-compatible endpoint's base URL, the model id (default `deepseek-v4.1-flash`, as OpenCode Go names it; set the model on any other provider, e.g. with only an OpenAI key), and an optional `reasoning_effort` some gateways (e.g. OpenCode Go) require; see [`.env.example`](../.env.example)
 - `NUXT_ASSISTANT_VISION_MODEL` - optional override model for chat turns that include an image (the chat assistant at `/assistant`, see below); leave empty to use `NUXT_ASSISTANT_MODEL` for those turns too
@@ -95,6 +96,8 @@ curl -X POST https://your-host/api/admin/catalog/sync \
   -H "Authorization: Bearer $NUXT_ADMIN_TOKEN"
 ```
 
+In the Docker image, `docker compose exec app sync-catalog` does the same without the token. To have the app do it every day, set `NUXT_CATALOG_SYNC_TIME` (both under [Docker](#docker)). However it is started, only one update runs at a time; the endpoint answers a second one with 409 ([ADR 0040](adr/0040-automatic-catalog-update.md)). To try an update without fetching the real card data, load `scripts/fake-card-sources.mjs` into the built app (see there).
+
 The sync is idempotent (upsert-based) and safe to re-run at any time to pick up new or updated cards. Cards YGOPRODeck no longer lists (renumbered pre-release placeholders, changed passcodes) are marked retired and hidden from search; inventory, decks and wishlists that use them move to the renumbered card (see [ADR 0019](adr/0019-retired-catalog-cards.md)). Printings and images the response no longer lists are removed ([ADR 0024](adr/0024-passcode-aliases-and-catalog-cleanup.md)). Card images are remote YGOPRODeck URLs, which the lists load directly; only the artwork for drawing a printing comes from our own copy (see [Card artwork](#card-artwork)).
 
 The sync also stores the printed monster type line ("Dragon/Synchro/Effect", `catalog_card.type_line`), which drawing a printing needs ([ADR 0038](adr/0038-drawn-printing-cards.md)). **After deploying this change, run `catalog:sync` once**; until then it is empty.
@@ -117,7 +120,7 @@ included. See [`docs/adr/0015-german-card-data.md`](adr/0015-german-card-data.md
   successful run; otherwise it streams the repo tarball (~15 MB) and reads only `de/`.
 - **After deploying this change, run `catalog:sync` once.** Until then no card has
   a Konami id, and the standalone German sync fails with
-  "catalog has no konami ids; run catalog:sync first". Neither sync is scheduled.
+  "catalog has no konami ids; run catalog:sync first".
 - Cards without a Konami id or without a German file (OCG-only cards, tokens,
   skills, …) have no German data and fall back to English.
 - Card search is bilingual everywhere: a search matches the English or the German
@@ -739,7 +742,7 @@ EOF
 docker compose up -d
 ```
 
-Then load the catalog once, as in the [README](../README.md#get-started) (on your `YGO_ALPHA_PORT`). These settings in `.env` change how the container is run:
+Once the app is up, load the catalog with `docker compose exec app sync-catalog` (see "Card catalog" below). These settings in `.env` change how the container is run:
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
@@ -751,6 +754,13 @@ Then load the catalog once, as in the [README](../README.md#get-started) (on you
 | `YGO_ALPHA_IMAGE` | `ghcr.io/dinooo13/ygo-alpha:latest` | The image to run, for example `ghcr.io/dinooo13/ygo-alpha:sha-1a2b3c4` to stay on one build. A build from source ignores it. |
 
 `.env` is used twice: Compose reads the settings above from it, and the whole file is also handed to the container, so the app's own settings (`NUXT_INVITE_CODE`, `NUXT_ADMIN_TOKEN`, `NUXT_ASSISTANT_*`, see [`.env.example`](../.env.example)) go there too. Inside the container the app always listens on port 3000 and keeps its database in `/app/data`: `compose.yaml` sets `NODE_ENV`, `NITRO_PORT` and `NUXT_DB_FILE_PATH` itself, and the same names in `.env` don't change them (a `PORT` or `NUXT_DB_FILE_PATH` meant for `pnpm dev` has no effect).
+
+**Card catalog:** two ways to keep it up to date, both with the German card data:
+
+- **Every day on its own:** set `NUXT_CATALOG_SYNC_TIME=04:00` in `.env` and run `docker compose up -d` again. The time is in the container's time zone, which is UTC unless you set `TZ`, for example `TZ=Europe/Vienna`. The log (`docker compose logs app`) names the time and zone at startup and has the result of each update. A failed update is tried again the next day; one that was missed while the container was off isn't caught up. An invalid time is reported in the log and leaves the automatic update off. If you already have a task that calls the admin endpoint, remove it when you turn this on.
+- **By hand:** `docker compose exec app sync-catalog` (add `-T` in a scheduled task, which has no terminal). It needs no admin token, waits for the update, prints how many cards were synced and exits with an error code if something failed, also when only the German card data did. With `docker run`, it is `docker exec ygo-alpha sync-catalog`.
+
+Only one update runs at a time. The empty file `app.db.sync-lock` in the data folder is used for that; leave it there, it never blocks anything by itself.
 
 **The data folder:** the app has to be able to write it. Docker creates a missing folder as root, which the app's user can't write, so create the folder before the first start and either give it to the image's user (`sudo chown 1001:1001 <folder>`) or set `YGO_ALPHA_USER` to the folder owner's `uid:gid`. The app creates `app.db` and applies the migrations when it starts. Card artworks are kept in `card-artwork/` in the same folder ([up to about 3 GB](#card-artwork)); they can be fetched again, so a backup doesn't need them. Keep the folder on a local disk: SQLite on a network share (NFS, SMB) can corrupt the database. For a backup, copy `app.db` while the container is stopped.
 
@@ -826,6 +836,7 @@ server/
   db/                 # Drizzle schema, DB client, and migrations
   plugins/            # Nitro plugins, including automatic migrations
   utils/              # Server-side utilities, including Better Auth setup
+  commands/           # sync-catalog for the Docker image (ADR 0040)
   tasks/              # Nitro tasks, including the catalog:sync import job
 tests/nuxt/           # Vitest unit/component tests
 e2e/                  # Playwright end-to-end tests

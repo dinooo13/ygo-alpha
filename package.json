@@ -37,6 +37,7 @@
     "h3": "^1.15.11",
     "leafer": "2.3.6",
     "nuxt": "^4.6.4",
+    "ofetch": "^1.5.1",
     "vue": "^3.5.45",
     "vue-router": "^5.4.0",
     "yugioh-card": "2.0.0-beta.4"
@@ -56,6 +57,7 @@
     "@types/node": "^26.6.6",
     "@vue/test-utils": "^2.5.1",
     "drizzle-kit": "^0.31.11",
+    "esbuild": "^0.28.2",
     "eslint": "^10.14.0",
     "happy-dom": "^21.0.4",
     "jsonc-eslint-parser": "^3.3.0",

@@ -5,6 +5,7 @@
 // which stays well within the documented 20 req/s rate limit, so this
 // module never paginates.
 
+import { ofetch } from 'ofetch'
 import { foldCardName } from '../../shared/card-name-fold'
 import { printingKey } from '../../shared/printing'
 import { normalizeRarity } from '../../shared/rarity'
@@ -74,7 +75,7 @@ interface YgoproCardInfoResponse {
  * release-date-based rule formats) and the Konami id (ADR 0015).
  */
 export async function fetchAllCards(): Promise<YgoproCard[]> {
-  const response = await $fetch<YgoproCardInfoResponse>(YGOPRODECK_CARDINFO_URL, {
+  const response = await ofetch<YgoproCardInfoResponse>(YGOPRODECK_CARDINFO_URL, {
     query: { misc: 'yes' },
   })
   return response.data

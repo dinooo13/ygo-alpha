@@ -47,3 +47,4 @@ mark the old as superseded.
 | [0037](0037-master-duel-format.md) | Master Duel as a built-in format with a hand-refreshed banlist | Accepted |
 | [0038](0038-drawn-printing-cards.md) | Drawn printing cards in the card language | Accepted |
 | [0039](0039-assistant-usage-budget.md) | One assistant model and a usage budget per user | Accepted |
+| [0040](0040-automatic-catalog-update.md) | A daily catalog update and one update at a time | Accepted |

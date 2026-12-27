@@ -33,6 +33,10 @@ import { joinNotes, sameTupleWhere } from './inventory'
 type Db = ReturnType<typeof useDb>
 
 const ID_CHUNK_SIZE = 500
+// These transactions read first. With `sync-catalog` (ADR 0040) the server
+// may write from another process in between, and SQLite would then refuse the
+// first write; taking the write lock up front waits for the other side.
+const WRITE_FIRST = { behavior: 'immediate' } as const
 // How many `replaced_by_id` hops the chain rule follows before giving up.
 const MAX_CHAIN_HOPS = 10
 
@@ -489,7 +493,7 @@ export function applyCatalogRetirement(
       },
       skipped: false,
     }
-  })
+  }, WRITE_FIRST)
 }
 
 export interface CatalogCleanupResult {
@@ -556,5 +560,5 @@ export function pruneUnlistedCatalogRows(
     }
 
     return { printings: printingIds.length, images: imageIds.length, skipped: false }
-  })
+  }, WRITE_FIRST)
 }
