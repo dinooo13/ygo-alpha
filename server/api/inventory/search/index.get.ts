@@ -7,6 +7,7 @@ import { assertCollectionOwnedByUser } from '../../../utils/collections'
 import {
   buildInventorySearchWhere,
   loadInventoryCardDisplay,
+  loadMostOwnedArtworks,
   parseInventorySearchQuery,
   UNASSIGNED_COLLECTION_ID,
 } from '../../../utils/inventory-search'
@@ -119,6 +120,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const displayByCardId = loadInventoryCardDisplay(db, catalogCardIds)
+  const artworkByCardId = loadMostOwnedArtworks(db, where, catalogCardIds)
 
   const breakdownByCardId = new Map<
     number,
@@ -145,6 +147,9 @@ export default defineEventHandler(async (event) => {
       def: display?.def ?? null,
       imageSmall: display?.imageSmall ?? null,
       imageLarge: display?.imageLarge ?? null,
+      // The picked artwork most copies have, `null` = the standard one (ADR
+      // 0041). Next to the standard image, which the deck editor's list shows.
+      artwork: artworkByCardId.get(row.catalogCardId) ?? null,
       retired: display?.retired ?? false,
       totalQuantity: row.totalQuantity,
       collectionBreakdown: breakdownByCardId.get(row.catalogCardId) ?? [],

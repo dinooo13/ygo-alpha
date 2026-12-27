@@ -135,6 +135,66 @@ describe('AddToInventoryModal printing (ADR 0034)', () => {
   })
 })
 
+describe('AddToInventoryModal artwork (ADR 0041)', () => {
+  const ARTWORKS = [89631139, 89631140, 89631141]
+
+  async function mountModal(artworks: number[], stacks: unknown[] = []) {
+    const fetchMock = vi.fn(async (url: string, options?: { method?: string }) => {
+      if (url.endsWith('/printings')) return { items: setCodes, artworks: artworks.map(id => ({ id, imageUrlSmall: `https://img.example/${id}.jpg` })) }
+      return options?.method === 'POST' ? { id: 'stack-1' } : { items: stacks }
+    })
+    vi.stubGlobal('$fetch', fetchMock)
+    const component = await mountSuspended(AddToInventoryModal, {
+      props: { open: true, card: { id: 89631139, name: 'Blue-Eyes White Dragon', type: 'Normal Monster' }, collections: [] },
+    })
+    await flushPromises()
+    const thumbs = () => [...document.querySelectorAll<HTMLButtonElement>('[data-testid="artwork-picker"] button')]
+    return {
+      component,
+      fetchMock,
+      thumbs,
+      pressed: () => thumbs().filter(button => button.getAttribute('aria-pressed') === 'true').map(button => button.getAttribute('aria-label')),
+      async submit() {
+        [...document.querySelectorAll('button')].find(entry => entry.textContent?.trim() === 'Hinzufügen')!.click()
+        await flushPromises()
+        return (fetchMock.mock.calls as unknown as FetchCall[]).find(([, options]) => options?.method === 'POST')![1]!.body!
+      },
+    }
+  }
+
+  it('offers none for a card with one artwork, and asks for nothing more', async () => {
+    const { thumbs, fetchMock, submit } = await mountModal([89631139])
+    expect(thumbs()).toEqual([])
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect((await submit()).artwork_id).toBeUndefined()
+  })
+
+  it('posts the picked one, also the standard one picked again', async () => {
+    const { thumbs, pressed, submit } = await mountModal(ARTWORKS)
+    expect(pressed()).toEqual(['Standard-Artwork'])
+    thumbs()[2]!.click()
+    await nextTick()
+    expect(pressed()).toEqual(['Artwork 3'])
+    thumbs()[0]!.click()
+    await nextTick()
+    expect(pressed()).toEqual(['Standard-Artwork'])
+    expect((await submit()).artwork_id).toBeNull()
+  })
+
+  it('shows the artwork already picked for the printing and leaves it to the server', async () => {
+    const { component, pressed, submit } = await mountModal(ARTWORKS, [
+      { collectionId: null, setCode: 'LOB-001', rarity: 'ur', artworkId: ARTWORKS[1], quantity: 1 },
+    ])
+    expect(pressed()).toEqual(['Standard-Artwork'])
+
+    await named(named(component, 'InventoryPrintingSelect'), 'USelectMenu').vm.$emit('update:modelValue', 'LOB-001')
+    await nextTick()
+    expect(pressed()).toEqual(['Artwork 2'])
+    expect(document.body.textContent).toContain('Wie bei deinen anderen Kopien dieses Printings.')
+    expect(await submit()).not.toHaveProperty('artwork_id', expect.anything())
+  })
+})
+
 describe('InventoryRaritySelect', () => {
   async function mountSelect(props: { suggested?: string[], modelValue?: string | null } = {}) {
     const model = { value: props.modelValue ?? null }
@@ -206,6 +266,19 @@ describe('InventoryListRow printing', () => {
   })
 })
 
+describe('InventoryListRow artwork (ADR 0041)', () => {
+  it('names a picked artwork for screen readers, outside the card\'s button', async () => {
+    const item = { id: 'stack-1', collectionId: null, quantity: 2, cardName: 'Blue-Eyes White Dragon', cardType: 'Normal Monster', imageUrlSmall: null }
+    const mount = (artworkNumber: number | null) => mountInApp(InventoryListRow, {
+      props: { item: { ...item, artworkNumber }, collectionLabel: 'Ohne Sammlung', showCollection: true },
+    })
+    const picked = await mount(2)
+    expect(picked.text()).toContain('Artwork 2')
+    expect(picked.find('button.stretched-link').text()).toBe('Blue-Eyes White Dragon')
+    expect((await mount(null)).text()).not.toContain('Artwork')
+  })
+})
+
 describe('InventoryCardTile printings', () => {
   const tile = {
     catalogCardId: 89631139,
@@ -236,6 +309,13 @@ describe('InventoryCardTile printings', () => {
     })
     expect(component.find('[data-testid="tile-printings"]').text())
       .toBe('Printings: LC01-EN004 (QCScR) ×2 · LOB-001 (UR) ×1 · Secret Rare ×1')
+  })
+
+  it('shows the artwork most copies have (ADR 0041)', async () => {
+    const component = await mountInApp(InventoryCardTile, {
+      props: { item: { ...tile, imageSmall: 'https://img/standard.jpg', artwork: { id: 2, imageSmall: 'https://img/alt.jpg', imageLarge: null } } },
+    })
+    expect(component.find('img').attributes('src')).toBe('https://img/alt.jpg')
   })
 
   it('shows no printing line without known printings', async () => {

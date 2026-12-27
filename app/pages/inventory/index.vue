@@ -30,6 +30,9 @@ interface InventoryItem {
   setCode?: string | null
   rarity?: string | null
   setName?: string | null
+  /** The picked artwork and its number (ADR 0041); `null` = the standard one. */
+  artworkId?: number | null
+  artworkNumber?: number | null
 }
 
 interface CatalogCard {
@@ -77,7 +80,7 @@ function emptyFacets(): SearchFacets {
 
 usePageTitle('inventory.title')
 
-const { t } = useI18n()
+const { t, n } = useI18n()
 const { cardName } = useCardText()
 const count = useCount()
 
@@ -505,7 +508,15 @@ function previewFromListItem(item: InventoryItem): CardDetailPreview {
     atk: null,
     def: null,
     imageSmall: item.imageUrlSmall,
+    artworkId: item.artworkId,
   }
+}
+
+// The tile shows the artwork most copies have.
+function previewFromTile(item: SearchResultItem): CardDetailPreview {
+  return item.artwork
+    ? { ...item, imageSmall: item.artwork.imageSmall, imageLarge: item.artwork.imageLarge, artworkId: item.artwork.id }
+    : item
 }
 
 // A deep link or Back/Forward: a preview from what the page already shows,
@@ -513,7 +524,7 @@ function previewFromListItem(item: InventoryItem): CardDetailPreview {
 function loadedPreview(cardId: number): CardDetailPreview | null {
   const tile = searchItems.value.find(item => item.catalogCardId === cardId)
   if (tile) {
-    return tile
+    return previewFromTile(tile)
   }
   const row = items.value.find(item => item.catalogCardId === cardId)
   return row ? previewFromListItem(row) : null
@@ -571,7 +582,7 @@ function detailCardLabel(card: CardDetailSummary | null): string {
 }
 
 function openFromGallery(item: SearchResultItem) {
-  openDetail({ cardId: item.catalogCardId, preview: item, focusRowId: null })
+  openDetail({ cardId: item.catalogCardId, preview: previewFromTile(item), focusRowId: null })
 }
 
 function openFromList(item: InventoryItem) {
@@ -592,11 +603,12 @@ const moveEntries = ref<MoveEntry[]>([])
 function moveEntryFor(item: InventoryItem): MoveEntry {
   return {
     ownedCardId: item.id,
-    // Two printings of one card in one collection are two stacks: the
-    // printing tells them apart in the move dialog (ADR 0034).
+    // Two printings or artworks of one card in one collection are two stacks:
+    // the name tells them apart in the move dialog (ADR 0034, ADR 0041).
     name: [
       cardName({ name: item.cardName, nameDe: item.cardNameDe }),
       printingLabel({ setCode: item.setCode ?? null, rarity: item.rarity ?? null }),
+      item.artworkNumber ? t('card.artwork.number', { number: n(item.artworkNumber, 'integer') }) : null,
     ].filter(Boolean).join(' · '),
     quantity: item.quantity,
     collectionId: item.collectionId,
@@ -812,8 +824,8 @@ async function deleteSelection() {
         class="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4"
       >
         <USkeleton
-          v-for="n in 12"
-          :key="n"
+          v-for="i in 12"
+          :key="i"
           class="aspect-[59/86] rounded-lg"
         />
       </div>
@@ -950,8 +962,8 @@ async function deleteSelection() {
           :aria-label="t('inventory.list.loading')"
         >
           <li
-            v-for="n in 5"
-            :key="n"
+            v-for="i in 5"
+            :key="i"
             class="flex items-center gap-3 px-4 py-3"
           >
             <USkeleton class="aspect-[59/86] w-16 shrink-0 rounded sm:w-12" />

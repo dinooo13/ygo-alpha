@@ -2,8 +2,9 @@
 /**
  * "Karte hinzufügen": adds copies of a picked card (inventory picker,
  * catalog), optionally with their printing (set code + rarity, ADR 0034).
- * Adding to a card's existing stack (same collection and printing) merges
- * into it (ADR 0017).
+ * A card with several artworks also offers those (ADR 0041), starting with the
+ * one already picked for the printing. Adding to a card's existing stack (same
+ * collection, printing and artwork) merges into it (ADR 0017).
  * Owned copies are edited in the card's detail panel
  * (`InventoryOwnedCardEditor`, #135), not here.
  *
@@ -11,6 +12,8 @@
  * and offers to take the added ones off the wish; `saved` says how many were
  * added and whether to, and the wishlist page does the rest.
  */
+import { artworkForNewCopies } from '~~/shared/artwork'
+import type { ArtworkStack } from '~~/shared/artwork'
 import type { StackPrinting } from '~~/shared/printing'
 
 interface CatalogCardOption {
@@ -52,6 +55,8 @@ const form = reactive({
   quantity: 1,
   collectionId: noCollectionValue,
   printing: { setCode: null, rarity: null } as StackPrinting,
+  /** `undefined` = not picked here, so the server takes the printing's. */
+  artworkId: undefined as number | null | undefined,
   note: '',
   settleWish: true,
 })
@@ -67,7 +72,28 @@ const settleDescription = computed(() => {
   return wishLeft.value > 0 ? count('inventory.addModal.wishLeft', wishLeft.value) : t('inventory.addModal.wishDone')
 })
 
-const { setCodes, loading: printingsLoading } = useCardPrintings(() => props.open ? props.card?.id ?? null : null)
+const { setCodes, artworks, loading: printingsLoading } = useCardPrintings(() => props.open ? props.card?.id ?? null : null)
+
+// The user's copies of a card with several artworks, to show the artwork the
+// new ones get without a pick. Not needed to save: the server applies the same
+// rule.
+const stacks = ref<ArtworkStack[]>([])
+watch(artworks, async (list) => {
+  stacks.value = []
+  if (list.length < 2) {
+    return
+  }
+  const { items } = await $fetch<{ items: ArtworkStack[] }>('/api/inventory', {
+    query: { catalogCardId: props.card?.id, pageSize: 100 },
+  }).catch(() => ({ items: [] }))
+  if (artworks.value === list) {
+    stacks.value = items
+  }
+})
+const knownArtwork = computed(() => artworkForNewCopies(stacks.value, {
+  collectionId: form.collectionId === noCollectionValue ? null : form.collectionId,
+  ...form.printing,
+}))
 
 const isSubmitting = ref(false)
 const errorMessage = ref('')
@@ -95,6 +121,7 @@ watch(
     form.quantity = Math.max(1, props.presetQuantity ?? 1)
     form.collectionId = props.presetCollectionId ?? noCollectionValue
     form.printing = { setCode: null, rarity: null }
+    form.artworkId = undefined
     form.note = ''
     form.settleWish = true
     errorMessage.value = ''
@@ -117,6 +144,7 @@ async function save() {
     collection_id: form.collectionId === noCollectionValue ? null : form.collectionId,
     set_code: form.printing.setCode,
     rarity: form.printing.rarity,
+    artwork_id: form.artworkId,
     quantity: form.quantity,
     note: form.note || null,
   }
@@ -190,6 +218,20 @@ async function save() {
             :set-codes="setCodes"
             :loading="printingsLoading"
             :label="t('card.field.printing')"
+          />
+        </UFormField>
+
+        <UFormField
+          v-if="artworks.length > 1"
+          :label="t('card.field.artwork')"
+          :hint="t('common.optional')"
+          :description="form.artworkId === undefined && knownArtwork !== null ? t('inventory.artwork.known') : undefined"
+        >
+          <CardArtworkPicker
+            :model-value="form.artworkId === undefined ? knownArtwork : form.artworkId"
+            :artworks="artworks"
+            :label="t('card.field.artwork')"
+            @update:model-value="(id: number | null) => { form.artworkId = id }"
           />
         </UFormField>
 

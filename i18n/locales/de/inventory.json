@@ -136,6 +136,10 @@
       "setCodeFor": "Set-Code: {label}",
       "rarityFor": "Seltenheit: {label}"
     },
+    "artwork": {
+      "for": "Artwork: {label}",
+      "known": "Wie bei deinen anderen Kopien dieses Printings."
+    },
     "rarity": {
       "unknown": "Seltenheit unbekannt",
       "pick": "Seltenheit wählen...",

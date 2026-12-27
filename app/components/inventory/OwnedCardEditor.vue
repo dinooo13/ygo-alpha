@@ -1,18 +1,19 @@
 <script setup lang="ts">
 /**
- * "Im Inventar": the user's copies of one card, one row per collection and
- * printing (ADR 0017, ADR 0034), edited in place. The inventory's section of the card detail
+ * "Im Inventar": the user's copies of one card, one row per collection,
+ * printing and artwork (ADR 0017, ADR 0034, ADR 0041), edited in place. The inventory's section of the card detail
  * overlay (`CardDetailModal`, #88/#135), the same from "Galerie" and "Liste".
  *
  * - Per row: the collection (a select; picking one that already holds the
  *   card in the same printing merges the copies into it), the quantity
  *   (− / input / +; 0 asks to remove the row), a remove button, the printing
  *   (set code and rarity, each optional; picking a printing the collection
- *   already holds merges too) and the note (explicit save).
+ *   already holds merges too), the artwork of a card with several (the same
+ *   way) and the note (explicit save).
  * - "Zu Sammlung hinzufügen" adds one copy to a collection the card isn't in
  *   yet; it stays when the last row is gone, so the card can come back.
  * - The rows come from `GET /api/inventory?catalogCardId=`. They are sorted
- *   here (no collection first, then by name, then by printing) so they don't
+ *   here (no collection first, then by name, printing and artwork) so they don't
  *   jump around after an edit; the API orders by `updatedAt`.
  * - Every change is saved at once and optimistically. All writes run one
  *   after another through one queue, so a quick "+ + +" sends 2, 3, 4 in
@@ -32,6 +33,8 @@ interface OwnedRow {
   /** Set code and rarity key, `null` = unknown (ADR 0034). */
   setCode: string | null
   rarity: string | null
+  /** The picked artwork, `null` = the standard one (ADR 0041). */
+  artworkId: number | null
   quantity: number
   note: string | null
 }
@@ -41,6 +44,7 @@ interface OwnedRowResponse {
   collectionId: string | null
   setCode?: string | null
   rarity?: string | null
+  artworkId?: number | null
   quantity: number
   note: string | null
 }
@@ -66,7 +70,7 @@ const props = defineProps<{
   afterWrite?: (catalogCardId: number) => void
 }>()
 
-/** The printings of the rows, for the overlay's image. */
+/** The printings and artworks of the rows, for the overlay's image. */
 const emit = defineEmits<{ printings: [printings: OwnedPrinting[]] }>()
 
 const NONE = '__no_collection__'
@@ -88,15 +92,13 @@ const heading = useTemplateRef<HTMLElement>('heading')
 
 const total = computed(() => rows.value.reduce((sum, row) => sum + row.quantity, 0))
 
-// Each printing once, whatever collections it is in.
+// Each printing and artwork once, whatever collections it is in.
 const ownedPrintings = computed(() => {
   const printings = new Map<string, OwnedPrinting>()
-  for (const { id, setCode, rarity } of rows.value) {
-    if (setCode) {
-      const key = `${setCode}|${rarity}`
-      const focused = id === props.focusRowId || printings.get(key)?.focused === true
-      printings.set(key, { setCode, rarity, focused })
-    }
+  for (const { id, setCode, rarity, artworkId } of rows.value) {
+    const key = `${setCode}|${rarity}|${artworkId}`
+    const focused = id === props.focusRowId || printings.get(key)?.focused === true
+    printings.set(key, { setCode, rarity, artworkId, focused })
   }
   return [...printings.values()]
 })
@@ -109,15 +111,19 @@ function collectionName(collectionId: string | null): string {
   return props.collections.find(c => c.id === collectionId)?.name ?? t('inventory.breakdown.unnamedCollection')
 }
 
-// The row in the controls' labels: its collection and, when known, its
-// printing, so two printings in one collection stay apart.
-function collectionLabel(row: OwnedRow): string {
-  const name = collectionName(row.collectionId)
-  const printing = printingLabel(row)
-  return printing ? `${name} · ${printing}` : name
+const { setCodes, artworks, loading: printingsLoading } = useCardPrintings(() => props.catalogCardId)
+const { pickedArtworkName } = useArtworkName(artworks)
+
+// The printing and the picked artwork, or null when neither is known.
+function copiesLabel(row: OwnedRow): string | null {
+  return [printingLabel(row), pickedArtworkName(row.artworkId)].filter(Boolean).join(' · ') || null
 }
 
-const { setCodes, loading: printingsLoading } = useCardPrintings(() => props.catalogCardId)
+// The row in the controls' labels: its collection and, when known, its
+// printing and artwork, so two of them in one collection stay apart.
+function collectionLabel(row: OwnedRow): string {
+  return [collectionName(row.collectionId), copiesLabel(row)].filter(Boolean).join(' · ')
+}
 
 function toOwnedRow(item: OwnedRowResponse): OwnedRow {
   return {
@@ -125,6 +131,7 @@ function toOwnedRow(item: OwnedRowResponse): OwnedRow {
     collectionId: item.collectionId,
     setCode: item.setCode ?? null,
     rarity: item.rarity ?? null,
+    artworkId: item.artworkId ?? null,
     quantity: item.quantity,
     note: item.note,
   }
@@ -160,10 +167,11 @@ function compareCollections(a: string | null, b: string | null): number {
 
 function sortRows(list: OwnedRow[]): OwnedRow[] {
   // No collection first, then by collection name; within a collection
-  // "printing unknown" first, then by printing.
+  // "printing unknown" first, then by printing and artwork (standard first).
   return [...list].sort((a, b) =>
     compareCollections(a.collectionId, b.collectionId)
-    || (printingLabel(a) ?? '').localeCompare(printingLabel(b) ?? ''))
+    || (printingLabel(a) ?? '').localeCompare(printingLabel(b) ?? '')
+    || (a.artworkId ?? 0) - (b.artworkId ?? 0))
 }
 
 let latest = 0
@@ -194,12 +202,16 @@ function rowElement(id: string): HTMLElement | undefined {
   return [...(root.value?.querySelectorAll<HTMLElement>('[data-row-id]') ?? [])].find(el => el.dataset.rowId === id)
 }
 
-async function focusRowControl(id: string, control: 'collection' | 'printing' | 'note' = 'collection') {
+const ROW_CONTROLS = {
+  collection: '[data-collection-select]',
+  printing: '[data-printing-select] button, [data-printing-select] input',
+  artwork: '[data-artwork-select]',
+  note: '[data-note-button]',
+}
+
+async function focusRowControl(id: string, control: keyof typeof ROW_CONTROLS = 'collection') {
   await nextTick()
-  const selector = control === 'collection'
-    ? '[data-collection-select]'
-    : control === 'printing' ? '[data-printing-select] button, [data-printing-select] input' : '[data-note-button]'
-  rowElement(id)?.querySelector<HTMLElement>(selector)?.focus()
+  rowElement(id)?.querySelector<HTMLElement>(ROW_CONTROLS[control])?.focus()
 }
 
 watch(() => props.catalogCardId, async () => {
@@ -274,29 +286,40 @@ function setPrinting(row: OwnedRow, printing: StackPrinting) {
   if (printing.setCode === row.setCode && printing.rarity === row.rarity) {
     return
   }
-  const { id } = row
-  const target = collectionName(row.collectionId)
   row.setCode = printing.setCode
   row.rarity = printing.rarity
+  savePart(row, { setCode: printing.setCode, rarity: printing.rarity }, 'printing')
+}
+
+function setArtwork(row: OwnedRow, artworkId: number | null) {
+  if (artworkId === row.artworkId) {
+    return
+  }
+  row.artworkId = artworkId
+  savePart(row, { artworkId }, 'artwork')
+}
+
+// The printing and the artwork are part of what a row is: the change can merge
+// it into another row of its collection.
+function savePart(row: OwnedRow, body: Partial<OwnedRow>, control: 'printing' | 'artwork') {
+  const { id } = row
+  const target = collectionName(row.collectionId)
   enqueue(async () => {
-    const saved = await $fetch<{ id: string }>(`/api/inventory/${id}`, {
-      method: 'PATCH',
-      body: { setCode: printing.setCode, rarity: printing.rarity },
-    })
+    const saved = await $fetch<{ id: string }>(`/api/inventory/${id}`, { method: 'PATCH', body })
     if (saved.id !== id) {
       toast.add({ title: t('inventory.editor.merged', { collection: target }), color: 'success', icon: 'i-lucide-merge' })
     }
     await loadRows()
-    await focusRowControl(saved.id, 'printing')
+    await focusRowControl(saved.id, control)
   })
 }
 
 async function requestRemove(row: OwnedRow) {
   const names = { name: props.cardLabel, collection: collectionName(row.collectionId) }
-  const printing = printingLabel(row)
+  const printing = copiesLabel(row)
   const confirmed = await confirm({
     title: t('inventory.confirm.removeRow.title'),
-    // The printing stands with the card, so only the collection's name is quoted.
+    // The printing and the artwork stand with the card, so only the collection's name is quoted.
     description: printing
       ? t('inventory.confirm.removeRow.descriptionPrinting', { ...names, printing })
       : t('inventory.confirm.removeRow.description', names),
@@ -524,6 +547,15 @@ function retry() {
               @update:model-value="(value: StackPrinting) => setPrinting(row, value)"
             />
           </div>
+
+          <InventoryArtworkSelect
+            v-if="artworks.length > 1"
+            :model-value="row.artworkId"
+            :artworks="artworks"
+            :label="collectionLabel(row)"
+            class="mt-2"
+            @update:model-value="(id: number | null) => setArtwork(row, id)"
+          />
 
           <form
             v-if="editingNoteId === row.id"

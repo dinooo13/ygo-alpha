@@ -5,6 +5,7 @@ import { cardFrame } from '~~/shared/card-frame'
 import type { CardFrame } from '~~/shared/card-frame'
 import { pickCardDesc, pickCardName } from '~~/shared/card-text'
 import type { AppLocale } from '~~/shared/locale'
+import { artworkUrl } from '~/utils/artwork-url'
 import type { CatalogCardDetail } from '~/utils/card-detail'
 import { cardValueKey } from '~/utils/card-values'
 
@@ -44,6 +45,8 @@ export interface PrintingCardData {
 export interface PrintingCardOptions {
   /** The set code of the chosen printing. */
   setCode: string
+  /** One of the card's artworks (ADR 0041); null or left out = the standard one. */
+  artworkId?: number | null
   /** The card language. */
   locale: AppLocale
   /** The message of an i18n key in the card language, or null when there is none. */
@@ -128,7 +131,7 @@ export function escapeCardMarkup(text: string): string {
 }
 
 /** The library's data for one printing, or null when the card can't be drawn. */
-export function toPrintingCardData(source: PrintingCardSource, { setCode, locale, label }: PrintingCardOptions): PrintingCardData | null {
+export function toPrintingCardData(source: PrintingCardSource, { setCode, artworkId, locale, label }: PrintingCardOptions): PrintingCardData | null {
   const info = cardFrame(source.card)
   if (!info || !canDrawPrintingCard(source)) {
     return null
@@ -151,8 +154,8 @@ export function toPrintingCardData(source: PrintingCardSource, { setCode, locale
     name: escapeCardMarkup(pickCardName(card, locale)),
     attribute: card.attribute?.toLowerCase() ?? '',
     spellTrapIcon: spellTrap && SPELL_TRAP_ICONS.includes(icon) ? icon : '',
-    // The primary artwork (ADR 0025), served by our own site.
-    artwork: `/api/catalog/artwork/${images[0]!.id}`,
+    // Served by our own site; without a pick the primary one (ADR 0025).
+    artwork: artworkUrl((images.find(image => image.id === artworkId) ?? images[0]!).id),
     monsterFrame: spellTrap || pendulum ? '' : frame,
     pendulumFrame: pendulum ? `${frame}-pendulum` : '',
     level: isXyz ? 0 : card.level ?? 0,

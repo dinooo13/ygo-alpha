@@ -291,18 +291,19 @@ describe('copyArtworks', () => {
     return answer(Number(/(\d+)\.jpg$/.exec(String(input))![1]))
   })
 
-  it('copies the next missing primary artworks and tells where to go on', async () => {
+  it('copies the next missing artworks and tells where to go on', async () => {
     const store = copyStore(jpegResponse)
     await store.ensure(db, 2)
 
     const first = await copyArtworks(db, store, { limit: 3, after: 0 })
-    expect(first).toEqual({ copied: [1, 3, 4], failed: [], next: 4, total: 40, missing: 36 })
+    expect(first).toEqual({ copied: [1, 3, 4], failed: [], next: 4, total: 41, missing: 37 })
 
     const second = await copyArtworks(db, store, { limit: 2, after: first.next! })
-    expect(second).toEqual({ copied: [5, 6], failed: [], next: 6, total: 40, missing: 34 })
+    expect(second).toEqual({ copied: [5, 6], failed: [], next: 6, total: 41, missing: 35 })
 
-    const last = await copyArtworks(db, store, { limit: 25, after: 38 })
-    expect(last).toEqual({ copied: [39, 40], failed: [], next: null, total: 40, missing: 32 })
+    // Not only the primary ones: the user can pick 101 for card 1 (ADR 0041).
+    const last = await copyArtworks(db, store, { limit: 25, after: 39 })
+    expect(last).toEqual({ copied: [40, 101], failed: [], next: null, total: 41, missing: 33 })
   })
 
   it('goes on after a single failure and reports it', async () => {
@@ -310,7 +311,7 @@ describe('copyArtworks', () => {
 
     const result = await copyArtworks(db, store, { limit: 3, after: 0 })
 
-    expect(result).toMatchObject({ copied: [1, 3], failed: [{ id: 2, reason: expect.stringContaining('404') }], next: 3, missing: 38 })
+    expect(result).toMatchObject({ copied: [1, 3], failed: [{ id: 2, reason: expect.stringContaining('404') }], next: 3, missing: 39 })
   })
 
   it('stops after three failures in a row', async () => {

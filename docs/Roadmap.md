@@ -207,8 +207,9 @@ the inventory stores the printing again, optionally.
 - [x] The image of the printing (#180, [ADR 0038](adr/0038-drawn-printing-cards.md)):
       no source has one per set, so the card detail in the catalog and the
       inventory draws the chosen printing in the card language, from the
-      card's data and its artwork. It has the card's primary artwork and the
-      English set code; Skill Cards and Tokens keep the standard image.
+      card's data and its artwork. It has the card's primary artwork, or the
+      one you picked (#226), and the English set code; Skill Cards and
+      Tokens keep the standard image.
 - [ ] Prices per printing. Links can't help here: Cardmarket's per-printing
       URLs can't be derived from set code and rarity (#185).
 
@@ -239,6 +240,11 @@ edits many cards at once.
       (#216).
 - [x] `/inventory` opens in the last used view (`inventory_view` cookie); a
       link with `?view=list` or `?view=gallery` wins over it (#216).
+- [x] The artwork of your copies (#226, [ADR 0041](adr/0041-artwork-of-owned-copies.md)):
+      cards with several artworks have a picker in "Karte hinzufügen" and at
+      each entry in the detail panel; list, gallery, drawn printing and
+      shared collections show the picked one. In the catalog's card detail
+      it only changes the picture.
 
 ### Phase 2: Faster Card Entry
 

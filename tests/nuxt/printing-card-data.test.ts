@@ -5,6 +5,7 @@ import { canDrawPrintingCard, escapeCardMarkup, renderCacheKey, splitPendulumTex
 import type { PrintingCardSource } from '~/utils/printing-card/data'
 import type { AppLocale } from '~~/shared/locale'
 import {
+  CATALOG_FIXTURE_ALIAS_ARTWORK_ID,
   CATALOG_FIXTURE_CARDS,
   CATALOG_FIXTURE_IDS as ID,
   CATALOG_FIXTURE_IMAGES,
@@ -199,5 +200,19 @@ describe('renderCacheKey', () => {
   it('changes with the language, the set code and the text', () => {
     const keys = [key(), key(undefined, 'en'), key(undefined, 'de', 'SDY-006'), key(source(ID.darkMagician, { descDe: 'Neuer Text.' }))]
     expect(new Set(keys).size).toBe(keys.length)
+  })
+
+  it('changes with the artwork; one that is not the card\'s is the standard one (ADR 0041)', () => {
+    const card = source(ID.darkMagician)
+    const images = CATALOG_FIXTURE_IMAGES.filter(image => image.cardId === ID.darkMagician) as PrintingCardSource['images']
+    const withArtwork = (artworkId?: number | null) => {
+      const data = toPrintingCardData({ ...card, images }, { setCode: 'LOB-005', artworkId, locale: 'de', label: labels('de') })!
+      return { artwork: data.artwork, key: renderCacheKey(card.card.id, data) }
+    }
+    expect(withArtwork(CATALOG_FIXTURE_ALIAS_ARTWORK_ID).artwork).toBe('/api/catalog/artwork/46986420')
+    expect(withArtwork(CATALOG_FIXTURE_ALIAS_ARTWORK_ID).key).not.toBe(withArtwork().key)
+    // The key of a card without a pick is the one from before.
+    expect(withArtwork(null)).toEqual({ artwork: '/api/catalog/artwork/46986414', key: key() })
+    expect(withArtwork(ID.oddEyesPendulumDragon)).toEqual(withArtwork(null))
   })
 })

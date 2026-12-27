@@ -14,7 +14,6 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { asc, eq } from 'drizzle-orm'
 import { resolveDbPath, type useDb } from '../db'
 import { catalogCardImage } from '../db/schema'
-import { primaryImageFirst } from './card-image-sql'
 
 type Db = ReturnType<typeof useDb>
 
@@ -213,20 +212,9 @@ export function useArtworkStore(): ArtworkStore {
   return sharedStore
 }
 
-/** Every card's primary artwork (ADR 0025), ascending. */
-function primaryArtworkIds(db: Db): number[] {
-  const byCard = new Map<number, number>()
-  const images = db
-    .select({ id: catalogCardImage.id, cardId: catalogCardImage.cardId })
-    .from(catalogCardImage)
-    .orderBy(asc(catalogCardImage.cardId), ...primaryImageFirst())
-    .all()
-  for (const image of images) {
-    if (!byCard.has(image.cardId)) {
-      byCard.set(image.cardId, image.id)
-    }
-  }
-  return [...byCard.values()].sort((a, b) => a - b)
+/** Every artwork of the catalog, ascending: the user can pick any of a card's (ADR 0041). */
+function artworkIds(db: Db): number[] {
+  return db.select({ id: catalogCardImage.id }).from(catalogCardImage).orderBy(asc(catalogCardImage.id)).all().map(image => image.id)
 }
 
 export interface ArtworkCopyResult {
@@ -234,13 +222,13 @@ export interface ArtworkCopyResult {
   failed: { id: number, reason: string }[]
   /** Pass as `after` to go on; null when no artwork after the last one is missing. */
   next: number | null
-  /** Primary artworks in the catalog, and how many of them still have no file. */
+  /** Artworks in the catalog, and how many of them still have no file. */
   total: number
   missing: number
 }
 
 /**
- * Fetches the next `limit` primary artworks above the id `after` that have no
+ * Fetches the next `limit` artworks above the id `after` that have no
  * file yet, one after the other. Ends early when time is up or after three
  * failures in a row (the host is down, the disk is full).
  */
@@ -250,7 +238,7 @@ export async function copyArtworks(
   { limit, after }: { limit: number, after: number },
 ): Promise<ArtworkCopyResult> {
   const deadline = performance.now() + COPY_BUDGET_MS
-  const ids = primaryArtworkIds(db)
+  const ids = artworkIds(db)
   const stored = store.storedIds()
   const missing = ids.filter(id => !stored.has(id))
   const queue = missing.filter(id => id > after)

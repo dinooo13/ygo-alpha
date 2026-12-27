@@ -13,7 +13,7 @@
 
 import { asc, sql, type SQL } from 'drizzle-orm'
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
-import { catalogCard, catalogCardImage } from '../db/schema'
+import { catalogCard, catalogCardImage, ownedCard } from '../db/schema'
 
 /** ORDER BY for one card's images: the primary artwork first, then by id. */
 export function primaryImageFirst(): SQL[] {
@@ -28,6 +28,37 @@ export function primaryImageUrlSql(
   const subquery = sql`select ${catalogCardImage[column]} from ${catalogCardImage}
     where ${catalogCardImage.cardId} = ${cardId}
     order by ${sql.join(primaryImageFirst(), sql`, `)}
+    limit 1`
+  return sql<string | null>`(${subquery})`
+}
+
+// The picked artwork of an owned stack (ADR 0041). `owned_card.artwork_id` can
+// name an image the catalog no longer lists for the card; the stack then shows
+// the standard artwork. These read `owned_card`, which the query selects from
+// or joins unaliased.
+
+/** The stack's picked artwork, or null when it shows the standard one. */
+export function ownedArtworkIdSql(): SQL<number | null> {
+  const subquery = sql`select ${catalogCardImage.id} from ${catalogCardImage}
+    where ${catalogCardImage.id} = ${ownedCard.artworkId}
+      and ${catalogCardImage.cardId} = ${ownedCard.catalogCardId}`
+  return sql<number | null>`(${subquery})`
+}
+
+/** The picked artwork's place among the card's images, primary first ("Artwork 2"), or null like `ownedArtworkIdSql`. */
+export function ownedArtworkNumberSql(): SQL<number | null> {
+  const place = sql`select count(*) from ${catalogCardImage}
+    where ${catalogCardImage.cardId} = ${ownedCard.catalogCardId}
+      and (${catalogCardImage.id} = ${ownedCard.catalogCardId}
+        or (${catalogCardImage.id} <= ${ownedCard.artworkId} and ${ownedCard.artworkId} <> ${ownedCard.catalogCardId}))`
+  return sql<number | null>`case when ${ownedArtworkIdSql()} is not null then (${place}) end`
+}
+
+/** A URL column of the artwork the stack shows: the picked one, else the primary one. */
+export function ownedImageUrlSql(column: 'imageUrl' | 'imageUrlSmall'): SQL<string | null> {
+  const subquery = sql`select ${catalogCardImage[column]} from ${catalogCardImage}
+    where ${catalogCardImage.cardId} = ${ownedCard.catalogCardId}
+    order by ${sql.join([sql`(${catalogCardImage.id} = ${ownedCard.artworkId}) desc`, ...primaryImageFirst()], sql`, `)}
     limit 1`
   return sql<string | null>`(${subquery})`
 }

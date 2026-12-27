@@ -41,8 +41,8 @@ const printingLine = computed(() => (props.item.printingBreakdown ?? [])
   <article class="group panel relative flex min-w-0 flex-col transition-[translate,box-shadow,border-color] duration-200 ease-out-expo hover:border-primary/40 hover:shadow-lift motion-safe:hover:-translate-y-0.5">
     <!-- Plain thumbnail, not `enlargeable`: the tile already opens the card. -->
     <CardThumb
-      :src="item.imageSmall"
-      :src-large="item.imageLarge"
+      :src="(item.artwork ?? item).imageSmall"
+      :src-large="(item.artwork ?? item).imageLarge"
       :alt="cardName(item)"
       :frame="frame?.frame"
       :pendulum="frame?.pendulum"

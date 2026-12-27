@@ -214,7 +214,8 @@ by default). A missing artwork is fetched once from YGOPRODeck when it is first
 requested, for ids in `catalog_card_image` only; after a failure the server waits
 10 minutes before it tries that one again (`server/utils/card-artwork.ts`).
 
-Nothing has to be prepared, but the artworks can be copied ahead of time. The
+Nothing has to be prepared, but the artworks can be copied ahead of time, the
+alternate ones too (users can pick them, [ADR 0041](adr/0041-artwork-of-owned-copies.md)). The
 script calls the running server, which downloads them, and needs its admin token:
 
 ```bash

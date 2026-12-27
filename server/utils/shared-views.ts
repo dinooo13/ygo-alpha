@@ -12,6 +12,7 @@ import { loadCardDataForValidation } from './deck-validation'
 import { ruleFormatsById } from './rule-formats'
 import { grantedResourceIds } from './sharing'
 import { primaryImageUrlSql } from './card-image-sql'
+import { loadMostOwnedArtworks } from './inventory-search'
 import { cardNameMatches } from './card-name-search'
 import { cardNameDeSql, cardSortKey } from './card-translation-sql'
 import { evaluateDeck } from '../../shared/rule-formats'
@@ -234,9 +235,13 @@ function listAggregatedCards(db: Db, where: SQL, options: SharedCardListOptions)
     : []
 
   const displayByCardId = new Map(displayRows.map(row => [row.catalogCardId, row]))
+  // The artwork most of the listed copies have (ADR 0041), only among the
+  // copies the viewer may see.
+  const artworkByCardId = loadMostOwnedArtworks(db, where, catalogCardIds)
 
   const items: SharedCardListItem[] = pageRows.map((row) => {
     const display = displayByCardId.get(row.catalogCardId)
+    const artwork = artworkByCardId.get(row.catalogCardId)
     return {
       catalogCardId: row.catalogCardId,
       name: display?.name ?? '',
@@ -249,8 +254,9 @@ function listAggregatedCards(db: Db, where: SQL, options: SharedCardListOptions)
       linkval: display?.linkval ?? null,
       atk: display?.atk ?? null,
       def: display?.def ?? null,
-      imageSmall: display?.imageSmall ?? null,
-      imageLarge: display?.imageLarge ?? null,
+      artworkId: artwork?.id ?? null,
+      imageSmall: (artwork ?? display)?.imageSmall ?? null,
+      imageLarge: (artwork ?? display)?.imageLarge ?? null,
       quantity: row.quantity,
       retired: display ? display.retiredAt !== null : false,
     }

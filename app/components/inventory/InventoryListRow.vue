@@ -40,6 +40,8 @@ interface InventoryListItem {
   rarity?: string | null
   /** The name of the set the set code belongs to. */
   setName?: string | null
+  /** The picked artwork's number (ADR 0041), which `imageUrlSmall` shows; `null` = the standard one. */
+  artworkNumber?: number | null
 }
 
 const props = defineProps<{
@@ -112,6 +114,10 @@ const excerpt = computed(() => {
           >
             {{ displayName }}
           </button>
+          <span
+            v-if="item.artworkNumber"
+            class="sr-only"
+          > {{ t('card.artwork.number', { number: n(item.artworkNumber, 'integer') }) }}</span>
         </p>
         <div class="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
           <CardTypeChip

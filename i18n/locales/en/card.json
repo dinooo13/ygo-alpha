@@ -40,6 +40,11 @@
       "failed": "This printing can't be drawn right now. You're seeing the standard image.",
       "alt": "{name}, printing {setCode}"
     },
+    "artwork": {
+      "show": "Show artwork",
+      "standard": "Standard artwork",
+      "number": "Artwork {number}"
+    },
     "field": {
       "quantity": "Quantity",
       "collection": "Collection",
@@ -49,7 +54,8 @@
       "race": "Monster type",
       "level": "Level/Rank",
       "kind": "Card kind",
-      "printing": "Printing"
+      "printing": "Printing",
+      "artwork": "Artwork"
     },
     "value": {
       "type": {

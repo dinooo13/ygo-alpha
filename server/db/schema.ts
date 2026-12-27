@@ -284,9 +284,13 @@ export const ownedCard = sqliteTable(
     // The set code of these copies ("LC01-EN004", one of the card's) and
     // their rarity key (`RARITIES`, shared/rarity.ts); NULL = unknown
     // (ADR 0034). Part of the stack's identity:
-    // (user, card, collection, set code, rarity).
+    // (user, card, collection, set code, rarity, artwork).
     setCode: text('set_code'),
     rarity: text('rarity'),
+    // The artwork the user picked for these copies (`catalog_card_image.id`),
+    // or NULL = the card's standard artwork (ADR 0041). No foreign key: a
+    // catalog update can drop an image, and the stack has to outlive it.
+    artworkId: integer('artwork_id'),
     // Owning storage location, or NULL = unassigned (not in any collection).
     // Deleting a collection sets this back to NULL so owned cards survive.
     collectionId: text('collection_id')

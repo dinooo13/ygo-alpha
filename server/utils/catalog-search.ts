@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, isNotNull, ne, sql } from 'drizzle-orm'
 import type { useDb } from '../db'
 import { catalogCard, catalogCardImage, catalogPrinting, catalogSet } from '../db/schema'
+import type { CardArtwork } from '../../shared/artwork'
 import type { CardSetCode } from '../../shared/printing'
 import { RARITIES } from '../../shared/rarity'
 import type { AppLocale } from '../../shared/locale'
@@ -121,6 +122,16 @@ export function listCardSetCodes(db: Db, cardId: number): CardSetCode[] {
       rarities: RARITIES.filter(rarity => rarities.has(rarity.key)).map(rarity => rarity.key),
     }))
     .sort((a, b) => a.setCode.localeCompare(b.setCode))
+}
+
+/** A card's artworks, the primary one first (ADR 0025), for the inventory's artwork picker (ADR 0041). */
+export function listCardArtworks(db: Db, cardId: number): CardArtwork[] {
+  return db
+    .select({ id: catalogCardImage.id, imageUrlSmall: catalogCardImage.imageUrlSmall })
+    .from(catalogCardImage)
+    .where(eq(catalogCardImage.cardId, cardId))
+    .orderBy(...primaryImageFirst())
+    .all()
 }
 
 export async function getCatalogCardDetail(db: Db, id: number) {
