@@ -25,6 +25,10 @@ describe('PWA service worker options', () => {
     expect(pwaOptions.workbox?.globIgnores).toContain('assets/**')
   })
 
+  it('keeps the assets for drawn printings (public/card-assets) out of the precache', () => {
+    expect(pwaOptions.workbox?.globIgnores).toContain('card-assets/**')
+  })
+
   it('does not precache web fonts (they load on demand per unicode range)', () => {
     for (const pattern of pwaOptions.workbox?.globPatterns ?? []) {
       expect(pattern).not.toMatch(/woff/i)
