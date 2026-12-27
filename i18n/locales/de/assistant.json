@@ -50,11 +50,13 @@
     "composer": {
       "placeholder": "Nachricht an den Assistenten…",
       "label": "Nachricht",
+      "hint": "Enter sendet, Umschalt+Enter macht eine neue Zeile",
       "takePhoto": "Foto aufnehmen",
       "fromGallery": "Aus Galerie hinzufügen",
       "addPhoto": "Foto hinzufügen",
       "removeImage": "Bild {index} entfernen",
       "send": "Senden",
+      "sending": "Wird gesendet…",
       "cancelling": "Wird abgebrochen…",
       "errors": {
         "tooManyImages": "Es sind höchstens {max} Bilder pro Nachricht erlaubt.",

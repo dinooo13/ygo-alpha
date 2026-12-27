@@ -50,11 +50,13 @@
     "composer": {
       "placeholder": "Message the assistant…",
       "label": "Message",
+      "hint": "Enter sends, Shift+Enter adds a new line",
       "takePhoto": "Take a photo",
       "fromGallery": "Add from gallery",
       "addPhoto": "Add a photo",
       "removeImage": "Remove image {index}",
       "send": "Send",
+      "sending": "Sending…",
       "cancelling": "Cancelling…",
       "errors": {
         "tooManyImages": "At most {max} images are allowed per message.",
