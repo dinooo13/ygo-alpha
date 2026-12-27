@@ -224,7 +224,7 @@
       "submit": "Karten hinzufügen",
       "reviewDescription": "Bitte prüfe diese Zeilen: Wähle jeweils die Karte aus oder entferne die Zeile, um sie zu überspringen.",
       "added": "{count} Karte hinzugefügt | {count} Karten hinzugefügt",
-      "skipped": "{count} Karte war schon in der Regel | {count} Karten waren schon in der Regel",
+      "skipped": "{count} Karte war schon in der Regel oder doppelt | {count} Karten waren schon in der Regel oder doppelt",
       "open": "{count} Zeile offen | {count} Zeilen offen",
       "withoutCard": "{count} Zeile hat noch keine Karte und wird sonst übersprungen. | {count} Zeilen haben noch keine Karte und werden sonst übersprungen.",
       "skipAll": "Alle überspringen",

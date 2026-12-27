@@ -19,7 +19,8 @@ interface PickedCatalogCard {
 
 const props = defineProps<{
   row: EntryRow
-  hideQuantity?: boolean
+  /** Only the card matters: no copies, and no "Sicher" on a preselected similar name. */
+  cardOnly?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -108,6 +109,7 @@ function onPicked(card: PickedCatalogCard) {
       </p>
       <p class="flex min-w-0 items-center gap-1.5 text-xs text-muted">
         <UBadge
+          v-if="!cardOnly || status !== 'sicher'"
           :color="statusMeta.color"
           variant="subtle"
           size="sm"
@@ -125,7 +127,7 @@ function onPicked(card: PickedCatalogCard) {
     </div>
 
     <CardQuantityStepper
-      v-if="!hideQuantity"
+      v-if="!cardOnly"
       v-model="quantityValue"
       :min="1"
       :max="MAX_ENTRY_QUANTITY"
