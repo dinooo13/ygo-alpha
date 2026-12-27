@@ -92,7 +92,10 @@ async function draw() {
     rest: n(state.value.library.length, 'integer'),
   }))
   await nextTick()
-  list.value?.lastElementChild?.scrollIntoView({ block: 'nearest' })
+  // Not where the buttons don't stick (see the template): they would scroll away.
+  if (window.matchMedia('(min-height: 22rem)').matches) {
+    list.value?.lastElementChild?.scrollIntoView({ block: 'nearest' })
+  }
 }
 
 // Enter right after opening deals again; an empty deck has no such button and
@@ -123,7 +126,7 @@ function openCard(card: TestHandCard) {
     :title="t('decks.testHand.title')"
     :description="t('decks.testHand.description')"
     :content="{ onOpenAutoFocus }"
-    :ui="{ content: 'sm:max-w-3xl top-4 sm:top-8 translate-y-0', header: 'shrink-0', body: 'relative', close: 'tap-target' }"
+    :ui="{ content: 'sm:max-w-3xl top-4 sm:top-8 translate-y-0', header: 'shrink-0', wrapper: 'pe-12', body: 'relative', close: 'tap-target' }"
   >
     <UButton
       icon="i-lucide-shuffle"
