@@ -47,7 +47,7 @@ const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)
 // The rows save on their own; the header shows one status for all of them (#199).
 const { pending: savesPending, failed: saveFailed, track: trackSave } = useSaveActivity()
 
-// A refresh after a removal keeps the list mounted: the skeleton would unmount
+// A refresh after a removal or "Zum Inventar" keeps the list mounted: the skeleton would unmount
 // the other rows and drop the answers to their queued writes (#199). Answers
 // that arrive while it runs are kept, and laid over its possibly older list.
 const quietRefreshes = ref(0)
@@ -62,6 +62,20 @@ function applyUpdates(updates: Iterable<WishlistItemView>) {
   data.value = {
     ...data.value,
     items: data.value.items.map(item => byId.get(item.id) ?? item),
+  }
+}
+
+async function refreshQuietly() {
+  quietRefreshes.value += 1
+  try {
+    await refresh()
+  }
+  finally {
+    quietRefreshes.value -= 1
+    applyUpdates(updatedDuringRefresh.values())
+    if (quietRefreshes.value === 0) {
+      updatedDuringRefresh.clear()
+    }
   }
 }
 
@@ -87,17 +101,7 @@ async function onRemoved(id: string) {
     page.value -= 1
   }
   else {
-    quietRefreshes.value += 1
-    try {
-      await refresh()
-    }
-    finally {
-      quietRefreshes.value -= 1
-      applyUpdates(updatedDuringRefresh.values())
-      if (quietRefreshes.value === 0) {
-        updatedDuringRefresh.clear()
-      }
-    }
+    await refreshQuietly()
   }
 }
 
@@ -169,13 +173,13 @@ async function onAddedToInventory(result: { quantity: number, settleWish: boolea
     catch {
       // The copies are in; only the wish is stale. Say so, keep the wish.
       toast.add({ title, description: t('wishlist.errors.settleFailed'), color: 'warning' })
-      await refresh()
+      await refreshQuietly()
       return
     }
   }
   toast.add({ title, description, color: 'success' })
   // Owned counts changed; a removed wish may have emptied the last page.
-  await refresh()
+  await refreshQuietly()
   if (data.value && data.value.items.length === 0 && page.value > 1) {
     page.value -= 1
   }
