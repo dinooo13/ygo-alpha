@@ -107,7 +107,6 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
   const apiErrorCode = useApiErrorCode()
 
   const conversation = shallowRef<AssistantConversationSummary | null>(null)
-  const isLoading = ref(true)
   const loadError = ref('')
   const isCancelling = ref(false)
   const actionUpdates = shallowRef(new Map<string, AssistantActionView>())
@@ -148,16 +147,12 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
   }
 
   async function load() {
-    isLoading.value = true
     loadError.value = ''
     try {
       applyConversation(await fetchConversation())
     }
     catch (error) {
       loadError.value = apiError(error, 'assistant.thread.errors.load')
-    }
-    finally {
-      isLoading.value = false
     }
   }
 
@@ -335,7 +330,6 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
     status: chat.status,
     error: chat.error,
     errorText,
-    isLoading,
     loadError,
     isBusy,
     isCancelling,

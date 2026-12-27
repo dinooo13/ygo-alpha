@@ -63,7 +63,7 @@ describe('parseBudgetLimit', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
-  it.each([-1, Number.NaN, Number.POSITIVE_INFINITY, 'abc', '1,50', '-2', '$1', true, { a: 1 }])('closes the window for %j, logged once', (value) => {
+  it.each([-1, Number.NaN, Number.POSITIVE_INFINITY, 1e308, 'abc', '1,50', '-2', '$1', true, { a: 1 }])('closes the window for %j, logged once', (value) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     expect(parseBudgetLimit(value, 'NUXT_TEST')).toBe(0)
     expect(parseBudgetLimit(value, 'NUXT_TEST')).toBe(0)

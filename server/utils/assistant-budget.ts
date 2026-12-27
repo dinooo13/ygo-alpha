@@ -38,11 +38,12 @@ export function parseBudgetLimit(value: unknown, env: string): number | null {
     return null
   }
   const dollars = typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value.trim()) ? Number(value) : value
-  if (typeof dollars !== 'number' || !Number.isFinite(dollars) || dollars < 0) {
+  const micros = typeof dollars === 'number' ? Math.round(dollars * 1_000_000) : Number.NaN
+  if (!Number.isSafeInteger(micros) || micros < 0) {
     warnOnce(`[assistant] ${env}: ${JSON.stringify(String(value))} is not an amount in US dollars, the assistant stays closed for users with a budget`)
     return 0
   }
-  return Math.round(dollars * 1_000_000)
+  return micros
 }
 
 /** The comma-separated addresses, trimmed and lowercased. */
