@@ -141,7 +141,6 @@ const printingLine = computed(() => (props.item.printingBreakdown ?? [])
           :name="item.name"
           :display-name="cardName(item)"
           size="sm"
-          icon-only
           class="-me-1.5 max-lg:-me-3 max-lg:-my-1.5"
         />
       </div>

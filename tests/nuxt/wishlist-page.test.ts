@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
-import { InventoryAddToInventoryModal } from '#components'
+import { InventoryAddToInventoryModal, UButton, UTooltip } from '#components'
 import WishlistPage from '~/pages/wishlist.vue'
 import AddToInventoryModal from '~/components/inventory/AddToInventoryModal.vue'
 import AddToWishlistButton from '~/components/wishlist/AddToWishlistButton.vue'
@@ -115,6 +115,10 @@ describe('wishlist page', () => {
     expect(link.attributes('rel')).toContain('noopener')
     expect(link.attributes('rel')).toContain('noreferrer')
     expect(link.attributes('aria-label')).toBe('Blauäugiger w. Drache bei Cardmarket (öffnet in neuem Tab)')
+    // A cart with a tooltip (#199): no visible label.
+    expect(link.text()).toBe('')
+    expect(component.findAllComponents(UButton).find(button => button.element === link.element)!.props('icon')).toBe('i-lucide-shopping-cart')
+    expect(component.findAllComponents(UTooltip).map(tooltip => tooltip.props('text'))).toContain('Auf Cardmarket ansehen')
 
     // The path language follows the interface language.
     await setTestLocale('en')

@@ -144,7 +144,7 @@ test.describe('responsive layout at 390px', () => {
     // The row's Cardmarket link (#185): icon only, touch-sized.
     const cardmarketName = `${CARD.darkMagician} bei Cardmarket (öffnet in neuem Tab)`
     const rowLink = page.locator('main li').getByRole('link', { name: cardmarketName })
-    await expect(rowLink.getByText('Cardmarket')).toBeHidden()
+    await expect(rowLink.getByText('Cardmarket')).toHaveCount(0)
     const rowLinkBox = await rowLink.boundingBox()
     expect(rowLinkBox!.width).toBeGreaterThanOrEqual(44)
     expect(rowLinkBox!.height).toBeGreaterThanOrEqual(44)
@@ -158,7 +158,7 @@ test.describe('responsive layout at 390px', () => {
     // The tile's Cardmarket link fits inside the tile: icon only, touch-sized (#197).
     const tileLink = tile.getByRole('link', { name: cardmarketName })
     await expect(tileLink).toBeVisible()
-    await expect(tileLink.getByText('Cardmarket')).toBeHidden()
+    await expect(tileLink.getByText('Cardmarket')).toHaveCount(0)
     const tileLinkBox = await tileLink.boundingBox()
     expect(tileLinkBox!.width).toBeGreaterThanOrEqual(44)
     expect(tileLinkBox!.height).toBeGreaterThanOrEqual(44)
@@ -204,7 +204,7 @@ test.describe('responsive layout at 390px', () => {
       row.getByRole('link', { name: `${CARD.darkMagician} bei Cardmarket (öffnet in neuem Tab)` }),
       row.getByRole('button', { name: `${CARD.darkMagician} von der Wunschliste entfernen` }),
     ]
-    await expect(actions[1]!.getByText('Cardmarket')).toBeHidden()
+    await expect(actions[1]!.getByText('Cardmarket')).toHaveCount(0)
     const boxes = await Promise.all(actions.map(action => action.boundingBox()))
     for (const box of boxes) {
       expect(box!.height).toBeGreaterThanOrEqual(44)

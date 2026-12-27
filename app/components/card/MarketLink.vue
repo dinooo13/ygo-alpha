@@ -2,7 +2,8 @@
 /**
  * A link to the card's Cardmarket page in a new tab (#185): the wishlist
  * row, the inventory's list rows and gallery tiles, and the inventory's
- * detail panel. Built from the English card name in `shared/cardmarket.ts`,
+ * detail panel. A cart icon with a tooltip on every page (#199): that is
+ * where the card is bought. Built from the English card name in `shared/cardmarket.ts`,
  * in the interface language; it points at the card, not a printing (see
  * there). It sits above a row's or tile's stretched link (`relative z-10`).
  */
@@ -20,18 +21,9 @@ const props = withDefaults(defineProps<{
   displayName: string
   size?: 'xs' | 'sm' | 'md'
   variant?: 'ghost' | 'outline'
-  /** Icon only below `sm` (the label stays in the aria-label). */
-  compact?: boolean
-  /**
-   * Icon only at every width, a square button with a tooltip (#197): the
-   * inventory's list rows and tiles, next to the other icon actions.
-   */
-  iconOnly?: boolean
 }>(), {
   size: 'xs',
   variant: 'ghost',
-  compact: false,
-  iconOnly: false,
 })
 
 // The interface language as `useUiLocale` reads it, without its cookie and
@@ -41,16 +33,13 @@ const href = computed(() => cardmarketCardUrl(props.name, isAppLocale(locale.val
 </script>
 
 <template>
-  <UTooltip
-    v-if="iconOnly"
-    :text="t('card.cardmarketTooltip')"
-  >
+  <UTooltip :text="t('card.cardmarketTooltip')">
     <UButton
       :to="href"
       external
       target="_blank"
       rel="noopener noreferrer"
-      icon="i-lucide-external-link"
+      icon="i-lucide-shopping-cart"
       color="neutral"
       :variant="variant"
       :size="size"
@@ -59,20 +48,4 @@ const href = computed(() => cardmarketCardUrl(props.name, isAppLocale(locale.val
       class="tap-target relative z-10"
     />
   </UTooltip>
-  <UButton
-    v-else
-    :to="href"
-    external
-    target="_blank"
-    rel="noopener noreferrer"
-    icon="i-lucide-external-link"
-    color="neutral"
-    :variant="variant"
-    :size="size"
-    label="Cardmarket"
-    :aria-label="t('card.cardmarket', { name: displayName })"
-    :ui="compact ? { label: 'max-sm:hidden' } : undefined"
-    v-bind="$attrs"
-    class="tap-target relative z-10"
-  />
 </template>
