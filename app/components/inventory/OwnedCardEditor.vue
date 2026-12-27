@@ -58,12 +58,12 @@ const props = defineProps<{
   /** The row the overlay was opened from ("Liste"): highlighted and scrolled into view. */
   focusRowId?: string | null
   /**
-   * Called after every successful write, so the page behind the overlay can
-   * refresh. A function prop rather than an emit on purpose: a queued write
-   * can finish after the overlay has closed, and Vue drops the emits of an
-   * unmounted component.
+   * Called with the card's id after every successful write, so the page behind
+   * the overlay can refresh. A function prop rather than an emit on purpose: a
+   * queued write can finish after the overlay has closed, and Vue drops the
+   * emits of an unmounted component.
    */
-  afterWrite?: () => void
+  afterWrite?: (catalogCardId: number) => void
 }>()
 
 /** The printings of the rows, for the overlay's image. */
@@ -228,7 +228,7 @@ async function enqueue(task: () => Promise<void>): Promise<boolean> {
       await loadRows()
       return false
     }
-    props.afterWrite?.()
+    props.afterWrite?.(props.catalogCardId)
     return true
   })
   return result.ok && result.value

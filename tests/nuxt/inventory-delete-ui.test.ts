@@ -3,6 +3,8 @@ import { DOMWrapper, enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { defineComponent, ref } from 'vue'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import ConfirmDialog from '~/components/layout/ConfirmDialog.vue'
+import AddToInventoryModal from '~/components/inventory/AddToInventoryModal.vue'
+import CatalogCardPicker from '~/components/inventory/CatalogCardPicker.vue'
 import OwnedCardEditor from '~/components/inventory/OwnedCardEditor.vue'
 import InventoryPage from '~/pages/inventory/index.vue'
 import { mountInApp } from './fixtures/app'
@@ -143,7 +145,7 @@ describe('deleting selected inventory rows', () => {
     // The page behind the panel reloads once a burst of edits has settled.
     const panelWrote = async () => {
       inventory.refresh.mockClear()
-      page.findComponent(OwnedCardEditor).props('afterWrite')!()
+      page.findComponent(OwnedCardEditor).props('afterWrite')!(1)
       await vi.waitFor(() => expect(inventory.refresh).toHaveBeenCalled())
       await flushPromises()
     }
@@ -154,6 +156,41 @@ describe('deleting selected inventory rows', () => {
 
     stored = []
     await panelWrote()
+    expect(page.text()).toContain('1 Eintrag ausgewählt')
+  })
+
+  it('counts the copies "Karte hinzufügen" put on a selected row', async () => {
+    const fetchMock = vi.fn(async () => ({ items: [row('row-1', 'Dark Magician', 5)], total: 1 }))
+    vi.stubGlobal('$fetch', fetchMock)
+    const { page, button, select } = await mountSelecting()
+    await select('Dark Magician')
+
+    await button('Karte hinzufügen').trigger('click')
+    page.findComponent(CatalogCardPicker).vm.$emit('select', { id: 1, name: 'Dark Magician', type: 'Normal Monster' })
+    await flushPromises()
+    page.findComponent(AddToInventoryModal).vm.$emit('saved', { quantity: 2, settleWish: false })
+    page.findComponent(AddToInventoryModal).vm.$emit('update:open', false)
+    await vi.waitFor(() => expect(inventory.refresh).toHaveBeenCalled())
+    await flushPromises()
+
+    await button('Löschen').trigger('click')
+    expect(body().text()).toContain('1 Eintrag mit 5 Kopien löschen?')
+  })
+
+  it('reloads selected rows only from the open collection, so a row moved out of it is not deleted', async () => {
+    const queries: unknown[] = []
+    vi.stubGlobal('$fetch', vi.fn(async (url: string, options?: { query?: { collectionId?: string } }) => {
+      if (url !== '/api/inventory') throw new Error(`unexpected ${url}`)
+      queries.push(options?.query)
+      return { items: options?.query?.collectionId ? [] : [row('row-1', 'Dark Magician', 3)], total: 0 }
+    }))
+    const { page, select } = await mountSelecting('/inventory?card=1&collectionId=__none__')
+    await select('Dark Magician')
+    await select('Pot of Greed')
+
+    page.findComponent(OwnedCardEditor).props('afterWrite')!(1)
+    await vi.waitFor(() => expect(queries).toContainEqual({ catalogCardId: 1, collectionId: '__none__', pageSize: 100 }))
+    await flushPromises()
     expect(page.text()).toContain('1 Eintrag ausgewählt')
   })
 })
