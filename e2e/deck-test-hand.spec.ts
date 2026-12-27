@@ -131,6 +131,9 @@ test.describe('deck editor test hand (#195)', () => {
       const box = await dialog.getByRole('button', { name }).boundingBox()
       expect(box!.height, `${name} height`).toBeGreaterThanOrEqual(44)
     }
+    const close = await dialog.getByRole('button', { name: 'Close' }).boundingBox()
+    const description = await dialog.getByText('Shuffles your Main Deck').boundingBox()
+    expect(description!.x + description!.width).toBeLessThanOrEqual(close!.x)
     // A long hand scrolls inside the dialog; the new card stays in view, and
     // the buttons and the count stay where they are.
     const newHand = dialog.getByRole('button', { name: 'New hand' })
@@ -168,5 +171,12 @@ test.describe('deck editor test hand (#195)', () => {
     await expect(cardDialog).toBeHidden()
     await expect(dialog).toBeVisible()
     await expect(tile).toBeFocused()
+
+    // On a very short screen the buttons don't stick, so a draw must not scroll them away.
+    await page.setViewportSize({ width: 390, height: 340 })
+    await newHand.click()
+    await dialog.getByRole('button', { name: 'Draw a card' }).click()
+    await expect(tiles(dialog)).toHaveCount(6)
+    await expect(dialog.getByRole('button', { name: 'Draw a card' })).toBeInViewport({ ratio: 1 })
   })
 })
