@@ -49,7 +49,10 @@ export function usePrintingDrawing(request: MaybeRefOrGetter<PrintingDrawingRequ
       // The condition keeps the library out of the server bundle.
       if (!blob && import.meta.client) {
         const { renderPrintingCard } = await import('~/utils/printing-card/renderer')
-        blob = await renderPrintingCard(current.data, signal)
+        // The select's icon loads the same artwork. While its request hangs, the
+        // browser holds back ours for the same URL.
+        const data = retry ? { ...current.data, artwork: `${current.data.artwork}?retry=${Date.now()}` } : current.data
+        blob = await renderPrintingCard(data, signal)
         void storeDrawing(current.key, blob)
       }
       if (!blob || signal.aborted) {
