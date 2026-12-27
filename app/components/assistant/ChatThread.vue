@@ -44,6 +44,7 @@ const {
   messages,
   status,
   errorText,
+  arePhotosGone,
   loadError,
   isCancelling,
   isWaiting,
@@ -116,8 +117,6 @@ const threadStatus = computed(() => isWaiting.value ? 'submitted' : status.value
 const isWorking = computed(() => threadStatus.value === 'submitted' || threadStatus.value === 'streaming')
 const lastMessage = computed(() => messages.value.at(-1))
 
-/** The last question's photos are gone (ADR 0010: only their number is stored), so answering it again would do without them. */
-const arePhotosGone = computed(() => messages.value.findLast(message => message.role === 'user')?.parts.some(part => part.type === 'data-image') === true)
 const canAnswerAgain = computed(() => !isBlocked.value && !arePhotosGone.value)
 
 /** Whether the last answer may be replaced: while no turn runs, some budget is left, its question is complete, and none of its proposals was applied or rejected yet. */
@@ -126,7 +125,7 @@ function canRegenerate(message: AssistantUIMessage): boolean {
     && !isWorking.value
     && !isCancelling.value
     && canAnswerAgain.value
-    && status.value !== 'error'
+    && errorText.value === ''
     && message.parts.every(part => part.type !== 'data-action' || actionView(part.data).status === 'pending')
 }
 
@@ -155,9 +154,11 @@ function noticeOf(message: AssistantUIMessage): TurnNotice | null {
   if (lastTurnNotice.value && message.id === threadMessages.value.at(-1)?.id) {
     return lastTurnNotice.value
   }
-  return message.metadata?.cancelled
-    ? { kind: 'cancelled', text: t('assistant.thread.cancelled'), canRetry: canRegenerate(message) }
-    : null
+  if (!message.metadata?.cancelled) {
+    return null
+  }
+  const needsPhotos = message.id === lastMessage.value?.id && arePhotosGone.value
+  return { kind: 'cancelled', text: t(needsPhotos ? 'assistant.thread.cancelledPhotos' : 'assistant.thread.cancelled'), canRetry: canRegenerate(message) }
 }
 
 // UChatMessages leaves out a message without parts; this keeps one that only holds a notice.
@@ -224,6 +225,8 @@ const autoScrollButton = computed(() => ({ 'aria-label': t('assistant.thread.scr
 const isReady = ref(false)
 const isReloading = ref(false)
 let isLeft = false
+/** An old link's prompt, until it is sent or in the composer. */
+let prompt = props.initialPrompt
 
 onBeforeUnmount(() => {
   isLeft = true
@@ -236,17 +239,19 @@ async function open() {
   await Promise.all([load(), refreshUsage()])
   isReloading.value = false
   isReady.value = true
+  await nextTick()
   // Left meanwhile: the message stays with the handoff, as a draft.
   if (loadError.value || isLeft) {
     return
   }
-  // The start page's message, handed out only once.
-  const started = handoff.take(props.conversationId)
-  const draft = started?.draft ?? (props.initialPrompt === '' ? null : { text: props.initialPrompt, files: [] })
-  await nextTick()
   if (isReload && isFocusLost()) {
     handOnFocus()
   }
+  // The start page's message, handed out only once. From here on it is either
+  // sent or in the composer, where `send` puts it too while another turn runs.
+  const started = handoff.take(props.conversationId)
+  const draft = started?.draft ?? (prompt === '' ? null : { text: prompt, files: [] })
+  prompt = ''
   if (draft && (isBlocked.value || started?.send === false)) {
     composer.value?.restoreDraft(draft)
     return

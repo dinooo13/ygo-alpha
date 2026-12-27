@@ -100,9 +100,15 @@ from such a page could delete an answer nobody has seen.
   which knows the conversation of each user's turn. The thread shows its
   "working" line, sends nothing, and asks every 2 seconds until the turn is
   done. After a restart of the server the lock is empty, so this ends by itself.
+  A conversation deleted meanwhile shows as unavailable. A message that would go
+  out while a turn runs lands in the composer.
+- **The last question decides.** What the thread offers depends on the state of
+  its last question; the table is at `useAssistantChat`. An error belongs to the
+  last attempt at that question: the next attempt or message ends it.
 - **Retry asks first.** The thread loads the stored state, then sends a question
   the server never got again (under its own id, so it is stored once), shows an
-  answer that has arrived, or has the question answered again.
+  answer that has arrived, or has the question answered again. If another tab
+  asked something newer, it only shows that.
 - **Stale views are refused.** A regenerate names the last message its page
   knows (`lastMessageId`, optional for tabs opened before). If the stored one is
   another, the turn gets 409 `conversation_changed` before anything is deleted,
@@ -111,7 +117,8 @@ from such a page could delete an answer nobody has seen.
   ([0010](0010-chat-assistant-with-tools.md)). While the thread is open it keeps
   the photos sent from it and passes them with a regenerate (`files`, the same
   limits, as many as the question had). Without them no retry is offered, since
-  the model would answer without seeing the photo.
+  the model would answer without seeing the photo; the thread asks to attach it
+  again.
 
 ## Not modelled
 
