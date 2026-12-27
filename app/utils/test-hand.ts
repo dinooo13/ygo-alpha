@@ -34,7 +34,7 @@ export function cryptoRandomInt(max: number): number {
 
 /** One entry per copy. The editor keeps a removed card's row at 0 for a moment; it has no copies. */
 export function expandCopies<T extends { quantity: number }>(rows: readonly T[]): T[] {
-  return rows.flatMap(row => Array.from({ length: Math.max(0, row.quantity) }, () => row))
+  return rows.flatMap(row => Array.from({ length: row.quantity }, () => row))
 }
 
 /** Fisher–Yates on a copy: every order is equally likely. */

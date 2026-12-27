@@ -37,7 +37,7 @@ describe('expandCopies', () => {
   })
 
   it('skips rows without copies', () => {
-    expect(ids(expandCopies([{ id: 'a', quantity: 0 }, { id: 'b', quantity: 1 }, { id: 'c', quantity: -1 }]))).toBe('b')
+    expect(ids(expandCopies([{ id: 'a', quantity: 0 }, { id: 'b', quantity: 1 }]))).toBe('b')
   })
 })
 

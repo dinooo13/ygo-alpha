@@ -171,6 +171,20 @@ describe('DecksDeckTestHand', () => {
     expect(hand()).toEqual(['Omega', 'Omega', 'Omega', 'Omega', 'Omega'])
   })
 
+  it('does not announce the last hand again when the deck is empty on reopening', async () => {
+    const component = await mountOpen()
+    await body().find('[role="dialog"]').trigger('keydown', { key: 'Escape' })
+    await vi.waitFor(() => {
+      expect(body().find('[role="dialog"]').exists()).toBe(false)
+    })
+
+    await component.setProps({ cards: [] })
+    await component.find('button').trigger('click')
+    await flushPromises()
+    expect(dialogText()).toContain('Dein Main Deck ist leer.')
+    expect(body().find('[role="dialog"] [role="status"]').text()).toBe('')
+  })
+
   it('opens the card dialog from a tile', async () => {
     vi.stubGlobal('$fetch', vi.fn(() => new Promise(() => {})))
     const component = await mountOpen()
