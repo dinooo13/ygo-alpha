@@ -438,8 +438,8 @@ async function refreshAll() {
   await Promise.all([refresh(), refreshCollections(), refreshSearch(), refreshFacets()])
 }
 
-// After each write in the detail panel: one refresh of everything behind it
-// once a burst of edits ("+ + +") has settled.
+// After each write to a card (detail panel, "Karte hinzufügen"): one refresh
+// of everything on the page once a burst of edits ("+ + +") has settled.
 let refreshTimer: ReturnType<typeof setTimeout> | undefined
 function scheduleRefresh(catalogCardId: number) {
   clearTimeout(refreshTimer)
@@ -609,14 +609,17 @@ async function onMoved() {
   await refreshAll()
 }
 
-// The detail panel can change or remove a card's selected rows, also ones that
-// aren't on the shown page (an edited row jumps to the first one). They are
-// loaded again, so "Löschen" asks about the copies there are now.
+// A write to a card can change its selected rows, also ones that aren't on the
+// shown page (an edited row jumps to the first one). They are loaded again, so
+// "Löschen" asks about the copies there are now; rows that are gone or left the
+// page's collection leave the selection.
 async function refreshSelected(catalogCardId: number) {
   if (!Object.values(selection.value).some(row => row.catalogCardId === catalogCardId)) {
     return
   }
-  const { items: rows } = await $fetch<{ items: InventoryItem[] }>('/api/inventory', { query: { catalogCardId, pageSize: 100 } })
+  const { items: rows } = await $fetch<{ items: InventoryItem[] }>('/api/inventory', {
+    query: { catalogCardId, collectionId: collectionId.value || undefined, pageSize: 100 },
+  })
   const current = new Map(rows.map(row => [row.id, row]))
   selection.value = Object.fromEntries(Object.values(selection.value)
     .map(row => row.catalogCardId === catalogCardId ? current.get(row.id) : row)
@@ -717,7 +720,7 @@ async function deleteSelection() {
           :unassigned-count="unassignedCount"
           @changed="onCollectionsChanged"
           @deleted="onCollectionDeleted"
-          @filled="refreshAll"
+          @filled="onMoved"
         />
 
         <div class="flex flex-wrap items-center gap-2">
@@ -1022,7 +1025,7 @@ async function deleteSelection() {
       :card="selectedCard"
       :collections="collectionOptions"
       :preset-collection-id="activeCollection?.id ?? null"
-      @saved="refreshAll"
+      @saved="() => scheduleRefresh(selectedCard!.id)"
     />
 
     <CardDetailModal
@@ -1040,7 +1043,7 @@ async function deleteSelection() {
           :card-label="detailCardLabel(card)"
           :collections="collectionOptions"
           :focus-row-id="shownDetail.focusRowId"
-          :after-write="() => scheduleRefresh(shownDetail!.cardId)"
+          :after-write="scheduleRefresh"
           @printings="ownedPrintings = $event"
         />
       </template>
