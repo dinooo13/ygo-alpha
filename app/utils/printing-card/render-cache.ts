@@ -25,7 +25,8 @@ export async function readDrawing(key: string): Promise<Blob | null> {
 export async function storeDrawing(key: string, drawing: Blob): Promise<void> {
   try {
     for (const name of await caches.keys()) {
-      if (name.startsWith(PREFIX) && name !== CACHE_NAME) {
+      // A tab from before a deploy must not delete the newer version's cache.
+      if (name.startsWith(PREFIX) && Number(name.slice(PREFIX.length)) < PRINTING_CARD_VERSION) {
         await caches.delete(name)
       }
     }
