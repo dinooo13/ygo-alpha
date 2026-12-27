@@ -110,6 +110,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   document.body.innerHTML = ''
+  document.cookie = 'inventory_view=; max-age=0; path=/'
 })
 
 // Every test shares one router: a page left mounted from an earlier test
@@ -170,7 +171,7 @@ describe('inventory collection scope from the URL', () => {
     component.findComponent(CollectionActions).vm.$emit('update:modelValue', 'col-2')
 
     await vi.waitFor(() => {
-      expect(currentQuery()).toEqual({ collectionId: 'col-2' })
+      expect(currentQuery()).toEqual({ view: 'list', collectionId: 'col-2' })
     })
     await vi.waitFor(() => {
       expect(component.find('h1').text()).toBe('Binder')
@@ -181,7 +182,7 @@ describe('inventory collection scope from the URL', () => {
     // Back to all cards: the default is never written to the URL.
     component.findComponent(CollectionActions).vm.$emit('update:modelValue', '')
     await vi.waitFor(() => {
-      expect(currentQuery()).toEqual({})
+      expect(currentQuery()).toEqual({ view: 'list' })
     })
   })
 
@@ -211,7 +212,7 @@ describe('inventory collection management', () => {
     document.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
 
     await vi.waitFor(() => {
-      expect(currentQuery()).toEqual({ collectionId: 'col-new' })
+      expect(currentQuery()).toEqual({ view: 'list', collectionId: 'col-new' })
     })
     await vi.waitFor(() => {
       expect(component.find('h1').text()).toBe('Box 3')
@@ -258,7 +259,7 @@ describe('inventory collection management', () => {
       expect(fetchMock).toHaveBeenCalledWith('/api/collections/col-1', { method: 'DELETE' })
     })
     await vi.waitFor(() => {
-      expect(currentQuery()).toEqual({})
+      expect(currentQuery()).toEqual({ view: 'list' })
     })
     await vi.waitFor(() => {
       expect(component.find('h1').text()).toBe('Alle Karten')
