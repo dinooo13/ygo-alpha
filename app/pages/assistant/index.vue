@@ -63,14 +63,29 @@ const composer = useTemplateRef<{
 
 const isStarting = ref(false)
 const errorMessage = ref('')
-let isLeft = false
+const { hasLeft } = useRouteLeave(() => {
+  isStarting.value = false
+})
+
+// The thread's code couldn't be loaded, usually after a deploy: Nuxt then opens
+// the address as a page load (its chunk-reload plugin).
+const chunkErrors = new Set<unknown>()
+onScopeDispose(useNuxtApp().hook('app:chunkError', ({ error }) => {
+  chunkErrors.add(error)
+}))
+
+/** The new conversation isn't needed after all: don't leave an empty one. */
+function discardConversation(id: string) {
+  handoff.discard(id)
+  void $fetch(`/api/assistant/chat/${id}`, { method: 'DELETE' }).catch(() => {})
+}
 
 /**
  * Creates the conversation and hands its first message to the thread, which
  * sends it. The composer keeps the draft until this page is gone, so nothing
- * is lost when that fails. Once the usage budget is used up nothing is
- * created; asked again right here, since it may have changed since the page
- * loaded.
+ * is lost when that fails: it can be sent again. Once the usage budget is used
+ * up nothing is created; asked again right here, since it may have changed
+ * since the page loaded.
  */
 async function start(draft: AssistantDraft) {
   if (isStarting.value) {
@@ -81,25 +96,32 @@ async function start(draft: AssistantDraft) {
   let created: AssistantConversationSummary | null = null
   try {
     await refreshUsage()
-    if (isBlocked.value || isLeft) {
+    if (isBlocked.value || await hasLeft()) {
       isStarting.value = false
       return
     }
     created = await $fetch<AssistantConversationSummary>('/api/assistant/chat', { method: 'POST' })
-    if (isLeft) {
-      // The user went elsewhere meanwhile: don't pull them back, and don't
-      // leave an empty conversation.
-      await $fetch(`/api/assistant/chat/${created.id}`, { method: 'DELETE' })
+    if (await hasLeft()) {
+      // Don't pull the user back.
+      discardConversation(created.id)
+      isStarting.value = false
       return
     }
     handoff.give(created.id, draft)
     // Stays "starting" until the page is gone, so a second Enter finds
     // nothing to send. Replaced: "back" leads to where the user came from.
-    await navigateTo(`/assistant/${created.id}`, { replace: true })
+    const failure = await navigateTo(`/assistant/${created.id}`, { replace: true })
+    if (failure) {
+      throw failure
+    }
   }
   catch (error) {
+    if (chunkErrors.has(error)) {
+      // The page load finds the conversation, and the message as a draft.
+      return
+    }
     if (created) {
-      handoff.take(created.id)
+      discardConversation(created.id)
     }
     errorMessage.value = apiError(error, 'assistant.conversations.errors.create')
     isStarting.value = false
@@ -133,9 +155,6 @@ onMounted(() => {
     void refreshUsage()
     focusComposer()
   }
-})
-onBeforeRouteLeave(() => {
-  isLeft = true
 })
 </script>
 

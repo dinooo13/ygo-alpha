@@ -249,11 +249,12 @@ async function open() {
   }
   // The start page's message, handed out only once. From here on it is either
   // sent or in the composer, where `send` puts it too while another turn runs.
-  const started = handoff.take(props.conversationId)
+  const started = handoff.take(props.conversationId, messages.value)
   const draft = started?.draft ?? (prompt === '' ? null : { text: prompt, files: [] })
   prompt = ''
   if (draft && (isBlocked.value || started?.send === false)) {
     composer.value?.restoreDraft(draft)
+    handoff.discard(props.conversationId)
     return
   }
   if (started && hasMouseAndKeyboard()) {
@@ -262,6 +263,7 @@ async function open() {
   }
   if (draft) {
     await send(draft)
+    handoff.discard(props.conversationId)
   }
 }
 

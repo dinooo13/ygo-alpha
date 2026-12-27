@@ -102,7 +102,7 @@ afterEach(async () => {
   vi.unstubAllGlobals()
   // Shared state (`useAssistantUsage`).
   clearNuxtState('assistant-usage')
-  useState('assistant-handoff').value = {}
+  clearAssistantHandoff()
 })
 
 describe('AssistantChatThread: a turn', () => {
@@ -1360,6 +1360,97 @@ describe('AssistantChatThread: the usage budget (#203)', () => {
     expect(field(back).value).toBe('Was ist das?')
     expect(back.findAll('form img')).toHaveLength(1)
     expect(streamFetch).not.toHaveBeenCalled()
+  })
+
+  describe('a page load on the way to the thread (#203)', () => {
+    const DRAFT: Draft = { text: 'Was ist das?', files: [PHOTO] }
+
+    /** What is left of the message after a page load: only the copy in sessionStorage. */
+    async function handOverWithPageLoad(draft: Draft) {
+      await handOver(draft)
+      const copy = sessionStorage.getItem('assistant-handoff')
+      clearAssistantHandoff()
+      if (copy !== null) {
+        sessionStorage.setItem('assistant-handoff', copy)
+      }
+    }
+
+    it('brings the message back as a draft, once, and never sends it', async () => {
+      stubMessages([])
+      const streamFetch = vi.fn()
+      vi.stubGlobal('fetch', streamFetch)
+      await handOverWithPageLoad(DRAFT)
+
+      vi.mocked($fetch as unknown as () => unknown).mockImplementation(() => Promise.resolve({ conversation: conversationSummary({ id: 'conv-2' }), messages: [] }))
+      const elsewhere = await mountThread({ conversationId: 'conv-2' }, { route: '/assistant/conv-2' })
+      expect(field(elsewhere).value).toBe('')
+      elsewhere.unmount()
+
+      stubMessages([])
+      const component = await mountThread({}, { route: THREAD_ROUTE })
+      expect(field(component).value).toBe('Was ist das?')
+      expect(component.findAll('form img')).toHaveLength(1)
+      expect(streamFetch).not.toHaveBeenCalled()
+      expect(sessionStorage.getItem('assistant-handoff')).toBeNull()
+      component.unmount()
+
+      expect(field(await mountThread({}, { route: THREAD_ROUTE })).value).toBe('')
+    })
+
+    it('doesn\'t bring back a message the page before already sent', async () => {
+      stubMessages([{ id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Was ist das?' }, { type: 'data-image', data: { index: 1 } }] }])
+      await handOverWithPageLoad(DRAFT)
+      const component = await mountThread({}, { route: THREAD_ROUTE })
+      expect(field(component).value).toBe('')
+      expect(sessionStorage.getItem('assistant-handoff')).toBeNull()
+    })
+
+    it('keeps the copy only until the message was sent', async () => {
+      stubMessages([])
+      const stream = controlledUiStream()
+      vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(stream.response)))
+      await handOver(DRAFT)
+      const component = await mountThread({}, { route: THREAD_ROUTE })
+      // Under way: a page load now might be faster than the request.
+      expect(sessionStorage.getItem('assistant-handoff')).toContain('Was ist das?')
+      component.unmount()
+      // Back on the same page, it isn't a draft as well.
+      expect(field(await mountThread({}, { route: THREAD_ROUTE })).value).toBe('')
+      textAnswer('a1', 'Testantwort').forEach(stream.push)
+      stream.close()
+      await vi.waitFor(() => expect(sessionStorage.getItem('assistant-handoff')).toBeNull())
+    })
+
+    it('keeps the text when the photos don\'t fit, and goes on without storage', async () => {
+      stubMessages([])
+      let copy: string | null = null
+      const storage = {
+        getItem: () => copy,
+        removeItem: () => (copy = null),
+        setItem: (_key: string, value: string) => {
+          if (value.includes(PHOTO.url)) {
+            throw new DOMException('full', 'QuotaExceededError')
+          }
+          copy = value
+        },
+      }
+      vi.stubGlobal('sessionStorage', storage)
+      await handOver(DRAFT)
+      expect(JSON.parse(copy!)).toEqual({ conversationId: 'conv-1', draft: { text: 'Was ist das?', files: [] } })
+      clearAssistantHandoff()
+      expect(copy).toBeNull()
+
+      const blocked = () => {
+        throw new DOMException('blocked', 'SecurityError')
+      }
+      vi.stubGlobal('sessionStorage', { getItem: blocked, setItem: blocked, removeItem: blocked })
+      const streamFetch = vi.fn(() => Promise.resolve(uiStreamResponse(textAnswer('a1', 'Testantwort'))))
+      vi.stubGlobal('fetch', streamFetch)
+      await handOver(DRAFT)
+      const component = await mountThread({}, { route: THREAD_ROUTE })
+      await vi.waitFor(() => expect(component.text()).toContain('Testantwort'))
+      expect(streamFetch).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('gives the start page\'s message back with its photos when the budget refuses it (#203)', async () => {
