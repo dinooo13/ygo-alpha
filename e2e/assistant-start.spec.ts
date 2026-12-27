@@ -122,13 +122,62 @@ test('"Neuer Chat" creates nothing; the list marks the open conversation and its
   expect(hydrationWarnings).toEqual([])
 })
 
+test('"Assistent" in the sidebar leads from "Neuer Chat" to the newest conversation, and "back" returns', async ({ page }) => {
+  await registerAndLogin(page)
+  const { id } = await (await page.request.post('/api/assistant/chat')).json() as { id: string }
+  await page.goto('/assistant?new=1')
+  await waitForHydration(page)
+  await page.getByRole('link', { name: 'Assistent', exact: true }).click()
+  await expect(page).toHaveURL(`/assistant/${id}`)
+  await expect(page.getByTestId('assistant-thread')).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL('/assistant?new=1')
+  await expect(page.getByRole('heading', { name: 'Womit fangen wir an?' })).toBeVisible()
+})
+
+test('a first message whose thread is left before it went out isn\'t sent; it waits there as a draft', async ({ page }) => {
+  await registerAndLogin(page)
+  const turns = trackTurns(page)
+  let release: () => void = () => {}
+  const held = new Promise<void>(resolve => (release = resolve))
+  await page.route('**/api/assistant/chat/*/messages', async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto('/assistant')
+  await waitForHydration(page)
+  const field = page.getByLabel('Nachricht', { exact: true })
+  await field.fill('Doch nicht')
+  await field.press('Enter')
+  await expect(page).toHaveURL(CONVERSATION_URL)
+  const conversationPath = new URL(page.url()).pathname
+
+  await page.getByRole('link', { name: 'Decks', exact: true }).click()
+  await expect(page).toHaveURL('/decks')
+  const loaded = page.waitForResponse(/\/messages$/)
+  release()
+  await loaded
+
+  await page.getByRole('link', { name: 'Assistent', exact: true }).click()
+  await expect(page).toHaveURL(conversationPath)
+  await expect(field).toHaveValue('Doch nicht')
+  expect(turns).toHaveLength(0)
+  await field.press('Enter')
+  await expect(page.getByText('Testantwort: Doch nicht')).toBeVisible()
+  expect(turns).toHaveLength(1)
+})
+
 test('on a phone the list opens from the title row, and its menu is there without hovering', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   const page = await context.newPage()
+  const hydrationWarnings = trackHydrationWarnings(page)
   await registerAndLogin(page)
   await page.request.post('/api/assistant/chat')
   await page.goto('/assistant?new=1')
   await waitForHydration(page)
+  // The server can't tell that this is a touch device.
+  await expect(page.getByRole('button', { name: 'Foto aufnehmen' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Aus Galerie hinzufügen' }).locator('.i-lucide\\:images')).toBeVisible()
 
   await page.getByRole('button', { name: 'Unterhaltungen', exact: true }).click()
   const sheet = page.getByRole('dialog', { name: 'Unterhaltungen' })
@@ -139,5 +188,6 @@ test('on a phone the list opens from the title row, and its menu is there withou
 
   await sheet.getByRole('link', { name: 'Neuer Chat', exact: true }).click()
   await expect(sheet).toHaveCount(0)
+  expect(hydrationWarnings).toEqual([])
   await context.close()
 })

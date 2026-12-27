@@ -417,6 +417,22 @@ describe('assistant start page (#203)', () => {
     expect(handedOver()).toEqual({ 'new-conv': { send: true, draft: { text: 'Foto einer Karte hinzufügen', files: [{ mediaType: 'image/jpeg', url: PHOTO }] } } })
   })
 
+  it('sends an example that a failed try left in the field, instead of adding it again', async () => {
+    let fails = true
+    const server = stubServer({ create: () => fails ? Promise.reject(new Error('offline')) : Promise.resolve({ id: 'new-conv' }) })
+    const component = await mountStart()
+    const example = 'Welche Karten habe ich von Blue-Eyes?'
+    await findButton(component, example)!.trigger('click')
+    await flushPromises()
+    expect(field(component).element.value).toBe(example)
+
+    fails = false
+    await findButton(component, example)!.trigger('click')
+    await flushPromises()
+    expect(server.created()).toBe(2)
+    expect(handedOver()).toEqual({ 'new-conv': { send: true, draft: { text: example, files: [] } } })
+  })
+
   it('goes on to the newest conversation, also from old ?deckId= / ?intent= links, without creating one', async () => {
     state.conversations = { items: [EXISTING] }
     for (const query of [{}, { deckId: 'deck-1' }, { intent: 'new-deck' }] as Array<Record<string, string>>) {
