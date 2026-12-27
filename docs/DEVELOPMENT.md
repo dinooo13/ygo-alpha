@@ -95,7 +95,7 @@ curl -X POST https://your-host/api/admin/catalog/sync \
   -H "Authorization: Bearer $NUXT_ADMIN_TOKEN"
 ```
 
-The sync is idempotent (upsert-based) and safe to re-run at any time to pick up new or updated cards. Cards YGOPRODeck no longer lists (renumbered pre-release placeholders, changed passcodes) are marked retired and hidden from search; inventory, decks and wishlists that use them move to the renumbered card (see [ADR 0019](adr/0019-retired-catalog-cards.md)). Printings and images the response no longer lists are removed ([ADR 0024](adr/0024-passcode-aliases-and-catalog-cleanup.md)). Card images are currently stored as remote YGOPRODeck URLs; a local image proxy/cache is planned as follow-up work (see the ADR).
+The sync is idempotent (upsert-based) and safe to re-run at any time to pick up new or updated cards. Cards YGOPRODeck no longer lists (renumbered pre-release placeholders, changed passcodes) are marked retired and hidden from search; inventory, decks and wishlists that use them move to the renumbered card (see [ADR 0019](adr/0019-retired-catalog-cards.md)). Printings and images the response no longer lists are removed ([ADR 0024](adr/0024-passcode-aliases-and-catalog-cleanup.md)). Card images are remote YGOPRODeck URLs, which the lists load directly; only the artwork for drawing a printing comes from our own copy (see [Card artwork](#card-artwork)).
 
 ### German card data
 
@@ -146,6 +146,33 @@ pnpm assets:extract:omega
 The extractor writes images to `public/assets/cards/de` and creates
 `public/assets/cards/de/manifest.json`, keyed by card id when the Unity texture
 name contains a known id from Omega's copied `db.sqlite`.
+
+### Card artwork
+
+Drawing a printing needs the card's artwork from our own site, because YGOPRODeck
+sends no CORS header (ADR 0038). `GET /api/catalog/artwork/:id` serves it to
+signed-in users from `card-artwork/` next to the database (`data/card-artwork/`
+by default). A missing artwork is fetched once from YGOPRODeck when it is first
+requested, for ids in `catalog_card_image` only; after a failure the server waits
+10 minutes before it tries that one again (`server/utils/card-artwork.ts`).
+
+Nothing has to be prepared, but the artworks can be copied ahead of time. The
+script calls the running server, which downloads them, and needs its admin token:
+
+```bash
+export NUXT_ADMIN_TOKEN=...
+pnpm artwork:copy --url https://your-host               # 5 artworks, to try it
+pnpm artwork:copy --url https://your-host --all         # everything, asks first
+```
+
+All of them take about 3 GB and an hour; check the free space first. The script
+skips what is already there, so stop it and start it again as you like. It ends
+by itself when nothing works any more (the image host is down, the disk is full)
+and prints the reason. `--help` lists the other options.
+
+To fetch an artwork again, delete its file; browsers keep the old one for up to
+30 days. The E2E catalog fixture comes with a placeholder for each of its
+artworks, so E2E runs and `pnpm dev:agent` never contact YGOPRODeck.
 
 ## Schnellerfassung
 
@@ -636,13 +663,13 @@ Then load the catalog once, as in the [README](../README.md#get-started) (on you
 | `NUXT_BETTER_AUTH_SECRET` | none, required | Signs the login sessions. Without it, `docker compose` stops with "Set NUXT_BETTER_AUTH_SECRET in .env". |
 | `NUXT_PUBLIC_BETTER_AUTH_URL` | `http://localhost:<YGO_ALPHA_PORT>` | The URL people open (see the URL rule above). |
 | `YGO_ALPHA_PORT` | `3000` | The port on the host. |
-| `YGO_ALPHA_DATA_DIR` | `./data` | The host folder for the database (`app.db`). Start it with `./` or `/`: anything else is read as the name of a Docker volume, and `compose.yaml` declares none. |
+| `YGO_ALPHA_DATA_DIR` | `./data` | The host folder for the database (`app.db`) and the card artworks. Start it with `./` or `/`: anything else is read as the name of a Docker volume, and `compose.yaml` declares none. |
 | `YGO_ALPHA_USER` | the image's `nuxt` user (`1001:1001`) | The `uid:gid` the app runs as. |
 | `YGO_ALPHA_IMAGE` | `ghcr.io/dinooo13/ygo-alpha:latest` | The image to run, for example `ghcr.io/dinooo13/ygo-alpha:sha-1a2b3c4` to stay on one build. A build from source ignores it. |
 
 `.env` is used twice: Compose reads the settings above from it, and the whole file is also handed to the container, so the app's own settings (`NUXT_INVITE_CODE`, `NUXT_ADMIN_TOKEN`, `NUXT_ASSISTANT_*`, see [`.env.example`](../.env.example)) go there too. Inside the container the app always listens on port 3000 and keeps its database in `/app/data`: `compose.yaml` sets `NODE_ENV`, `NITRO_PORT` and `NUXT_DB_FILE_PATH` itself, and the same names in `.env` don't change them (a `PORT` or `NUXT_DB_FILE_PATH` meant for `pnpm dev` has no effect).
 
-**The data folder:** the app has to be able to write it. Docker creates a missing folder as root, which the app's user can't write, so create the folder before the first start and either give it to the image's user (`sudo chown 1001:1001 <folder>`) or set `YGO_ALPHA_USER` to the folder owner's `uid:gid`. The app creates `app.db` and applies the migrations when it starts. Keep the folder on a local disk: SQLite on a network share (NFS, SMB) can corrupt the database. For a backup, copy `app.db` while the container is stopped.
+**The data folder:** the app has to be able to write it. Docker creates a missing folder as root, which the app's user can't write, so create the folder before the first start and either give it to the image's user (`sudo chown 1001:1001 <folder>`) or set `YGO_ALPHA_USER` to the folder owner's `uid:gid`. The app creates `app.db` and applies the migrations when it starts. Card artworks are kept in `card-artwork/` in the same folder ([up to about 3 GB](#card-artwork)); they can be fetched again, so a backup doesn't need them. Keep the folder on a local disk: SQLite on a network share (NFS, SMB) can corrupt the database. For a backup, copy `app.db` while the container is stopped.
 
 **Synology (DSM, Container Manager):** over SSH on the NAS (Control Panel → Terminal & SNMP → Enable SSH service), as your own user. Check `sudo docker compose version` first: Container Manager has shipped Compose versions older than 2.24, which can't read this `compose.yaml`; in that case use the `docker run` sketch below. The published image also runs on NAS CPUs without AVX, such as the Celeron J4125 in a DS720+, which can't build the image themselves (see "Building from source"). Replace `192.168.1.10` with the address of your NAS:
 
@@ -702,6 +729,7 @@ Production runs on a Plesk host through its Node.js support (Passenger); see [AD
 - **Rollback:** Actions → Deploy → Run workflow with "Roll back", or `scripts/deploy-plesk.sh --rollback` from a checkout. It swaps `.output` and `.output.prev` (a second rollback rolls forward again); migrations stay applied. Database backups from before each deploy are in `data/backups/` (last 5).
 - **The receive script:** the server side of a deploy is `deploy/plesk/receive.sh`, installed by hand as `$DEPLOY_PATH/deploy-receive.sh`, and the deploy key can run only that ([ADR 0033](adr/0033-deploy-key-forced-command.md)). A deploy stops before building when the installed copy differs from the repository's, so after changing it, install it again with an unrestricted key: `scp deploy/plesk/receive.sh user@host:/example.com/deploy-receive.sh && ssh user@host chmod 700 /example.com/deploy-receive.sh`.
 - **Startup errors:** `tmp/startup.log` on the server.
+- **Card artworks:** in `data/card-artwork/`. Deploys and the database backups leave them alone; they count towards the subscription's disk quota ([up to about 3 GB](#card-artwork)).
 - **Security headers:** the production build sends a hash-based Content Security Policy, HSTS and the usual hardening headers ([ADR 0029](adr/0029-security-headers.md)). A new external source (image host, script, embed) has to be added to `server/utils/security-headers.ts`.
 
 On a public host, also set `NUXT_INVITE_CODE` (otherwise anyone can register) and, if you want to run the catalog syncs there, `NUXT_ADMIN_TOKEN` (for example `openssl rand -hex 32`); see [ADR 0027](adr/0027-invite-code-and-admin-token.md).
