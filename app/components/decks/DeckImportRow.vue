@@ -3,11 +3,11 @@
  * One line of the deck import review: the card the line resolved to (or the
  * candidates to pick from), its copies, and a catalog search for a line
  * without a match. The compact sibling of `EntryReviewRow`, without the
- * collection column.
+ * collection column. The format editor's card list uses it too (#218), without
+ * the copies.
  */
 import { MAX_ENTRY_QUANTITY, entryRowStatus, selectedCandidate } from '~/utils/card-entry'
-import type { EntryCandidate } from '~/utils/card-entry'
-import type { DeckImportRow } from '~/utils/deck-import'
+import type { EntryCandidate, EntryRow } from '~/utils/card-entry'
 
 interface PickedCatalogCard {
   id: number
@@ -18,11 +18,12 @@ interface PickedCatalogCard {
 }
 
 const props = defineProps<{
-  row: DeckImportRow
+  row: EntryRow
+  hideQuantity?: boolean
 }>()
 
 const emit = defineEmits<{
-  update: [patch: Partial<DeckImportRow>]
+  update: [patch: Partial<EntryRow>]
   remove: []
 }>()
 
@@ -124,6 +125,7 @@ function onPicked(card: PickedCatalogCard) {
     </div>
 
     <CardQuantityStepper
+      v-if="!hideQuantity"
       v-model="quantityValue"
       :min="1"
       :max="MAX_ENTRY_QUANTITY"

@@ -215,6 +215,26 @@
       "searchPlaceholder": "Search the catalog...",
       "searchLabel": "Search a card for the rule",
       "searching": "Searching..."
+    },
+    "cardList": {
+      "button": "Paste list",
+      "title": "Paste a card list: {status}",
+      "description": "One card per line: German or English name, set code or passcode. Quantities are ignored.",
+      "label": "Card list",
+      "submit": "Add cards",
+      "reviewDescription": "Please check these lines: pick the card for each one, or remove the line to skip it.",
+      "added": "{count} card added | {count} cards added",
+      "skipped": "{count} card was already in the rule | {count} cards were already in the rule",
+      "open": "{count} open line | {count} open lines",
+      "withoutCard": "{count} line has no card yet and will be skipped otherwise. | {count} lines have no card yet and will be skipped otherwise.",
+      "skipAll": "Skip all",
+      "addPicked": "Add selected",
+      "errors": {
+        "empty": "Please enter at least one card first.",
+        "tooManyLines": "Please paste at most {max} lines at a time.",
+        "tooManyCards": "A rule holds at most {max} cards, with these it would be {count}. Nothing was added.",
+        "matchFailed": "Couldn't recognize the cards. Nothing was added."
+      }
     }
   }
 }

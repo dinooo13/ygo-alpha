@@ -364,6 +364,12 @@ Tester-Feedback Sept 2026:
   4 Dec 2026 as a static list, refreshed by hand; see
   [`docs/adr/0037-master-duel-format.md`](adr/0037-master-duel-format.md).
 
+Tester-Feedback Dec 2026 (#202):
+
+- [x] "Liste einfügen" in a forbidden, limited or semi-limited rule (#218): a pasted card list is
+  matched like quick entry; certain cards go into the rule at once, the other lines ask or are
+  skipped.
+
 ### Phase 5: AI Deck Assistance
 
 Goal: Help users create and improve decks using their inventory and selected rule formats.

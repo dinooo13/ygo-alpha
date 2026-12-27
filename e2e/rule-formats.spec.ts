@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { registerAndLogin, waitForHydration } from './helpers/auth'
 import { acceptConfirm } from './helpers/confirm'
-import { CARD } from './helpers/cards'
+import { CARD, CARD_EN } from './helpers/cards'
 
 // Passcodes from the seeded E2E catalog fixture
 // (server/db/fixtures/catalog-fixture.ts).
@@ -183,5 +183,49 @@ test.describe('rule formats', () => {
     // The clone button sits above the stretched link and keeps its own action.
     await tile.getByRole('button', { name: 'GOAT Format klonen' }).click()
     await expect(page).toHaveURL(/\/formats\/[0-9a-f-]{36}$/)
+  })
+
+  test('pastes a card list into a rule (#218)', async ({ page }) => {
+    await registerAndLogin(page)
+    await page.goto('/formats/new')
+    await waitForHydration(page)
+    await page.getByLabel('Formatname').fill('Meine Banlist')
+    await page.getByRole('button', { name: 'Regel hinzufügen: Einzelne Karten' }).click()
+
+    // 60 distinct lines, more than one request takes: names in both languages,
+    // a set code and a passcode, each with several quantities.
+    const cards = ['Pot of Greed', CARD.darkMagician, 'Raigeki', CARD_EN.mirrorForce, 'LOB-001', String(STARDUST_DRAGON)]
+    const list = Array.from({ length: 10 }, (_, index) => cards.map(card => index === 0 ? card : `${index}x ${card}`)).flat()
+
+    await page.getByRole('button', { name: 'Liste einfügen' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByText('Kartenliste einfügen: Verboten')).toBeVisible()
+    const field = dialog.getByLabel('Kartenliste', { exact: true })
+    await expect(field).toBeFocused()
+    await field.fill([...list, 'Kuribo', 'Gibt es nicht'].join('\n'))
+    await dialog.getByRole('button', { name: 'Karten hinzufügen' }).click()
+
+    await expect(dialog.getByText('6 Karten hinzugefügt')).toBeVisible()
+    await expect(dialog.getByText('2 Zeilen offen')).toBeVisible()
+
+    // The unknown line is looked up in the catalog by hand.
+    await dialog.getByRole('button', { name: 'Katalog nach Karte für Gibt es nicht durchsuchen' }).click()
+    const picker = page.getByRole('dialog').last()
+    await picker.getByLabel('Katalog durchsuchen').fill('Raigeki')
+    await picker.getByRole('button', { name: 'Raigeki' }).click()
+    await expect(picker.getByLabel('Katalog durchsuchen')).toHaveCount(0)
+    await dialog.getByRole('button', { name: 'Kuribo entfernen' }).click()
+    await expect(dialog.getByText('1 Zeile offen')).toBeVisible()
+    await dialog.getByRole('button', { name: 'Auswahl hinzufügen' }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+
+    // Raigeki was already there: still six cards, and they are saved.
+    const summary = page.getByTestId('rule-summary-0')
+    await expect(summary).toHaveText(`Verboten: ${CARD.potOfGreed}, ${CARD.darkMagician}, Raigeki, ${CARD.mirrorForce}, ${CARD.blueEyesWhiteDragon}, ${CARD.stardustDragon}`)
+    await page.getByRole('button', { name: 'Format erstellen' }).click()
+    await expect(page).toHaveURL('/formats')
+    const { items } = await (await page.request.get('/api/formats')).json() as { items: Array<{ id: string, name: string }> }
+    const saved = await (await page.request.get(`/api/formats/${items.find(item => item.name === 'Meine Banlist')!.id}`)).json()
+    expect(saved.rules.rules[0].cardIds).toHaveLength(6)
   })
 })
