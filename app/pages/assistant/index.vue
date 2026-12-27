@@ -38,15 +38,19 @@ function newestConversation(query: LocationQuery): string | null {
   const newest = status.value?.chat && query.new === undefined ? conversations.value[0] : undefined
   return newest ? `/assistant/${newest.id}` : null
 }
-const newest = newestConversation(route.query)
+// The user may have gone on while the list loaded: this page is gone then.
+const isHere = getCurrentScope()?.active === true
+const newest = isHere ? newestConversation(route.query) : null
+// Without this page (gone, or about to redirect) the current route is another
+// page's by the time a guard is registered. The guard would stay on that route:
+// on a conversation's, it would undo every switch to another conversation.
+const isStaying = isHere && !newest
 if (newest) {
   await navigateTo(newest, { replace: true })
 }
-else {
+if (isStaying) {
   // From `?new=1` the sidebar's "Assistent" leads to this same page, whose setup
   // doesn't run again. Redirected before the URL changes, so "back" leads here.
-  // Not after the redirect above: the current route is the conversation's by
-  // then, and the guard would stay on it and undo every switch to another one.
   onBeforeRouteUpdate(async (to) => {
     if (to.query.new === undefined) {
       await refreshConversations()
@@ -67,9 +71,11 @@ const composer = useTemplateRef<{
 
 const isStarting = ref(false)
 const errorMessage = ref('')
-const { hasLeft } = useRouteLeave(() => {
-  isStarting.value = false
-})
+const { hasLeft } = isStaying
+  ? useRouteLeave(() => {
+      isStarting.value = false
+    })
+  : { hasLeft: async () => true }
 
 // The thread's code couldn't be loaded, usually after a deploy: Nuxt then opens
 // the address as a page load (its chunk-reload plugin).
