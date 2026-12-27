@@ -127,7 +127,7 @@ test.describe('deck editor test hand (#195)', () => {
     const dialog = page.getByRole('dialog', { name: 'Test hand' })
     await expect(tiles(dialog)).toHaveCount(5)
 
-    for (const name of ['Going first (5)', 'Going second (6)', 'Draw a card', 'New hand']) {
+    for (const name of ['Going first (5)', 'Going second (6)', 'Draw a card', 'New hand', 'Close']) {
       const box = await dialog.getByRole('button', { name }).boundingBox()
       expect(box!.height, `${name} height`).toBeGreaterThanOrEqual(44)
     }
@@ -145,9 +145,22 @@ test.describe('deck editor test hand (#195)', () => {
     const overflow = await dialog.evaluate(element => [document.documentElement, element, ...element.querySelectorAll('[data-slot="body"]')]
       .map(box => box.scrollWidth - box.clientWidth))
     expect(Math.max(...overflow)).toBeLessThanOrEqual(0)
+    // Only the body scrolls, never the dialog around it.
+    expect(await dialog.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1)
+
+    // Tabbing back up the long hand never puts the focused name under the buttons.
+    const tile = tiles(dialog).last().getByRole('button')
+    await tile.focus()
+    const count = dialog.getByText('13 cards in hand · 27 left in the deck')
+    for (let index = 11; index >= 0; index--) {
+      await page.keyboard.press('Shift+Tab')
+      const focused = tiles(dialog).nth(index).getByRole('button')
+      await expect(focused).toBeFocused()
+      const [name, bar] = [await focused.boundingBox(), await count.boundingBox()]
+      expect(name!.y, `card ${index + 1}`).toBeGreaterThanOrEqual(bar!.y + bar!.height)
+    }
 
     // Escape closes only the card and returns to its tile.
-    const tile = tiles(dialog).last().getByRole('button')
     await tile.click()
     const cardDialog = page.getByRole('dialog', { name: CARD_EN.darkMagician })
     await expect(cardDialog).toBeVisible()

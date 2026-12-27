@@ -56,6 +56,8 @@ async function announce(text: string) {
 function deal() {
   state.value = dealHand(props.cards, HAND_SIZE[turn.value], props.randomInt ?? cryptoRandomInt)
   dealId.value++
+  // An empty deck announces nothing, not the last hand either.
+  announcement.value = ''
   if (deckSize.value > 0) {
     announce(t('decks.testHand.announce.dealt', {
       cards: state.value.hand.map(card => cardName(card)).join(', '),
@@ -113,13 +115,15 @@ function openCard(card: TestHandCard) {
 
 <template>
   <!-- Anchored to the top, with a header that never shrinks: the buttons stay
-       put when the hand grows a row and when it starts to scroll. -->
+       put when the hand grows a row and when it starts to scroll. The body is
+       `relative` to hold the sr-only status: outside its scroll area that
+       would let the dialog itself scroll. -->
   <UModal
     v-model:open="open"
     :title="t('decks.testHand.title')"
     :description="t('decks.testHand.description')"
     :content="{ onOpenAutoFocus }"
-    :ui="{ content: 'sm:max-w-3xl top-4 sm:top-8 translate-y-0', header: 'shrink-0' }"
+    :ui="{ content: 'sm:max-w-3xl top-4 sm:top-8 translate-y-0', header: 'shrink-0', body: 'relative', close: 'tap-target' }"
   >
     <UButton
       icon="i-lucide-shuffle"
@@ -139,8 +143,9 @@ function openCard(card: TestHandCard) {
 
       <template v-else>
         <!-- Sticks to the top of the scrolling body, over its padding: a long
-             hand still shows the buttons and what is left in the deck. -->
-        <div class="sticky -top-4 z-20 -mx-4 -mt-4 bg-default px-4 py-3 sm:-top-6 sm:-mx-6 sm:-mt-6 sm:px-6">
+             hand still shows the buttons and what is left in the deck. Not on
+             a very short screen, where it would cover the cards. -->
+        <div class="[@media(min-height:22rem)]:sticky -top-4 z-20 -mx-4 -mt-4 bg-default px-4 py-3 sm:-top-6 sm:-mx-6 sm:-mt-6 sm:px-6">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <UFieldGroup
               role="group"
@@ -210,7 +215,8 @@ function openCard(card: TestHandCard) {
               :frame="cardFrame(card)?.frame"
               :pendulum="cardFrame(card)?.pendulum"
             />
-            <!-- Always written out: a scan can be missing or fail to load. -->
+            <!-- Always written out: a scan can be missing or fail to load.
+                 The scroll margin keeps a focused name clear of the sticky bar. -->
             <p
               class="mt-1 line-clamp-2 text-xs font-medium break-words text-highlighted"
               :title="cardName(card)"
@@ -218,7 +224,7 @@ function openCard(card: TestHandCard) {
               <button
                 type="button"
                 aria-haspopup="dialog"
-                class="stretched-link inline text-left transition-colors group-hover:text-primary"
+                class="stretched-link inline text-left transition-colors group-hover:text-primary [@media(min-height:22rem)]:scroll-mt-52 sm:[@media(min-height:22rem)]:scroll-mt-32"
                 @click="openCard(card)"
               >
                 {{ cardName(card) }}
