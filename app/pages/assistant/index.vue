@@ -42,14 +42,18 @@ const newest = newestConversation(route.query)
 if (newest) {
   await navigateTo(newest, { replace: true })
 }
-// From `?new=1` the sidebar's "Assistent" leads to this same page, whose setup
-// doesn't run again. Redirected before the URL changes, so "back" leads here.
-onBeforeRouteUpdate(async (to) => {
-  if (to.query.new === undefined) {
-    await refreshConversations()
-  }
-  return newestConversation(to.query) ?? true
-})
+else {
+  // From `?new=1` the sidebar's "Assistent" leads to this same page, whose setup
+  // doesn't run again. Redirected before the URL changes, so "back" leads here.
+  // Not after the redirect above: the current route is the conversation's by
+  // then, and the guard would stay on it and undo every switch to another one.
+  onBeforeRouteUpdate(async (to) => {
+    if (to.query.new === undefined) {
+      await refreshConversations()
+    }
+    return newestConversation(to.query) ?? true
+  })
+}
 
 const { usage, isBlocked, refresh: refreshUsage } = useAssistantUsage()
 const handoff = useAssistantHandoff()
