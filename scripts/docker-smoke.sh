@@ -259,11 +259,8 @@ write_catalog_override
 compose_catalog up -d --no-build
 wait_for_login "$port"
 
-# As root first: the lock file it creates must stay usable for the app's user.
-compose_catalog exec -T -u root app sync-catalog | tee "$tmp/sync.log"
+compose_catalog exec -T app sync-catalog | tee "$tmp/sync.log"
 grep -q "$synced" "$tmp/sync.log" || fail "sync-catalog did not report the synced cards"
-[ "$(sudo stat -c %u:%g "$data/app.db.sync-lock")" = 1001:1001 ] ||
-  fail "the lock file does not belong to the app's user"
 
 echo "Two at once: one runs, the other is refused"
 compose_catalog exec -T app sync-catalog > "$tmp/first.log" 2>&1 & first=$!
@@ -275,8 +272,15 @@ cat "$tmp/first.log" "$tmp/second.log"
 [ "$failures" = 1 ] || fail "$failures of two updates at once failed, expected 1"
 grep -q 'already running' "$tmp/first.log" "$tmp/second.log" || fail "the second update does not say why"
 
-echo "A killed update does not block the next one"
-compose_catalog exec -T app sh -c 'sync-catalog & sleep 2; kill -9 $!; sync-catalog' | tee "$tmp/sync.log"
+echo "An update that was killed halfway does not block the next one"
+compose_catalog exec -T app sync-catalog > "$tmp/killed.log" 2>&1 & killed=$!
+sleep 3
+compose_catalog kill app
+if wait "$killed"; then fail "the update survived the kill"; fi
+cat "$tmp/killed.log"
+compose_catalog up -d --no-build
+wait_for_login "$port"
+compose_catalog exec -T app sync-catalog | tee "$tmp/sync.log"
 grep -q "$synced" "$tmp/sync.log" || fail "no update after a killed one"
 
 if compose_catalog logs --no-color app | grep -F '[catalog]'; then

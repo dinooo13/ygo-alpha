@@ -1,6 +1,6 @@
 // Made-up card data in place of YGOPRODeck and the German card data repo, for
 // trying a catalog update without fetching the real thing. Loaded into the
-// built app or its `sync-catalog` command, which stay as they are:
+// built app, which stays as it is:
 //
 //   NODE_OPTIONS=--import=$PWD/scripts/fake-card-sources.mjs node .output/server/index.mjs
 //

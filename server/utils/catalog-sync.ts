@@ -1,3 +1,4 @@
+import { setImmediate } from 'node:timers/promises'
 import { and, eq, inArray, isNotNull } from 'drizzle-orm'
 import { foldCardName } from '../../shared/card-name-fold'
 import type { useDb } from '../db'
@@ -126,6 +127,8 @@ export async function syncCatalog(
 
     for (const batch of chunkRows(mapped, CHUNK_SIZE)) {
       upsertChunk(db, batch)
+      // Answer waiting requests: the whole catalog takes many seconds.
+      await setImmediate()
     }
 
     const retirement = applyCatalogRetirement(db, {

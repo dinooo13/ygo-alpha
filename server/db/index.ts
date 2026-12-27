@@ -5,19 +5,12 @@ import { drizzle } from 'drizzle-orm/better-sqlite3'
 import * as schema from './schema'
 
 let sqlite: Database.Database | undefined
-let dbInstance: ReturnType<typeof openDb> | undefined
+let dbInstance: ReturnType<typeof drizzle<typeof schema>> | undefined
 
 export function resolveDbPath(): string {
   const config = useRuntimeConfig()
   const dbFilePath = config.dbFilePath || './data/app.db'
   return resolve(dbFilePath)
-}
-
-/** Opens a database file for the app (or a command, server/commands). */
-export function openDb(path: string, options?: Database.Options) {
-  const client = new Database(path, options)
-  client.pragma('journal_mode = WAL')
-  return drizzle(client, { schema })
 }
 
 /**
@@ -28,8 +21,9 @@ export function useDb() {
   if (!dbInstance) {
     const dbPath = resolveDbPath()
     mkdirSync(dirname(dbPath), { recursive: true })
-    dbInstance = openDb(dbPath)
-    sqlite = dbInstance.$client
+    sqlite = new Database(dbPath)
+    sqlite.pragma('journal_mode = WAL')
+    dbInstance = drizzle(sqlite, { schema })
   }
   return dbInstance
 }

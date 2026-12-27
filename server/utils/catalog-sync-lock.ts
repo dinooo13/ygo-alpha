@@ -1,4 +1,3 @@
-import { chownSync, statSync } from 'node:fs'
 import Database from 'better-sqlite3'
 import { createError } from 'h3'
 import type { useDb } from '../db'
@@ -10,7 +9,7 @@ type Db = ReturnType<typeof useDb>
  * `catalog_sync_running` while another one holds it (ADR 0040).
  *
  * The lock is an exclusive SQLite lock on an empty file next to the database,
- * so it also covers other processes (`sync-catalog`). The operating system
+ * so it also covers another process on the same database. The operating system
  * drops it when its process ends, however that happens: an update that was
  * killed never blocks the next one. The file itself stays and means nothing.
  */
@@ -26,14 +25,10 @@ export async function withCatalogSyncLock<T>(db: Db, update: () => Promise<T>): 
 
 function acquireLock(database: Database.Database): Database.Database {
   // An in-memory database (tests) has no other process to keep out.
-  const lock = new Database(database.memory ? ':memory:' : `${database.name}.sync-lock`, { timeout: 0 })
+  // The short wait settles a tie: without it, two that start at the same
+  // instant can refuse each other.
+  const lock = new Database(database.memory ? ':memory:' : `${database.name}.sync-lock`, { timeout: 100 })
   try {
-    // Started as root (`docker exec -u root`), the file must stay usable for
-    // the app's own user.
-    if (!database.memory && process.getuid?.() === 0) {
-      const { uid, gid } = statSync(database.name)
-      chownSync(lock.name, uid, gid)
-    }
     lock.exec('BEGIN EXCLUSIVE')
     return lock
   }

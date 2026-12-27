@@ -8,6 +8,7 @@
 // counted against the API rate limit) and streamed, reading only `de/`.
 import { Readable } from 'node:stream'
 import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web'
+import { setImmediate } from 'node:timers/promises'
 import { and, desc, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm'
 import { foldCardName } from '../../shared/card-name-fold'
 import type { AppLocale } from '../../shared/locale'
@@ -323,6 +324,8 @@ export async function syncCardTranslations(
             .run()
         }
       })
+      // Answer waiting requests, as in `syncCatalog`.
+      await setImmediate()
     }
 
     // Files that disappeared upstream (or cards that lost their Konami id).

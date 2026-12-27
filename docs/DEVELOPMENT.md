@@ -836,7 +836,6 @@ server/
   db/                 # Drizzle schema, DB client, and migrations
   plugins/            # Nitro plugins, including automatic migrations
   utils/              # Server-side utilities, including Better Auth setup
-  commands/           # sync-catalog for the Docker image (ADR 0040)
   tasks/              # Nitro tasks, including the catalog:sync import job
 tests/nuxt/           # Vitest unit/component tests
 e2e/                  # Playwright end-to-end tests
