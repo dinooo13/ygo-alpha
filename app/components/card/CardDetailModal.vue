@@ -26,7 +26,7 @@
  * - No source credit for the German texts in the UI (#87, ADR 0017).
  */
 import { cardFrame } from '~~/shared/card-frame'
-import { CARD_LEVEL_ICON, cardLevel } from '~/utils/card-level'
+import { cardLevel } from '~/utils/card-level'
 import type { CardDetailPreview, CardDetailSummary, CardDetailVariant } from '~/utils/card-detail'
 import { formatCardStat } from '~~/shared/card-stats'
 import { rarityLabel } from '~~/shared/rarity'
@@ -154,10 +154,9 @@ const hasDates = computed(() => Boolean(detail.value?.card.tcgDate || detail.val
           v-if="level"
           class="inline-flex items-center gap-1 text-xs font-medium text-toned"
         >
-          <UIcon
-            :name="CARD_LEVEL_ICON[level.kind]"
+          <CardLevelIcon
+            :kind="level.kind"
             class="size-3.5 text-secondary"
-            aria-hidden="true"
           />
           {{ cardLevelLabel(shown) }}
         </span>

@@ -25,10 +25,3 @@ export function cardLevel(card: CardLevelFields): CardLevel | null {
   }
   return { kind: /\bxyz\b/i.test(card.type) ? 'rank' : 'level', value: card.level }
 }
-
-/** Icon per kind: the star for Level and Rank (as on the card frame), a link icon for Link. */
-export const CARD_LEVEL_ICON: Record<CardLevelKind, string> = {
-  level: 'i-lucide-star',
-  rank: 'i-lucide-star',
-  link: 'i-lucide-link',
-}

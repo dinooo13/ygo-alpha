@@ -25,7 +25,7 @@ export default defineNuxtConfig({
   // @nuxt/icon 2.6.2 + @iconify/vue 5.0.5 that fetch skips our own
   // /api/_nuxt_icon and goes to api.iconify.design, which the CSP's
   // `connect-src 'self'` blocks: the icons stayed blank. The scan also reads
-  // .ts files (app/utils/card-level.ts names icons); its default is .vue only.
+  // .ts files, for icons a util or composable names; its default is .vue only.
   icon: {
     clientBundle: {
       scan: {

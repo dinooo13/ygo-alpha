@@ -4,7 +4,7 @@ import { isCardKind } from '~~/shared/card-kind'
 import type { CardKind } from '~~/shared/card-kind'
 import { isPreviousHistoryEntry } from '~/utils/history-entry'
 import { csvQueryValue as csv, queryList } from '~/utils/query-list'
-import { CARD_LEVEL_ICON, cardLevel } from '~/utils/card-level'
+import { cardLevel } from '~/utils/card-level'
 import type { CardDetailSummary } from '~/utils/card-detail'
 
 interface CatalogFacets {
@@ -442,10 +442,9 @@ async function onAddedToInventory() {
                 v-if="cardLevel(card)"
                 class="inline-flex items-center gap-1 font-numeric text-[0.6875rem] font-semibold tracking-[0.04em] text-toned tabular-nums"
               >
-                <UIcon
-                  :name="CARD_LEVEL_ICON[cardLevel(card)!.kind]"
+                <CardLevelIcon
+                  :kind="cardLevel(card)!.kind"
                   class="size-3 text-secondary"
-                  aria-hidden="true"
                 />
                 {{ cardLevelLabel(card) }}
               </span>
