@@ -136,6 +136,10 @@ describe('migration 0019: printings in the inventory (#176, ADR 0034)', () => {
     const sqlite = databaseBefore()
     seed(sqlite)
     applyPrintingsMigration(sqlite)
+    // The sync writes today's columns, so it needs the later migrations too.
+    for (const entry of journal.filter(entry => entry.idx > PRINTINGS_IDX)) {
+      sqlite.exec(migrationSql(entry))
+    }
     const before = ownedRows(sqlite)
     const db = drizzle(sqlite, { schema })
 

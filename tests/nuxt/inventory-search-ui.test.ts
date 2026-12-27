@@ -44,6 +44,7 @@ function stubOverlayFetch() {
           linkval: null,
           scale: null,
           linkMarkers: null,
+          typeLine: null,
           banlistInfo: null,
           cardPrices: null,
           tcgDate: '2002-03-08',

@@ -128,6 +128,15 @@ describe('catalog fixture translations', () => {
     expect(printing.map(row => [row.setCode, row.setId])).toEqual([['BLAR-EN10K', 'battles-of-legend-armageddon']])
   })
 
+  it('gives every active monster its type line, and no other card one (ADR 0038)', () => {
+    for (const card of CATALOG_FIXTURE_CARDS) {
+      expect(card.typeLine?.[0] ?? null, card.name).toBe(card.type.endsWith('Monster') ? card.race : null)
+    }
+    for (const card of CATALOG_FIXTURE_RETIRED_CARDS) {
+      expect(card.typeLine, card.name).toBeNull()
+    }
+  })
+
   it('gives every fixture card a Konami id and a folded search name', () => {
     for (const card of CATALOG_FIXTURE_CARDS) {
       expect(card.konamiId).toEqual(expect.any(Number))

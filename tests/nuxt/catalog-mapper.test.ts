@@ -93,6 +93,15 @@ describe('mapCardToRows', () => {
     expect(mapCardToRows({ ...darkMagicianFixture, level: 0 }, SYNCED_AT).card.level).toBe(0)
   })
 
+  it('stores the monster type line, and null when there is none', () => {
+    const typeLine = (typeline?: string[] | null) => mapCardToRows({ ...darkMagicianFixture, typeline }, SYNCED_AT).card.typeLine
+
+    expect(typeLine(['Dragon', 'Synchro', 'Effect'])).toEqual(['Dragon', 'Synchro', 'Effect'])
+    expect(typeLine()).toBeNull()
+    expect(typeLine(null)).toBeNull()
+    expect(typeLine([''])).toBeNull()
+  })
+
   it('dedupes a shared set name across two cards into one set with two printings', () => {
     const mappedDarkMagician = mapCardToRows(darkMagicianFixture, SYNCED_AT)
     const mappedPotOfGreed = mapCardToRows(potOfGreedFixture, SYNCED_AT)
