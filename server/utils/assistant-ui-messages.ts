@@ -511,8 +511,6 @@ export interface AssistantTurnRequest {
   text: string
   /** submit: the photos, sent to the model in this turn only. */
   images: AssistantTurnImage[]
-  /** The model the user picked; checked against the configured list by the endpoint. Missing = the default model. */
-  model?: string
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -549,12 +547,8 @@ export function validateAssistantTurnRequest(body: unknown): AssistantTurnReques
   if (trigger !== 'submit-message' && trigger !== 'regenerate-message') {
     badRequest('trigger must be "submit-message" or "regenerate-message"')
   }
-  if (body.model !== undefined && body.model !== null && (typeof body.model !== 'string' || body.model.trim() === '')) {
-    badRequest('model must be a non-empty string')
-  }
-  const model = typeof body.model === 'string' ? { model: body.model.trim() } : {}
   if (trigger === 'regenerate-message') {
-    return { trigger, text: '', images: [], ...model }
+    return { trigger, text: '', images: [] }
   }
 
   const message = body.message
@@ -610,7 +604,7 @@ export function validateAssistantTurnRequest(body: unknown): AssistantTurnReques
   }
 
   const clientMessageId = typeof message.id === 'string' && UUID_PATTERN.test(message.id) ? message.id : undefined
-  return { trigger, ...(clientMessageId ? { clientMessageId } : {}), text, images, ...model }
+  return { trigger, ...(clientMessageId ? { clientMessageId } : {}), text, images }
 }
 
 /** A new message id: the client's when it is a free UUID, else a server one. */

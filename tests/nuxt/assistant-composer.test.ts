@@ -152,16 +152,6 @@ describe('AssistantComposer', () => {
     expect(sendButton(component)).toBeTruthy()
   })
 
-  it('offers the model picker only with more than one model', async () => {
-    const single = await mountSuspended(AssistantComposer, { props: { models: ['mimo-v2.6-pro'], model: 'mimo-v2.6-pro' } })
-    expect(single.find('[data-testid="assistant-model-select"]').exists()).toBe(false)
-
-    const multiple = await mountSuspended(AssistantComposer, { props: { models: ['mimo-v2.6-pro', 'deepseek-v4.1-flash', 'some-new-model'], model: 'deepseek-v4.1-flash' } })
-    const select = multiple.find('[data-testid="assistant-model-select"]')
-    expect(select.attributes('aria-label')).toBe('Modell')
-    expect(select.text()).toContain('DeepSeek v4.1 Flash')
-  })
-
   it('offers no dictation even when the browser supports Web Speech', async () => {
     vi.stubGlobal('SpeechRecognition', vi.fn())
     vi.stubGlobal('webkitSpeechRecognition', vi.fn())

@@ -15,10 +15,10 @@ import { setTestLocale } from './fixtures/locale'
 import { conversationSummary, pendingAction, postedBody, searchConversation, textAnswer, uiStreamResponse } from './fixtures/assistant-ui'
 
 function fakeStatus(overrides: Partial<AssistantStatus> = {}): AssistantStatus {
-  return { enabled: true, provider: 'fake', model: 'fake', models: ['fake'], defaultModel: 'fake', chat: true, vision: true, visionModel: null, ...overrides }
+  return { enabled: true, provider: 'fake', model: 'fake', chat: true, vision: true, visionModel: null, ...overrides }
 }
 
-const DISABLED_STATUS: AssistantStatus = { enabled: false, provider: null, model: null, models: [], defaultModel: null, chat: false, vision: false, visionModel: null }
+const DISABLED_STATUS: AssistantStatus = { enabled: false, provider: null, model: null, chat: false, vision: false, visionModel: null }
 
 const state = vi.hoisted(() => ({
   status: null as AssistantStatus | null,
@@ -231,21 +231,6 @@ describe('assistant chat page', () => {
     const page = await mountInApp(AssistantConversationPage)
     await flushPromises()
     expect(page.text()).toContain('No messages yet — tell the assistant what it should do for you.')
-  })
-
-  it('offers the model picker only when the server lists more than one model', async () => {
-    stubConversation(conversationSummary(), [])
-    const single = await mountInApp(AssistantConversationPage)
-    await flushPromises()
-    expect(single.find('[data-testid="assistant-model-select"]').exists()).toBe(false)
-
-    state.status = fakeStatus({ models: ['mimo-v2.6-pro', 'glm-5.3-flash'], defaultModel: 'mimo-v2.6-pro', model: 'mimo-v2.6-pro' })
-    const multiple = await mountInApp(AssistantConversationPage)
-    await flushPromises()
-    const select = multiple.find('[data-testid="assistant-model-select"]')
-    expect(select.exists()).toBe(true)
-    expect(select.attributes('aria-label')).toBe('Modell')
-    expect(select.text()).toContain('MiMo v2.6 Pro')
   })
 })
 

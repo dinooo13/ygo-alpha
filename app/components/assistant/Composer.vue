@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { ChatStatus } from 'ai'
-import { assistantModelLabel } from '~/utils/assistant-models'
 import {
   ASSISTANT_MESSAGE_IMAGES_MAX,
   ASSISTANT_MESSAGE_TEXT_MAX,
@@ -12,12 +11,9 @@ const props = withDefaults(defineProps<{
   status?: ChatStatus
   /** "Abbrechen" was pressed and the stopped turn is being fetched again. */
   cancelling?: boolean
-  /** The models the user may pick from; the picker only shows with more than one. */
-  models?: string[]
 }>(), {
   status: 'ready',
   cancelling: false,
-  models: () => [],
 })
 
 const emit = defineEmits<{
@@ -25,9 +21,6 @@ const emit = defineEmits<{
   stop: []
   retry: []
 }>()
-
-/** The picked model id (the picker's `v-model`). */
-const model = defineModel<string | null>('model', { default: null })
 
 const { t } = useI18n()
 
@@ -73,8 +66,6 @@ const submitLabel = computed(() => {
       return t('assistant.composer.send')
   }
 })
-
-const modelItems = computed(() => props.models.map(id => ({ label: assistantModelLabel(id), value: id })))
 
 // --- Images: max 6, resized client-side to ≤1280px JPEG q0.85 -------------
 
@@ -306,23 +297,6 @@ function onSubmitClick(event: MouseEvent) {
             :disabled="!canAddImage"
             class="tap-target"
             @click="galleryInput?.click()"
-          />
-
-          <!-- Only when the server offers more than one model; the choice
-               is remembered on this device (see ChatThread.vue). -->
-          <USelect
-            v-if="models.length > 1"
-            :model-value="model ?? undefined"
-            :items="modelItems"
-            :aria-label="t('assistant.composer.model')"
-            icon="i-lucide-cpu"
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            :disabled="isBusy"
-            class="max-w-48 min-w-0"
-            data-testid="assistant-model-select"
-            @update:model-value="(id: string) => { model = id }"
           />
         </div>
 

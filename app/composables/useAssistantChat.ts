@@ -6,8 +6,6 @@ import type { AssistantUIConversation, AssistantUIMessage, AssistantUIMessagePar
 import { assistantChatErrorCode, assistantChatErrorParams, isAssistantConnectionError, isAssistantHttpError } from '~/utils/assistant-chat-error'
 
 export interface UseAssistantChatOptions {
-  /** The model the next turn should use (the picker's choice), read when a message is sent; undefined = the server's default. */
-  model?: () => string | undefined
   /** After every turn, however it ended: the conversation's title and position in the list may have changed. */
   onTurnEnd?: () => void | Promise<void>
   /** The model named the conversation after a turn (#129): its title changed. */
@@ -100,17 +98,13 @@ export function useAssistantChat(conversationId: string, options: UseAssistantCh
     generateId: newMessageId,
     transport: new DefaultChatTransport<AssistantUIMessage>({
       api: `/api/assistant/chat/${conversationId}/stream`,
-      prepareSendMessagesRequest: ({ messages, trigger, messageId }) => {
-        const model = options.model?.()
-        return {
-          body: {
-            trigger,
-            ...(messageId ? { messageId } : {}),
-            ...(trigger === 'submit-message' ? { message: messages.at(-1) } : {}),
-            ...(model ? { model } : {}),
-          },
-        }
-      },
+      prepareSendMessagesRequest: ({ messages, trigger, messageId }) => ({
+        body: {
+          trigger,
+          ...(messageId ? { messageId } : {}),
+          ...(trigger === 'submit-message' ? { message: messages.at(-1) } : {}),
+        },
+      }),
     }),
     onFinish: ({ isAbort, isError, isDisconnect, message }) => {
       void afterTurn(isAbort, message, isError || isDisconnect)
