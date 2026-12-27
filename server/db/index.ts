@@ -7,7 +7,7 @@ import * as schema from './schema'
 let sqlite: Database.Database | undefined
 let dbInstance: ReturnType<typeof drizzle<typeof schema>> | undefined
 
-function resolveDbPath(): string {
+export function resolveDbPath(): string {
   const config = useRuntimeConfig()
   const dbFilePath = config.dbFilePath || './data/app.db'
   return resolve(dbFilePath)
