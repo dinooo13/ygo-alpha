@@ -7,6 +7,7 @@
     "dev": "nuxt dev",
     "dev:agent": "NUXT_PUBLIC_BETTER_AUTH_URL=http://localhost:${PORT:-3400} NUXT_DB_FILE_PATH=.agent/app.db NUXT_E2E_SEED_CATALOG=1 NUXT_ASSISTANT_PROVIDER=fake NUXT_ASSISTANT_PRICES='{\"*\":{\"input\":1,\"cachedInput\":0.1,\"output\":2}}' NUXT_ASSISTANT_LIMITS_BUDGET_5H=${NUXT_ASSISTANT_LIMITS_BUDGET_5H-0.05} NUXT_ASSISTANT_LIMITS_BUDGET_WEEK=${NUXT_ASSISTANT_LIMITS_BUDGET_WEEK-5} NUXT_ASSISTANT_LIMITS_BUDGET_MONTH=${NUXT_ASSISTANT_LIMITS_BUDGET_MONTH-50} NUXT_INVITE_CODE= nuxt dev --port ${PORT:-3400} --strictPort --no-takeover --no-tui",
     "seed:demo": "node scripts/seed-demo.mjs",
+    "artwork:copy": "node scripts/copy-card-artwork.mjs",
     "generate": "nuxt generate",
     "lint": "eslint .",
     "typecheck": "nuxt typecheck",
