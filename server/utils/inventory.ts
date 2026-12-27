@@ -647,22 +647,23 @@ export function validateInventoryDeleteInput(body: unknown): string[] {
 
 /**
  * Deletes whole rows in one transaction (all or nothing): if one of them is
- * gone or belongs to another user, none is deleted.
+ * gone or belongs to another user, none is deleted and the error names it.
  */
 export function deleteOwnedCards(db: Db, userId: string, ids: string[]): InventoryDeleteResult {
   return db.transaction((tx) => {
     const deleted = tx
       .delete(ownedCard)
       .where(and(eq(ownedCard.userId, userId), inArray(ownedCard.id, ids)))
-      .returning({ quantity: ownedCard.quantity })
+      .returning({ id: ownedCard.id, quantity: ownedCard.quantity })
       .all()
 
     if (deleted.length !== ids.length) {
+      const found = new Set(deleted.map(row => row.id))
       // Throwing rolls the transaction back.
       throw createError({
         statusCode: 404,
         statusMessage: 'Some owned cards were not found',
-        data: { code: 'owned_cards_not_found' },
+        data: { code: 'owned_cards_not_found', params: { ids: ids.filter(id => !found.has(id)) } },
       })
     }
 

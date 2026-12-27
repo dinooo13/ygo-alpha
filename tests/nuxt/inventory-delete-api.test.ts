@@ -59,7 +59,7 @@ describe('deleteOwnedCards', () => {
     const foreign = await own('user-b', darkMagician, 2)
 
     expect(() => deleteOwnedCards(db, 'user-a', [mine, foreign]))
-      .toThrow(expect.objectContaining({ statusCode: 404, data: { code: 'owned_cards_not_found' } }))
+      .toThrow(expect.objectContaining({ statusCode: 404, data: { code: 'owned_cards_not_found', params: { ids: [foreign] } } }))
     expect(rowIds()).toEqual([mine, foreign].sort())
   })
 

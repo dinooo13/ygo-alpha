@@ -12,7 +12,7 @@
       "quantity_invalid": "Die Anzahl muss eine ganze Zahl ab 1 sein.",
       "quantity_too_large": "Die Anzahl darf höchstens {max} betragen.",
       "owned_card_not_found": "Diese Karte ist nicht mehr in deinem Inventar.",
-      "owned_cards_not_found": "Einige ausgewählte Einträge gibt es nicht mehr. Wähle bitte neu aus.",
+      "owned_cards_not_found": "Einige Einträge gab es nicht mehr. Es wurde nichts gelöscht, die übrigen sind noch ausgewählt.",
       "too_many_entries_to_delete": "Bitte höchstens {max} Einträge auf einmal löschen.",
       "items_invalid": "Einige Zeilen sind ungültig.",
       "too_many_lines": "Bitte höchstens {max} verschiedene Karten auf einmal auswerten.",

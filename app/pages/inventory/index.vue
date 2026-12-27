@@ -6,7 +6,7 @@ import type { InventorySearchFilters } from '~/components/inventory/InventorySea
 import type { MoveEntry } from '~/components/inventory/MoveCopiesModal.vue'
 import type { CardDetailPreview, CardDetailSummary, OwnedPrinting } from '~/utils/card-detail'
 import type { InventorySearchResultItem } from '~/utils/inventory-search-result'
-import { apiErrorCode } from '~/utils/card-entry'
+import { apiErrorCode, apiErrorParams } from '~/utils/card-entry'
 import { isPreviousHistoryEntry } from '~/utils/history-entry'
 import { csvQueryValue, queryList } from '~/utils/query-list'
 import { printingLabel } from '~~/shared/printing'
@@ -441,11 +441,13 @@ async function refreshAll() {
 // After each write in the detail panel: one refresh of everything behind it
 // once a burst of edits ("+ + +") has settled.
 let refreshTimer: ReturnType<typeof setTimeout> | undefined
-function scheduleRefresh() {
+function scheduleRefresh(catalogCardId: number) {
   clearTimeout(refreshTimer)
   refreshTimer = setTimeout(() => {
     refreshTimer = undefined
     refreshAll()
+    // A failed load keeps the rows as they were selected.
+    refreshSelected(catalogCardId).catch(() => {})
   }, 150)
 }
 onBeforeUnmount(() => {
@@ -607,14 +609,20 @@ async function onMoved() {
   await refreshAll()
 }
 
-// The rows on the page are newer than what was selected (a quantity changed
-// in the detail panel), so "Löschen" asks about the copies there are now.
-watch(items, (rows) => {
-  const changed = rows.filter(row => selection.value[row.id])
-  if (changed.length > 0) {
-    selection.value = { ...selection.value, ...Object.fromEntries(changed.map(row => [row.id, row])) }
+// The detail panel can change or remove a card's selected rows, also ones that
+// aren't on the shown page (an edited row jumps to the first one). They are
+// loaded again, so "Löschen" asks about the copies there are now.
+async function refreshSelected(catalogCardId: number) {
+  if (!Object.values(selection.value).some(row => row.catalogCardId === catalogCardId)) {
+    return
   }
-})
+  const { items: rows } = await $fetch<{ items: InventoryItem[] }>('/api/inventory', { query: { catalogCardId, pageSize: 100 } })
+  const current = new Map(rows.map(row => [row.id, row]))
+  selection.value = Object.fromEntries(Object.values(selection.value)
+    .map(row => row.catalogCardId === catalogCardId ? current.get(row.id) : row)
+    .filter(row => row !== undefined)
+    .map(row => [row.id, row]))
+}
 
 const { confirm } = useConfirm()
 const toast = useToast()
@@ -653,8 +661,11 @@ async function deleteSelection() {
   }
   catch (error) {
     toast.add({ title: apiError(error, 'inventory.delete.failed'), color: 'error' })
-    // Rows are gone (deleted in another tab): show what is left.
+    // Rows deleted elsewhere have no checkbox any more: only they leave the
+    // selection, so the rest can be deleted.
     if (apiErrorCode(error) === 'owned_cards_not_found') {
+      const missing = apiErrorParams(error).ids as string[]
+      selection.value = Object.fromEntries(Object.entries(selection.value).filter(([id]) => !missing.includes(id)))
       await refreshAll()
     }
   }
@@ -1029,7 +1040,7 @@ async function deleteSelection() {
           :card-label="detailCardLabel(card)"
           :collections="collectionOptions"
           :focus-row-id="shownDetail.focusRowId"
-          :after-write="scheduleRefresh"
+          :after-write="() => scheduleRefresh(shownDetail!.cardId)"
           @printings="ownedPrintings = $event"
         />
       </template>
