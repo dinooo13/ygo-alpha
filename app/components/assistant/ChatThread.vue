@@ -31,6 +31,9 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
+/** The budget refused the turn: it ends like a completed one, but there is no answer to announce. */
+let isRefused = false
+
 const composer = useTemplateRef<{ restoreDraft: (draft: AssistantDraft) => void }>('composer')
 const { usage, isBlocked, refresh: refreshUsage, markBlocked } = useAssistantUsage()
 
@@ -53,6 +56,7 @@ const {
   onTitleChange: () => emit('titleChange'),
   onUsage: refreshUsage,
   onBudgetExhausted: ({ draft, resetsAt }) => {
+    isRefused = true
     markBlocked(resetsAt)
     if (draft) {
       composer.value?.restoreDraft(draft)
@@ -73,9 +77,14 @@ function canRegenerate(message: AssistantUIMessage): boolean {
     && message.parts.every(part => part.type !== 'data-action' || actionView(part.data).status === 'pending')
 }
 
+/** False for an answer that broke off before its first part: the client keeps it, the server doesn't store it. */
+function hasContent(message: AssistantUIMessage): boolean {
+  return message.parts.some(part => part.type !== 'step-start')
+}
+
 type TurnNotice = { kind: 'error' | 'cancelled' | 'unanswered', text: string, canRetry: boolean }
 
-/** How the thread's last turn ended, when that wasn't with an answer. Also for a question that was stored but never answered: its retry must not depend on an error, which a reload or a refused retry clears. */
+/** How the thread's last turn ended, when that wasn't with an answer. Also for a question that was stored but never answered (or only with an empty message): its retry must not depend on an error, which a reload or a refused retry clears. */
 const lastTurnNotice = computed<TurnNotice | null>(() => {
   const last = lastMessage.value
   if (isTurnRunning.value || isCancelling.value || !last) {
@@ -84,7 +93,7 @@ const lastTurnNotice = computed<TurnNotice | null>(() => {
   if (errorText.value !== '') {
     return { kind: 'error', text: errorText.value, canRetry: !isBlocked.value }
   }
-  return last.role === 'user'
+  return last.role === 'user' || (!hasContent(last) && !last.metadata?.cancelled)
     ? { kind: 'unanswered', text: t('assistant.thread.unanswered'), canRetry: !isBlocked.value }
     : null
 })
@@ -138,10 +147,11 @@ function textOf(message: AssistantUIMessage): string {
 const announcement = ref('')
 watch(status, (now, before) => {
   if (now === 'submitted' || now === 'streaming') {
+    isRefused = false
     announcement.value = t('assistant.thread.answering')
   }
   else if (before === 'submitted' || before === 'streaming') {
-    announcement.value = now === 'error' ? '' : t(isCancelling.value ? 'assistant.thread.cancelled' : 'assistant.thread.answered')
+    announcement.value = now === 'error' || isRefused ? '' : t(isCancelling.value ? 'assistant.thread.cancelled' : 'assistant.thread.answered')
   }
 })
 
