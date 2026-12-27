@@ -49,6 +49,12 @@ export default defineNuxtRouteMiddleware(async (to, from) => {
     return
   }
 
+  // A check that failed says nothing about the session, so it doesn't sign the
+  // user out: if the session is gone, the page's API calls answer 401.
+  if (import.meta.client && session === undefined) {
+    return
+  }
+
   if (!session) {
     return navigateTo({ path: '/login', query: { redirect: to.fullPath } })
   }

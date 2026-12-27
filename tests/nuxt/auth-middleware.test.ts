@@ -70,6 +70,15 @@ describe('auth route middleware', () => {
     })
   })
 
+  it('goes on when the session check itself fails', async () => {
+    await withoutHydration(async () => {
+      vi.mocked(getAuthSession).mockResolvedValueOnce(undefined)
+
+      expect(await runMiddleware('/catalog', '/decks')).toBeUndefined()
+      expect(navigateToMock).not.toHaveBeenCalled()
+    })
+  })
+
   // #148: filters and `?card=` overlays stay on a page whose access was
   // already checked; the page's next 401 catches an ended session instead.
   it('skips the session check on a query-only client navigation', async () => {
