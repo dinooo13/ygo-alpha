@@ -141,7 +141,8 @@ leaves the app on English card data.
 the browser ([ADR 0038](adr/0038-drawn-printing-cards.md)): a half-size WebP subset
 of the [yugioh-card](https://github.com/kooriookami/yugioh-card) assets from one
 pinned commit, plus our German attribute icons. Source and licence are in its
-`NOTICE.md`. The files are generated and committed; to rebuild them:
+`NOTICE.md`. The files are generated and committed; to rebuild them (Node.js 22.18
+or newer, the script imports a TypeScript file):
 
 ```bash
 pnpm exec playwright install chromium   # once

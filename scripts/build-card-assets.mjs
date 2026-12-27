@@ -3,7 +3,7 @@
 // browser needs to draw a printing, as half-size WebP from a pinned commit of
 // the yugioh-card repository, plus our German attribute icons.
 //
-// Usage: pnpm assets:cards            (needs the network and Playwright's Chromium)
+// Usage: pnpm assets:cards   (needs the network, Playwright's Chromium and Node 22.18+)
 //
 // The output is committed. A run that finds a manifest checks every download
 // against it. It also writes a contact sheet to the temp folder, to look at

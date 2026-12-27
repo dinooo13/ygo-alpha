@@ -155,6 +155,7 @@ describe('canDrawPrintingCard', () => {
     ['a Skill Card', source(ID.kuriboh, { type: 'Skill Card', frameType: 'skill' })],
     ['a Token', source(ID.kuriboh, { type: 'Token', frameType: 'token' })],
     ['a Link Monster whose arrows don\'t match its rating', source(ID.decodeTalker, { linkval: 4 })],
+    ['a Link Monster with an arrow listed twice', source(ID.decodeTalker, { linkMarkers: ['Top', 'Top', 'Bottom-Right'] })],
     ['a Link Monster without arrows', source(ID.decodeTalker, { linkMarkers: null })],
     ['a Link Pendulum Monster', source(ID.oddEyesPendulumDragon, { frameType: 'link_pendulum' })],
     ['a card without artwork', { ...source(ID.kuriboh), images: [] }],

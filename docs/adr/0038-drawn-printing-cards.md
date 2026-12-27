@@ -67,8 +67,9 @@ What we checked before deciding:
    German uses the words Konami prints, through the i18n catalogues.
 6. **Artwork from our own site.** A route for signed-in users serves the
    primary artwork from a folder next to the database and fetches a missing
-   one once from YGOPRODeck, for known catalog ids only. Copying all of them
-   ahead of time is possible, not required. `data/` survives deploys
+   one once from YGOPRODeck, for known catalog ids only. A script copies
+   all of them once, ahead of time; the operator runs it, and the route covers
+   cards added later. `data/` survives deploys
    ([0028](0028-plesk-deployment.md)) and is the volume of the Docker image.
 7. **Drawn cards are cached in the browser** (Cache API, a limited number).
    The key contains the card, language, set code and a hash of everything
@@ -102,8 +103,11 @@ What we checked before deciding:
   accepted knowingly; `public/card-assets/NOTICE.md` names the source, the
   licence and the open question.
 - Monsters can't be drawn until a catalog sync has run after the deploy. A
-  retired card ([0019](0019-retired-catalog-cards.md)) never gets a type line,
-  so a retired monster keeps the standard image.
+  monster that was retired ([0019](0019-retired-catalog-cards.md)) before that
+  sync gets no type line and keeps the standard image.
+- A drawn card is as correct as the catalog. YGOPRODeck leaves a word out of a
+  few type lines (Scapeghost lacks "Flip") and has a wrong Pendulum Scale for
+  D/D/D Vice King Requiem. We don't keep a list of corrections.
 - The set code is the one in the catalog, which is English, also on a German
   card (`LOB-EN001`, not `LOB-DE001`).
 - All printings of a card show its primary artwork, also when the real one has
