@@ -81,7 +81,7 @@ const TYPE_LINE_KEYS: Record<string, string> = {
 }
 
 function linkArrows(card: PrintingCard): number[] {
-  return (card.linkMarkers ?? []).map(marker => LINK_ARROWS.indexOf(marker) + 1).filter(arrow => arrow > 0)
+  return [...new Set(card.linkMarkers)].map(marker => LINK_ARROWS.indexOf(marker) + 1).filter(arrow => arrow > 0)
 }
 
 /**
