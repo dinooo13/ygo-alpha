@@ -1,6 +1,8 @@
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { useDb } from '../db'
+import { seedArtworkFixture } from '../db/fixtures/artwork-fixture'
 import { seedCatalogFixture } from '../db/fixtures/catalog-fixture'
+import { artworkDir } from '../utils/card-artwork'
 import { backfillCatalogNameSearch } from '../utils/catalog-sync'
 import { seedBuiltinFormats } from '../utils/rule-formats'
 
@@ -14,7 +16,8 @@ import { seedBuiltinFormats } from '../utils/rule-formats'
  *
  * When `e2eSeedCatalog` is explicitly enabled (Playwright's webServer sets
  * NUXT_E2E_SEED_CATALOG=1), also upserts the small deterministic E2E catalog
- * fixture so E2E specs can search/filter a known set of cards. This never
+ * fixture so E2E specs can search/filter a known set of cards, and writes a
+ * placeholder for each of its artworks, so none is ever fetched. This never
  * runs in normal dev/production startups.
  */
 export default defineNitroPlugin(() => {
@@ -29,5 +32,6 @@ export default defineNitroPlugin(() => {
   // string default.
   if (String(useRuntimeConfig().e2eSeedCatalog) === '1') {
     seedCatalogFixture(db)
+    seedArtworkFixture(artworkDir())
   }
 })
