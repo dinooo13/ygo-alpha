@@ -147,8 +147,25 @@ describe('AssistantActionCard', () => {
     expect(rowsOf(component)).toEqual([
       'Dark Magician LC01-EN004 (QCScR) · Box 1 | ×1',
       'Pot of Greed Unbekannte Sammlung | ×1',
-      'Kuriboh | ×1',
+      'Kuriboh Ohne Sammlung | ×1',
     ])
+  })
+
+  it('says "Ohne Sammlung" for a card without a collection only next to cards that have one (#199)', async () => {
+    const add = (...collectionIds: Array<string | null | undefined>) => deckAction({
+      kind: 'add_to_inventory',
+      payload: { items: collectionIds.map((collectionId, index) => ({ catalogCardId: index, name: `K${index}`, quantity: 1, ...(collectionId === undefined ? {} : { collectionId }) })) },
+      display: { deckName: null, collectionNames: { 'col-1': 'Binder' } },
+    })
+    const mixed = await mountSuspended(ActionCard, { props: { action: add('col-1', null) } })
+    expect(rowsOf(mixed)).toEqual(['K0 Binder | ×1', 'K1 Ohne Sammlung | ×1'])
+    for (const rows of [[null, null], [undefined, undefined], ['col-1', undefined]]) {
+      const component = await mountSuspended(ActionCard, { props: { action: add(...rows) } })
+      expect(component.text(), JSON.stringify(rows)).not.toContain('Ohne Sammlung')
+    }
+    await setTestLocale('en')
+    expect(rowsOf(mixed)[1]).toBe('K1 No collection | ×1')
+    await setTestLocale('de')
   })
 
   describe('states', () => {
