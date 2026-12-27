@@ -531,6 +531,26 @@ stripes and dots next to the written card type. See
   dark), the 44px touch targets below `lg`, decorative motion only without
   `prefers-reduced-motion`, and a `forced-colors` fallback.
 
+### Controls
+
+The same control looks and behaves the same on every page (#199):
+
+- **Row actions.** Icon-only ghost buttons of one size, each with a tooltip
+  (`CardMarketLink` is one). At most two are visible, the rest go in a ⋮ menu.
+- **Remove.** Removing something from a list is `LayoutRemoveButton`: a red
+  ghost trash icon with a tooltip and a specific `label` ("… entfernen"). "×"
+  only closes a dialog or clears a field.
+- **Toolbars.** Settings left, actions right, the ⋯ menu last, at most one
+  primary button.
+- **Surfaces.** No bordered box inside a panel; hairlines separate list items.
+- **Feedback.** Changes that save on their own show `LayoutSaveStatus` near the
+  page's heading or count, never a toast per change. Toasts are for effects
+  out of view (moved, merged, added to another page) or with an undo.
+- **Numbers.** Quantities use `CardQuantityStepper`. Other number fields are
+  `type="text"` with `inputmode="numeric"`, so no browser arrows show.
+- **Wording.** Copies without a collection are "Ohne Sammlung" / "No
+  collection" (`inventory.noCollection`), everywhere.
+
 ## Quality Checks
 
 ```bash
