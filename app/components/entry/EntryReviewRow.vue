@@ -3,14 +3,15 @@ import {
   DEFAULT_VALUE,
   MAX_ENTRY_QUANTITY,
   NO_COLLECTION_VALUE,
-  defaultRarity,
   entryRowStatus,
   needsRarity,
-  rowPrinting,
+  pickPrinting,
+  selectCandidate,
   selectedCandidate,
 } from '~/utils/card-entry'
 import type { EntryCandidate, EntryRow } from '~/utils/card-entry'
 import type { CardDetailPreview } from '~/utils/card-detail'
+import type { StackPrinting } from '~~/shared/printing'
 
 interface PickedCatalogCard {
   id: number
@@ -77,30 +78,37 @@ const candidateItems = computed(() => props.row.candidates.map(candidate => ({
 const candidateValue = computed({
   get: () => props.row.selectedCardId === null ? undefined : String(props.row.selectedCardId),
   set: (value: string | undefined) => {
-    const selectedCardId = value === undefined ? null : Number(value)
     emit('update', {
-      selectedCardId,
-      // The rarity suggestions belong to the card: start over with the new card's.
-      rarity: defaultRarity(props.row.candidates.find(candidate => candidate.cardId === selectedCardId)),
+      ...selectCandidate(props.row.candidates.find(candidate => String(candidate.cardId) === value)),
       // The user just decided which card this line is.
       conflict: false,
     })
   },
 })
 
-// The rarity under the parsed set code (ADR 0034): a single listed one is
-// preselected, several ask for a pick, none offer every rarity. "Seltenheit
-// unbekannt" stays possible.
-const printing = computed(() => rowPrinting(props.row))
-// The line's own printing, for the card overlay's image.
-const overlayPrintings = computed(() => printing.value
-  ? [{ setCode: printing.value.setCode, rarity: props.row.rarity, focused: true }]
-  : [])
-const askRarity = computed(() => needsRarity(props.row))
-const rarityValue = computed({
-  get: () => props.row.rarity,
-  set: (rarity: string | null) => emit('update', { rarity }),
+// Set code and rarity of the copies (ADR 0034), both optional. The card's set
+// codes load once the menu opens: a pasted list has up to 50 rows, and most
+// of them never need it.
+const setCodesWanted = ref(false)
+const { setCodes: loadedSetCodes, loading: setCodesLoading } = useCardPrintings(
+  () => setCodesWanted.value ? props.row.selectedCardId : null,
+)
+// The row's own set code is always listed, also while (or if never) loaded.
+const setCodes = computed(() => {
+  const own = props.row.printing
+  return own && !loadedSetCodes.value.some(entry => entry.setCode === own.setCode)
+    ? [own, ...loadedSetCodes.value]
+    : loadedSetCodes.value
 })
+const askRarity = computed(() => needsRarity(props.row))
+const printingValue = computed({
+  get: (): StackPrinting => ({ setCode: props.row.printing?.setCode ?? null, rarity: props.row.rarity }),
+  set: (value: StackPrinting) => emit('update', pickPrinting(props.row, value, setCodes.value)),
+})
+// The row's printing, for the card overlay's image.
+const overlayPrintings = computed(() => props.row.printing
+  ? [{ setCode: props.row.printing.setCode, rarity: props.row.rarity, focused: true }]
+  : [])
 
 const quantityValue = computed({
   get: () => props.row.quantity,
@@ -123,6 +131,8 @@ const collectionOverride = computed({
 })
 
 function onPicked(card: PickedCatalogCard) {
+  // A card the line already suggested keeps the line's set code.
+  const known = props.row.candidates.find(entry => entry.cardId === card.id)
   const candidate: EntryCandidate = {
     cardId: card.id,
     name: card.name,
@@ -132,15 +142,12 @@ function onPicked(card: PickedCatalogCard) {
     imageSmall: card.imageUrlSmall ?? null,
     score: 1,
     matchedBy: 'exact',
+    ...(known?.printing ? { printing: known.printing } : {}),
   }
 
   emit('update', {
     candidates: [candidate, ...props.row.candidates.filter(entry => entry.cardId !== candidate.cardId)],
-    selectedCardId: candidate.cardId,
-    // The parsed set code (and its rarity) belonged to the old guess, not to
-    // the card the user just pointed this row at.
-    setCode: null,
-    rarity: null,
+    ...selectCandidate(candidate),
     conflict: false,
   })
   isPickerOpen.value = false
@@ -168,7 +175,7 @@ function onPicked(card: PickedCatalogCard) {
           />
           <span class="truncate font-mono text-xs text-muted">{{ row.raw }}</span>
           <UBadge
-            v-if="row.setCode"
+            v-if="row.setCode && !selected"
             color="neutral"
             variant="subtle"
             :label="row.setCode"
@@ -255,26 +262,23 @@ function onPicked(card: PickedCatalogCard) {
     </div>
 
     <div
-      v-if="printing"
-      class="flex flex-wrap items-center gap-2"
+      v-if="selected"
+      class="space-y-2"
       data-testid="entry-printing"
     >
-      <span class="text-xs text-muted">{{ t('quickEntry.row.printing', { setCode: printing.setCode }) }}</span>
-      <InventoryRaritySelect
-        v-model="rarityValue"
-        :suggested="printing.rarities"
-        :asking="askRarity"
-        :placeholder="t('quickEntry.row.pickRarity')"
-        :label="t('quickEntry.row.printingFor', { line: row.raw })"
-        :color="askRarity ? 'warning' : undefined"
-        :highlight="askRarity"
-        class="min-w-0 flex-1 sm:max-w-md"
+      <InventoryPrintingSelect
+        v-model="printingValue"
+        :set-codes="setCodes"
+        :loading="setCodesLoading"
+        :ask-rarity="askRarity"
+        :label="row.raw"
+        @open-set-codes="() => { setCodesWanted = true }"
       />
       <p
-        v-if="askRarity"
-        class="w-full text-xs text-warning"
+        v-if="row.printing && askRarity"
+        class="text-xs text-warning"
       >
-        {{ t('quickEntry.row.severalRarities', { setCode: printing.setCode, count: printing.rarities.length }) }}
+        {{ t('quickEntry.row.severalRarities', { setCode: row.printing.setCode, count: row.printing.rarities.length }) }}
       </p>
     </div>
 

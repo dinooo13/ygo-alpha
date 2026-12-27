@@ -36,7 +36,7 @@ every deck as you build it. The assistant plans with the cards in your binder, n
 - **One inventory, split into collections the way you store your cards:** binders, boxes, a trade pile.
   Search all of them at once or one at a time.
 - **Record the printing if you care:** set code and rarity per stack, optional. Quick entry picks it up
-  from the set code you type.
+  from the set code you type, or you choose it on the row.
 - **Filter by type, attribute, monster type, level and set**, and search card text as well as names.
 - **English and German.** Search finds a card by either name, and cards show the official German names and
   texts if you prefer them.

@@ -4,8 +4,9 @@
  * unbekannt" or one of the card's, searchable by code and set name) and the
  * rarity (`InventoryRaritySelect`, suggesting what YGOPRODeck lists for the
  * set code). Choosing a set code with a single listed rarity picks that
- * rarity. Used by "Karte hinzufügen" and the copies in the card's detail
- * panel. `v-model` is the whole printing, so one change is one update.
+ * rarity. Used by "Karte hinzufügen", the copies in the card's detail panel
+ * and the quick entry rows. `v-model` is the whole printing, so one change is
+ * one update.
  */
 import type { CardSetCode, StackPrinting } from '~~/shared/printing'
 
@@ -14,11 +15,19 @@ const props = withDefaults(defineProps<{
   /** Prefix of the selects' accessible names, e.g. the stack's label. */
   label: string
   loading?: boolean
+  /** The set code has several rarities and one is wanted (quick entry). */
+  askRarity?: boolean
   size?: 'xs' | 'sm' | 'md'
 }>(), {
   loading: false,
+  askRarity: false,
   size: 'md',
 })
+
+const emit = defineEmits<{
+  /** The set code menu opened: a caller with many rows loads `setCodes` only now. */
+  openSetCodes: []
+}>()
 
 const model = defineModel<StackPrinting>({ required: true })
 
@@ -63,11 +72,16 @@ const raritySelection = computed({
       :search-input="{ placeholder: t('inventory.printing.search') }"
       class="w-full min-w-0"
       data-testid="printing-set-code"
+      @update:open="(open: boolean) => { if (open) emit('openSetCodes') }"
     />
     <InventoryRaritySelect
       v-model="raritySelection"
       :suggested="current?.rarities ?? []"
       :size="size"
+      :asking="askRarity"
+      :placeholder="t('inventory.rarity.pick')"
+      :color="askRarity ? 'warning' : undefined"
+      :highlight="askRarity"
       :label="t('inventory.printing.rarityFor', { label })"
       data-testid="printing-rarity"
     />

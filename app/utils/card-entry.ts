@@ -2,7 +2,7 @@
 // review flow (Roadmap Phase 2). Kept out of the components so the
 // preselection, status, and payload rules can be unit tested on their own.
 
-import type { CardSetCode } from '~~/shared/printing'
+import type { CardSetCode, StackPrinting } from '~~/shared/printing'
 
 export type EntryMatchedBy = 'passcode' | 'near_passcode' | 'set_code' | 'exact' | 'prefix' | 'contains' | 'fuzzy'
 
@@ -42,12 +42,17 @@ export interface EntryRow {
   raw: string
   query: string
   quantity: number
-  /** The parsed set code; it finds the card and is saved with it (ADR 0034). */
+  /** The parsed set code; it finds the card. */
   setCode: string | null
   /**
+   * The selected card's set code saved with the copies (ADR 0034), `null` =
+   * unknown: the one from the line, or the one picked on the row.
+   */
+  printing: CardSetCode | null
+  /**
    * The rarity key saved with the copies, `null` = unknown. Preselected when
-   * YGOPRODeck lists a single rarity under the set code for the selected
-   * card; with several, the row asks for it (`needsRarity`).
+   * YGOPRODeck lists a single rarity under `printing`; with several, the row
+   * asks for it (`needsRarity`).
    */
   rarity: string | null
   candidates: EntryCandidate[]
@@ -120,32 +125,48 @@ export function hasMatchConflict(candidates: EntryCandidate[]): boolean {
 }
 
 /**
+ * The rarity that comes with a set code: the only one YGOPRODeck lists under
+ * it, else none (several: the user picks; none: the user may pick any).
+ */
+function defaultRarity(printing: CardSetCode | null): string | null {
+  return printing?.rarities.length === 1 ? printing.rarities[0]! : null
+}
+
+/**
+ * The card a row stands for. Set code and rarity belong to the card, so they
+ * start over: with the set code from the line when this card has it.
+ */
+export function selectCandidate(candidate: EntryCandidate | undefined): Pick<EntryRow, 'selectedCardId' | 'printing' | 'rarity'> {
+  const printing = candidate?.printing ?? null
+  return { selectedCardId: candidate?.cardId ?? null, printing, rarity: defaultRarity(printing) }
+}
+
+/**
+ * A set code or rarity picked on the row (`InventoryPrintingSelect`). A new
+ * set code drops the rarity that only came with the old one, so the row asks
+ * again when the new one has several; a rarity the user picked stays.
+ */
+export function pickPrinting(row: EntryRow, picked: StackPrinting, setCodes: CardSetCode[]): Pick<EntryRow, 'printing' | 'rarity'> {
+  if (picked.setCode === (row.printing?.setCode ?? null)) {
+    return { printing: row.printing, rarity: picked.rarity }
+  }
+  const printing = setCodes.find(entry => entry.setCode === picked.setCode) ?? null
+  const kept = row.rarity === defaultRarity(row.printing) ? null : row.rarity
+  return { printing, rarity: defaultRarity(printing) ?? kept }
+}
+
+/** The set code has several rarities for the selected card and none is picked yet. */
+export function needsRarity(row: EntryRow): boolean {
+  return row.rarity === null && (row.printing?.rarities.length ?? 0) > 1
+}
+
+/**
  * Turns one suggest result into a review row. The best candidate is
  * preselected when it is certain (passcode/set code/exact name) or scores
  * above AUTO_SELECT_SCORE; everything else — including contradictory
  * matches — stays unresolved on purpose so the user has to confirm it
  * before anything is written.
  */
-/**
- * The rarity a row starts with for its selected card: the only rarity
- * YGOPRODeck lists under the parsed set code, else none (several: the user
- * picks; none: the user may pick any).
- */
-export function defaultRarity(candidate: EntryCandidate | undefined): string | null {
-  const rarities = candidate?.printing?.rarities ?? []
-  return rarities.length === 1 ? rarities[0]! : null
-}
-
-/** The selected card's set code from the line, with its rarities (ADR 0034). */
-export function rowPrinting(row: EntryRow): CardSetCode | undefined {
-  return selectedCandidate(row)?.printing
-}
-
-/** The set code has several rarities for the selected card and none is picked yet. */
-export function needsRarity(row: EntryRow): boolean {
-  return row.rarity === null && (rowPrinting(row)?.rarities.length ?? 0) > 1
-}
-
 export function createEntryRow(result: EntrySuggestResult): EntryRow {
   const best = result.candidates[0]
   const setCode = result.input.setCode ?? null
@@ -159,9 +180,8 @@ export function createEntryRow(result: EntrySuggestResult): EntryRow {
     query: result.input.query,
     quantity: result.input.quantity,
     setCode,
-    rarity: defaultRarity(preselected),
     candidates: result.candidates,
-    selectedCardId: preselected?.cardId ?? null,
+    ...selectCandidate(preselected),
     collectionId: null,
   }
 }
@@ -220,9 +240,9 @@ export function effectiveCollectionId(row: EntryRow, defaults: EntryDefaults): s
   return collectionId === NO_COLLECTION_VALUE ? null : collectionId
 }
 
-// The set code as the catalog spells it, for the selected card only.
+// The set code as the catalog spells it.
 function printingFields(row: EntryRow): Pick<EntryBulkItem, 'setCode' | 'rarity'> {
-  const setCode = rowPrinting(row)?.setCode
+  const setCode = row.printing?.setCode
   return {
     ...(setCode ? { setCode } : {}),
     ...(row.rarity ? { rarity: row.rarity } : {}),

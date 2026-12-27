@@ -129,6 +129,7 @@
     },
     "rarity": {
       "unknown": "Seltenheit unbekannt",
+      "pick": "Seltenheit wählen...",
       "other": "Andere Seltenheit…",
       "search": "Seltenheit suchen...",
       "group": {

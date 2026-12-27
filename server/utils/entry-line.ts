@@ -5,8 +5,10 @@
 /** Upper bound for a single parsed quantity ("99x Kuriboh" is already absurd). */
 export const MAX_ENTRY_QUANTITY = 99
 
-// Set codes look like "SDY-006", "LOB-005", "LDS2-EN018", "YS17-EN041".
-const SET_CODE_SOURCE = '[A-Z0-9]{2,5}-[A-Z]{0,3}\\d{3}'
+// Set codes look like "SDY-006", "LDS2-EN018", "LEDD-ENA13", "DB-EN53" or
+// "ABYR-ENSE1". Two letters and one digit stay out ("IOC-SE1"): cards are
+// named like that ("TG-SX1", "TG1-EM1").
+const SET_CODE_SOURCE = '[A-Z0-9]{2,5}-(?:[A-Z]{0,3}\\d{3}|[A-Z]{2,3}\\d{2}|[A-Z]{4}\\d)'
 export const SET_CODE_EXACT = new RegExp(`^${SET_CODE_SOURCE}$`, 'i')
 const SET_CODE_PARENTHESIZED = new RegExp(`\\((${SET_CODE_SOURCE})\\)`, 'i')
 // YGOPRODeck passcodes are 8 digits (the catalog card id).
