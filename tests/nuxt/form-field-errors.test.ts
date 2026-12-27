@@ -124,11 +124,35 @@ describe('new tournament form', () => {
     expect(input.getAttribute('aria-invalid')).not.toBe('true')
   })
 
-  it('caps planned rounds at the server limit (#65)', async () => {
+  async function submitWithRounds(rounds: string) {
+    const fetchMock = vi.fn((_url: string, _options?: { body?: Record<string, unknown> }) => new Promise(() => {}))
+    vi.stubGlobal('$fetch', fetchMock)
     const component = await mountSuspended(NewTournamentPage)
+    await component.find('input[aria-label="Turniername"]').setValue('Freitagsturnier')
+    const input = component.find<HTMLInputElement>('input[aria-label="Geplante Runden"]')
+    await input.setValue(rounds)
+    await component.find('form').trigger('submit')
+    await nextTick()
+    return { component, input, posted: fetchMock.mock.calls.map(([url, options]) => [url, options?.body?.plannedRounds]) }
+  }
 
-    const plannedRounds = component.find<HTMLInputElement>('input[type="number"]').element
-    expect(plannedRounds.max).toBe(String(MAX_PLANNED_ROUNDS))
+  it.each([['3', 3], ['', null]])('posts %j planned rounds as %j (#199)', async (typed, plannedRounds) => {
+    const { input, posted } = await submitWithRounds(typed)
+
+    expect(posted).toEqual([['/api/tournaments', plannedRounds]])
+    expect(input.attributes('aria-invalid')).not.toBe('true')
+  })
+
+  it.each(['0', 'abc', '1e2', '2.5', String(MAX_PLANNED_ROUNDS + 1)])('rejects %j planned rounds (#65, #199)', async (typed) => {
+    const { component, input, posted } = await submitWithRounds(typed)
+
+    expect(posted).toEqual([])
+    expect(input.attributes('aria-invalid')).toBe('true')
+    expect(component.text()).toContain(`Die Rundenzahl muss zwischen 1 und ${MAX_PLANNED_ROUNDS} liegen.`)
+
+    await input.setValue('4')
+    await nextTick()
+    expect(input.attributes('aria-invalid')).not.toBe('true')
   })
 })
 

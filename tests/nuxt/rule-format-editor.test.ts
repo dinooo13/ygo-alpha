@@ -3,7 +3,7 @@ import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { CardFacetFilters, USelect, USelectMenu } from '#components'
 import RuleFormatEditor from '~/components/formats/RuleFormatEditor.vue'
-import { DEFAULT_MAX_COPIES, MAX_COPIES_RULE } from '~~/shared/rule-formats'
+import { DEFAULT_MAX_COPIES } from '~~/shared/rule-formats'
 import type { RuleSet } from '~~/shared/rule-formats'
 import { selectWithOption } from './fixtures/select-wrapper'
 import { setTestLocale } from './fixtures/locale'
@@ -264,13 +264,40 @@ describe('rule format editor', () => {
     expect(component.text()).toContain('Pot of Greed ist in diesem Format verboten.')
   })
 
-  it('bounds the copies input by the shared maximum (#95)', async () => {
+  it('starts the copies rule at the default maximum', async () => {
     const component = await mountSuspended(RuleFormatEditor)
     await addRule(component, 'Kopien pro Karte')
 
     const input = component.find<HTMLInputElement>('input[aria-label="Kopien pro Karte"]')
-    expect(input.attributes('max')).toBe(String(MAX_COPIES_RULE))
     expect(input.element.value).toBe(String(DEFAULT_MAX_COPIES))
+  })
+
+  it('takes digits only in its number fields and saves nothing else (#199)', async () => {
+    const fetchMock = stubFetch(() => Promise.resolve({ id: 'new-1', name: 'Kleines Deck' }))
+    const component = await mountSuspended(RuleFormatEditor)
+    await component.find('input[aria-label="Formatname"]').setValue('Kleines Deck')
+    await addRule(component, 'Deckgröße')
+    const min = component.find<HTMLInputElement>('input[aria-label="Mindestanzahl"]')
+    const save = () => component.findAll('button').find(button => button.text().includes('Format erstellen'))!.trigger('click')
+
+    expect(min.attributes()).toMatchObject({ type: 'text', inputmode: 'numeric', pattern: '[0-9]*' })
+
+    for (const typed of ['4o', '1e2', '-5', '2.5']) {
+      await min.setValue(typed)
+      expect(component.find('[data-testid="rule-summary-0"]').text(), typed).toBe('Regel unvollständig')
+      await save()
+      await flushPromises()
+      expect(component.find('[role="alert"]').text(), typed).toContain('Die Regeln sind ungültig.')
+    }
+    expect(formatCalls(fetchMock)).toEqual([])
+
+    await min.setValue('30')
+    await save()
+    await flushPromises()
+    expect(formatCalls(fetchMock)[0]![1]).toMatchObject({
+      body: { rules: { rules: [{ kind: 'deck_size', section: 'main', min: 30, max: 60 }] } },
+    })
+    expect(component.find('[role="alert"]').exists()).toBe(false)
   })
 
   it('filters type, attribute and race with the shared facet menus, without a level menu (#120)', async () => {

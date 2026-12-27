@@ -11,6 +11,9 @@
  *   whole number within `min`…`max`; anything else snaps back to
  *   `modelValue`. So does a value the parent didn't take over (e.g. a
  *   cancelled removal at 0).
+ * - The field is a text field for digits, not `type="number"`: browsers draw
+ *   their own arrows in those, a second way to step next to − and + (#199).
+ *   It keeps that type's `spinbutton` role and its up and down arrow keys.
  * - Callers don't disable it while they save (disabling a focused button
  *   would drop keyboard focus to the page): the inventory editor, the deck
  *   editor and the wishlist rows queue their writes (`useQueuedWrites`) and
@@ -43,11 +46,7 @@ const emit = defineEmits<{
 
 const INPUT_WIDTH = { xs: 'w-12', sm: 'w-14', md: 'w-16' } as const
 
-// Spin buttons hidden: − and + already step, and the arrows ate the narrow
-// field's digits (as in the deck editor).
-const inputUi = {
-  base: 'text-center tabular-nums max-lg:min-h-11 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none',
-}
+const inputUi = { base: 'text-center tabular-nums max-lg:min-h-11' }
 
 function snapBack(input: HTMLInputElement) {
   const expected = String(props.modelValue)
@@ -56,20 +55,36 @@ function snapBack(input: HTMLInputElement) {
   }
 }
 
-function onChange(event: Event) {
-  const input = event.target as HTMLInputElement
-  const raw = input.value.trim()
-  const value = Number(raw)
-  if (raw === '' || !Number.isInteger(value) || value < props.min || value > props.max) {
-    snapBack(input)
-    return
-  }
+/** The typed value, or null when it is not a whole number within `min`…`max`. */
+function typedValue(input: HTMLInputElement): number | null {
+  const value = parseWholeNumber(input.value)
+  return value === null || value < props.min || value > props.max ? null : value
+}
+
+function commit(input: HTMLInputElement, value: number) {
   if (value !== props.modelValue) {
     emit('update:modelValue', value)
   }
   // Resets the field unless the parent took the value over right away (it
   // may ask first, or refuse). The element stays, so focus does too.
   nextTick(() => snapBack(input))
+}
+
+function onChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const value = typedValue(input)
+  if (value === null) {
+    snapBack(input)
+    return
+  }
+  commit(input, value)
+}
+
+/** The arrow keys step from what is in the field, typed but not yet confirmed digits included. */
+function onArrowKey(event: KeyboardEvent, delta: 1 | -1) {
+  const input = event.target as HTMLInputElement
+  const value = (typedValue(input) ?? props.modelValue) + delta
+  commit(input, Math.min(props.max, Math.max(props.min, value)))
 }
 </script>
 
@@ -87,10 +102,14 @@ function onChange(event: Event) {
     />
     <UInput
       :model-value="modelValue"
-      type="number"
+      type="text"
       inputmode="numeric"
-      :min="min"
-      :max="max"
+      pattern="[0-9]*"
+      autocomplete="off"
+      role="spinbutton"
+      :aria-valuenow="modelValue"
+      :aria-valuemin="min"
+      :aria-valuemax="max"
       :name="name"
       :size="size"
       :class="INPUT_WIDTH[size]"
@@ -98,6 +117,8 @@ function onChange(event: Event) {
       :disabled="disabled"
       :aria-label="inputLabel"
       @change="onChange"
+      @keydown.up.prevent="onArrowKey($event, 1)"
+      @keydown.down.prevent="onArrowKey($event, -1)"
     />
     <UButton
       icon="i-lucide-plus"

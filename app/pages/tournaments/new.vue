@@ -63,12 +63,17 @@ const isSubmitting = ref(false)
 // errorMessage is for the server's answer.
 // Bound as `|| undefined`: UFormField's `error` is Boolean|String, so '' would count as true.
 const nameError = ref('')
+const plannedRoundsError = ref('')
 const errorMessage = ref('')
 
 watch(() => form.name, (name) => {
   if (name.trim()) {
     nameError.value = ''
   }
+})
+
+watch(() => [form.plannedRounds, form.pairingSystem], () => {
+  plannedRoundsError.value = ''
 })
 
 const plannedRoundsHint = computed(() => t(form.pairingSystem === 'round_robin'
@@ -79,8 +84,17 @@ async function submit() {
   if (isSubmitting.value) {
     return
   }
+
+  // Empty means "auto", and round robin always plays every pairing (its field is disabled).
+  const isAutoRounds = form.pairingSystem === 'round_robin' || form.plannedRounds.trim() === ''
+  const plannedRounds = isAutoRounds ? null : parseWholeNumber(form.plannedRounds)
   if (!form.name.trim()) {
     nameError.value = t('tournaments.new.nameRequired')
+  }
+  if (!isAutoRounds && (plannedRounds === null || plannedRounds < 1 || plannedRounds > MAX_PLANNED_ROUNDS)) {
+    plannedRoundsError.value = t('errors.api.invalid_planned_rounds', { max: MAX_PLANNED_ROUNDS })
+  }
+  if (nameError.value || plannedRoundsError.value) {
     return
   }
 
@@ -97,7 +111,7 @@ async function submit() {
         pairingSystem: form.pairingSystem,
         scoring: form.scoring,
         byeScoring: form.byeScoring,
-        plannedRounds: form.plannedRounds.trim() === '' ? null : Number(form.plannedRounds),
+        plannedRounds,
         includeSelf: form.includeSelf,
       },
     })
@@ -125,8 +139,10 @@ async function submit() {
       />
     </div>
 
+    <!-- novalidate: the fields show their own messages, not the browser's. -->
     <form
       class="space-y-4 panel p-4"
+      novalidate
       @submit.prevent="submit"
     >
       <UFormField
@@ -197,12 +213,15 @@ async function submit() {
         </p>
       </UFormField>
 
-      <UFormField :label="t('tournaments.new.plannedRounds')">
+      <UFormField
+        :label="t('tournaments.new.plannedRounds')"
+        :error="plannedRoundsError || undefined"
+      >
         <UInput
           v-model="form.plannedRounds"
-          type="number"
-          min="1"
-          :max="MAX_PLANNED_ROUNDS"
+          type="text"
+          inputmode="numeric"
+          pattern="[0-9]*"
           :placeholder="t('tournaments.new.plannedRoundsPlaceholder')"
           :aria-label="t('tournaments.new.plannedRounds')"
           :disabled="form.pairingSystem === 'round_robin'"

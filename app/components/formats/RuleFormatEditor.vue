@@ -11,7 +11,6 @@ import {
   banlistSourceLabel,
   CARD_STATUSES,
   DEFAULT_MAX_COPIES,
-  MAX_COPIES_RULE,
   RULE_FORMAT_DESCRIPTION_MAX_LENGTH,
   RULE_FORMAT_NAME_MAX_LENGTH,
   RULE_KINDS,
@@ -56,10 +55,10 @@ const { describeRule } = useRuleDescription()
 // --- Editable rule shape ---------------------------------------------------
 //
 // The stored `Rule` union is a poor fit for two-way form bindings (missing
-// keys, numbers arriving as strings from number inputs), so the editor keeps
+// keys, numbers arriving as strings from the fields), so the editor keeps
 // a flat, always-complete draft per rule and converts on save.
 
-// UInput binds strings even with type="number"; '' is the empty value.
+// What the digits-only text field holds, as typed; '' is the empty value.
 type NumberField = string
 
 interface EditableFilter {
@@ -133,11 +132,16 @@ function emptyRule(kind: RuleKind): EditableRule {
 }
 
 function numeric(value: NumberField): number | undefined {
-  if (value === '' || value === null || value === undefined) {
-    return undefined
-  }
-  const parsed = Number(value)
-  return Number.isFinite(parsed) ? Math.trunc(parsed) : undefined
+  return parseWholeNumber(value) ?? undefined
+}
+
+/**
+ * A number field holds something other than digits. `toRule` would leave that
+ * limit out, so such a rule is neither saved nor checked against a deck.
+ */
+function hasInvalidNumber({ min, max, copies, filter }: EditableRule): boolean {
+  return [min, max, copies, filter.levelMin, filter.levelMax, filter.atkMin, filter.atkMax, filter.defMin, filter.defMax]
+    .some(value => value.trim() !== '' && parseWholeNumber(value) === null)
 }
 
 function numberField(value: number | undefined): NumberField {
@@ -335,6 +339,9 @@ function removeRule(index: number) {
 }
 
 function summaryFor(draft: EditableRule): string {
+  if (hasInvalidNumber(draft)) {
+    return t('formats.rule.incomplete')
+  }
   try {
     return describeRule(toRule(draft), { cardNames, setNames: setNames.value })
   }
@@ -345,7 +352,7 @@ function summaryFor(draft: EditableRule): string {
 
 /** An ATK/DEF range is set, so the "? never matches" hint (#140) applies. */
 function hasStatRange(filter: EditableFilter): boolean {
-  return [filter.atkMin, filter.atkMax, filter.defMin, filter.defMax].some(value => value !== '' && value !== null && value !== undefined)
+  return [filter.atkMin, filter.atkMax, filter.defMin, filter.defMax].some(value => value !== '')
 }
 
 function onCardsResolved(cards: Array<{ id: number, name: string }>) {
@@ -402,9 +409,13 @@ async function runDeckCheck() {
     return
   }
 
-  isChecking.value = true
   checkError.value = ''
   checkResult.value = null
+  if (rules.value.some(hasInvalidNumber)) {
+    checkError.value = t('errors.api.invalid_rules')
+    return
+  }
+  isChecking.value = true
 
   try {
     const response = await $fetch<{ validation: DeckValidation }>('/api/formats/validate', {
@@ -437,6 +448,10 @@ async function save() {
     nameError.value = t('formats.editor.nameRequired')
     // The field sits far above the save button on a long rule list.
     nameInput.value?.inputRef?.focus()
+    return
+  }
+  if (rules.value.some(hasInvalidNumber)) {
+    errorMessage.value = t('errors.api.invalid_rules')
     return
   }
 
@@ -549,8 +564,9 @@ async function save() {
             />
             <UInput
               v-model="rule.min"
-              type="number"
-              min="0"
+              type="text"
+              inputmode="numeric"
+              pattern="[0-9]*"
               class="w-28"
               :disabled="readonly"
               :placeholder="t('formats.editor.minPlaceholder')"
@@ -558,8 +574,9 @@ async function save() {
             />
             <UInput
               v-model="rule.max"
-              type="number"
-              min="0"
+              type="text"
+              inputmode="numeric"
+              pattern="[0-9]*"
               class="w-28"
               :disabled="readonly"
               :placeholder="t('formats.editor.maxPlaceholder')"
@@ -574,9 +591,9 @@ async function save() {
           >
             <UInput
               v-model="rule.copies"
-              type="number"
-              min="1"
-              :max="MAX_COPIES_RULE"
+              type="text"
+              inputmode="numeric"
+              pattern="[0-9]*"
               class="w-28"
               :disabled="readonly"
               :aria-label="t('formats.editor.copiesLabel')"
@@ -671,8 +688,9 @@ async function save() {
             <div class="flex flex-wrap gap-3">
               <UInput
                 v-model="rule.filter.levelMin"
-                type="number"
-                min="0"
+                type="text"
+                inputmode="numeric"
+                pattern="[0-9]*"
                 class="w-36"
                 :disabled="readonly"
                 :placeholder="t('formats.editor.levelMin')"
@@ -680,8 +698,9 @@ async function save() {
               />
               <UInput
                 v-model="rule.filter.levelMax"
-                type="number"
-                min="0"
+                type="text"
+                inputmode="numeric"
+                pattern="[0-9]*"
                 class="w-36"
                 :disabled="readonly"
                 :placeholder="t('formats.editor.levelMax')"
@@ -689,8 +708,9 @@ async function save() {
               />
               <UInput
                 v-model="rule.filter.atkMin"
-                type="number"
-                min="0"
+                type="text"
+                inputmode="numeric"
+                pattern="[0-9]*"
                 class="w-28"
                 :disabled="readonly"
                 :placeholder="t('formats.editor.atkMin')"
@@ -698,8 +718,9 @@ async function save() {
               />
               <UInput
                 v-model="rule.filter.atkMax"
-                type="number"
-                min="0"
+                type="text"
+                inputmode="numeric"
+                pattern="[0-9]*"
                 class="w-28"
                 :disabled="readonly"
                 :placeholder="t('formats.editor.atkMax')"
@@ -707,8 +728,9 @@ async function save() {
               />
               <UInput
                 v-model="rule.filter.defMin"
-                type="number"
-                min="0"
+                type="text"
+                inputmode="numeric"
+                pattern="[0-9]*"
                 class="w-28"
                 :disabled="readonly"
                 :placeholder="t('formats.editor.defMin')"
@@ -716,8 +738,9 @@ async function save() {
               />
               <UInput
                 v-model="rule.filter.defMax"
-                type="number"
-                min="0"
+                type="text"
+                inputmode="numeric"
+                pattern="[0-9]*"
                 class="w-28"
                 :disabled="readonly"
                 :placeholder="t('formats.editor.defMax')"
