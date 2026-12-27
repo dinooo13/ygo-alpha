@@ -187,6 +187,21 @@ describe('InventoryOwnedCardEditor', () => {
     expect(component.find('[data-focused]').exists()).toBe(false)
   })
 
+  it('tells the overlay which printings the rows have, once each, and which row it was opened from (ADR 0038)', async () => {
+    const { component } = await mountEditor([
+      { id: 'r-none', collectionId: null, quantity: 1, note: null, ...LOB },
+      { id: 'r-box', collectionId: 'col-1', quantity: 1, note: null, ...LOB },
+      { id: 'r-binder', collectionId: 'col-2', quantity: 1, note: null, ...SDY },
+      { id: 'r-deckbox', collectionId: 'col-3', quantity: 1, note: null, ...UNKNOWN },
+    ], { focusRowId: 'r-box' })
+    const printings = () => component.findComponent(OwnedCardEditor).emitted('printings')!.at(-1)![0]
+
+    expect(printings()).toEqual([{ ...LOB, focused: true }, { ...SDY, focused: false }])
+
+    await component.setProps({ focusRowId: null })
+    expect(printings()).toEqual([{ ...LOB, focused: false }, { ...SDY, focused: false }])
+  })
+
   it('+ saves the new quantity at once, and a quick "+ +" sends 3, then 4, one after another', async () => {
     const { server, afterWrite } = await mountEditor([{ id: 'r-none', collectionId: null, quantity: 2, note: null }])
     server.state.hold = true

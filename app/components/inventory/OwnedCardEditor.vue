@@ -24,6 +24,7 @@
  */
 import { printingLabel } from '~~/shared/printing'
 import type { StackPrinting } from '~~/shared/printing'
+import type { OwnedPrinting } from '~/utils/card-detail'
 
 interface OwnedRow {
   id: string
@@ -65,6 +66,9 @@ const props = defineProps<{
   afterWrite?: () => void
 }>()
 
+/** The printings of the rows, for the overlay's image. */
+const emit = defineEmits<{ printings: [printings: OwnedPrinting[]] }>()
+
 const NONE = '__no_collection__'
 
 const { t, n } = useI18n()
@@ -83,6 +87,20 @@ const root = useTemplateRef<HTMLElement>('root')
 const heading = useTemplateRef<HTMLElement>('heading')
 
 const total = computed(() => rows.value.reduce((sum, row) => sum + row.quantity, 0))
+
+// Each printing once, whatever collections it is in.
+const ownedPrintings = computed(() => {
+  const printings = new Map<string, OwnedPrinting>()
+  for (const { id, setCode, rarity } of rows.value) {
+    if (setCode) {
+      const key = `${setCode}|${rarity}`
+      const focused = id === props.focusRowId || printings.get(key)?.focused === true
+      printings.set(key, { setCode, rarity, focused })
+    }
+  }
+  return [...printings.values()]
+})
+watch(ownedPrintings, printings => emit('printings', printings), { immediate: true })
 
 function collectionName(collectionId: string | null): string {
   if (collectionId === null) {

@@ -64,6 +64,19 @@ test.describe('security headers', () => {
       expect.soft(await domViolations(page), path).toEqual([])
     }
 
+    // Drawing a printing (ADR 0038): fonts, images and a `blob:` result. The
+    // library would start a `blob:` worker when the tab gets hidden.
+    await page.goto('/catalog?card=46986414')
+    await waitForHydration(page)
+    await page.getByTestId('card-printing').click()
+    await page.getByRole('option', { name: /LOB-005/ }).click()
+    await expect(page.getByRole('img', { name: 'Dunkler Magier, Printing LOB-005' })).toHaveAttribute('src', /^blob:/)
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(await domViolations(page), 'drawing a printing').toEqual([])
+
     expect(violations).toEqual([])
   })
 })
