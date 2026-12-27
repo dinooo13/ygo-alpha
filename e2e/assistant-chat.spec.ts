@@ -58,8 +58,8 @@ test.describe('Chat assistant', () => {
     await nachricht.fill('füge 2 hinzu')
     await senden.click()
 
-    await expect(page.getByText('Karten ins Inventar aufnehmen')).toBeVisible()
-    await expect(page.getByText('Wartet auf Bestätigung')).toBeVisible()
+    await expect(page.getByText('2 Karten zum Inventar', { exact: true })).toBeVisible()
+    await expect(page.getByTestId('action-status')).toHaveText('Offen')
     // The proposal ends the answer (ADR 0026): the text comes before the card, nothing after it.
     const proposalText = page.getByText('Hier ist mein Vorschlag.')
     await expect(proposalText).toBeVisible()
@@ -167,7 +167,7 @@ test.describe('Chat assistant', () => {
 
       await nachricht.fill('füge 2 hinzu')
       await senden.click()
-      await expect(page.getByText('Wartet auf Bestätigung')).toBeVisible()
+      await expect(page.getByTestId('action-status')).toHaveText('Offen')
       await expect(nachricht).toBeEnabled()
 
       async function expectPageDoesNotScroll() {
@@ -228,10 +228,12 @@ test.describe('Chat assistant', () => {
 
     await message.fill('add 2')
     await send.click()
-    await expect(page.getByText('Add cards to the inventory')).toBeVisible()
-    await expect(page.getByText('Add 1 card to the inventory: Dark Magician x2')).toBeVisible()
-    await expect(page.getByText('Waiting for confirmation')).toBeVisible()
-    await page.getByRole('button', { name: 'Reject', exact: true }).click()
+    await expect(page.getByTestId('action-title')).toHaveText('2 cards for the inventory')
+    await expect(page.getByTestId('action-changes')).toHaveText('Dark Magician ×2')
+    await expect(page.getByTestId('action-status')).toHaveText('Pending')
+    // From the keyboard: the card takes the focus, since its buttons are gone.
+    await page.getByRole('button', { name: 'Reject', exact: true }).press('Enter')
+    await expect(page.getByRole('group', { name: '2 cards for the inventory Rejected' })).toBeFocused()
     await expect(page.getByText('Rejected')).toBeVisible()
 
     // The conversation list shows the conversation, titled by the (fake)
@@ -272,7 +274,8 @@ test.describe('Chat assistant on the AI SDK (#84)', () => {
     await expect(page.getByText('Sucht im Katalog: Dark Magician')).toBeVisible()
     await expect(page.getByTestId('assistant-work-outcome').first()).toHaveText('1 Karte')
     await expect(page.getByText('Schlägt vor, Karten ins Inventar aufzunehmen')).toBeVisible()
-    await expect(page.getByText(`1 Karte zum Inventar hinzufügen: ${CARD.darkMagician} x2`)).toBeVisible()
+    await expect(page.getByTestId('action-title')).toHaveText('2 Karten zum Inventar')
+    await expect(page.getByTestId('action-changes')).toHaveText(`${CARD.darkMagician} ×2`)
     await expect(page.getByText('Übernommen')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Übernehmen', exact: true })).toHaveCount(0)
     await expect(page.getByText('Hier ist mein Vorschlag.')).toBeVisible()
@@ -314,8 +317,8 @@ test.describe('Chat assistant on the AI SDK (#84)', () => {
     // The follow-up reads the old search result from the converted history.
     await page.getByLabel('Nachricht', { exact: true }).fill('füge 2 hinzu')
     await page.getByRole('button', { name: 'Senden', exact: true }).click()
-    await expect(page.getByText('Wartet auf Bestätigung')).toBeVisible()
-    await expect(page.getByText(`1 Karte zum Inventar hinzufügen: ${CARD.darkMagician} x2`)).toBeVisible()
+    const proposal = page.getByRole('group', { name: '2 Karten zum Inventar Offen' })
+    await expect(proposal.getByTestId('action-changes')).toHaveText(`${CARD.darkMagician} ×2`)
   })
 
   test('"Abbrechen" stops the answer and keeps what came, marked as "Abgebrochen", with a retry', async ({ page }) => {

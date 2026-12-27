@@ -2,6 +2,7 @@
 import type { AssistantActionView } from '~~/shared/assistant-chat'
 import { DECK_SECTIONS } from '~~/shared/deck-sections'
 import type { ValidationTextSource } from '~/composables/useValidationText'
+import { isFocusLost } from '~/utils/focus'
 
 const props = defineProps<{
   action: AssistantActionView
@@ -20,23 +21,13 @@ const validationText = useValidationText()
 const { formatName } = useFormatLabel()
 const { cardName } = useCardText()
 
-const isExpanded = ref(false)
-const isApplying = ref(false)
-const isRejecting = ref(false)
-const errorMessage = ref('')
+const ROWS_SHOWN = 5
 
-// Waiting for a decision: a gold glow; applied: a success ring; turned down
-// or failed: faded.
-const cardStateClass = computed(() => {
-  switch (props.action.status) {
-    case 'pending':
-      return 'shadow-glow-gold'
-    case 'applied':
-      return 'ring-1 ring-success/40'
-    default:
-      return 'opacity-80'
-  }
-})
+const cardId = useId()
+const card = useTemplateRef<HTMLElement>('card')
+const isExpanded = ref(false)
+const resolving = ref<'apply' | 'reject' | null>(null)
+const errorMessage = ref('')
 
 const statusColor = computed(() => {
   switch (props.action.status) {
@@ -59,15 +50,15 @@ function integer(value: number): string {
   return n(value, 'integer')
 }
 
-/** A format for display: a built-in one by id in the interface language, else its stored name; `null` = no format. */
-function formatLabel(id: unknown, name: unknown, noFormatKey: string): string {
+/** A format for display: a built-in one by id in the interface language, else its stored name; null = no format. */
+function formatLabel(id: unknown, name: unknown): string | null {
   if (typeof name === 'string') {
     return formatName({ id: typeof id === 'string' ? id : null, name })
   }
   if (typeof id === 'string') {
     return id
   }
-  return t(noFormatKey)
+  return null
 }
 
 function rowsOf(payload: Record<string, unknown>): Array<Record<string, unknown>> {
@@ -90,97 +81,105 @@ function displayCardName(row: Record<string, unknown>): unknown {
 
 const rows = computed(() => rowsOf(props.action.payload).map((row): Record<string, unknown> => ({ ...row, name: displayCardName(row) })))
 
+/** All copies the proposal adds, as the rows' "×2" add up. */
+const totalQuantity = computed(() => rows.value.reduce((sum, row) => sum + (Number(row.quantity) || 0), 0))
+
+/** The deck by name: stored with the proposal, else its current name (#69). Never its id. */
+const deckName = computed(() => typeof props.action.payload.deckName === 'string'
+  ? props.action.payload.deckName
+  : props.action.display?.deckName ?? null)
+const isDeckUnknown = computed(() => typeof props.action.payload.deckId === 'string' && deckName.value === null)
+
 /**
- * The summary line from the action's kind and payload. The fields were
- * always stored for the deck actions (ADR 0011); `add_to_inventory` items
- * carry card names since #34 F2d — older ones show the stored summary.
+ * What the proposal changes, in one line, from its kind and payload. The
+ * fields were always stored for the deck actions (ADR 0011);
+ * `add_to_inventory` items carry card names since #34 F2d. Without them the
+ * stored summary says more.
  */
-const summary = computed(() => {
-  const { kind, payload } = props.action
-  const list = rows.value
+const title = computed(() => {
+  const { kind, payload, summary } = props.action
   switch (kind) {
-    case 'add_to_inventory': {
-      if (list.length === 0 || !list.every(row => typeof row.name === 'string')) {
-        return props.action.summary
-      }
-      const cards = list
-        .map(row => t('assistant.action.summary.cardQuantity', { name: row.name, quantity: integer(Number(row.quantity) || 0) }))
-        .join(', ')
-      return t('assistant.action.summary.add_to_inventory', { count: integer(list.length), cards }, list.length)
-    }
-    case 'create_deck': {
-      if (typeof payload.name !== 'string' || !Array.isArray(payload.cards)) {
-        return props.action.summary
-      }
-      const total = list.reduce((sum, row) => sum + (Number(row.quantity) || 0), 0)
-      return t('assistant.action.summary.create_deck', { name: payload.name, count: integer(total) }, total)
-    }
-    case 'update_deck_cards': {
-      if (typeof payload.deckName !== 'string' || !Array.isArray(payload.changes)) {
-        return props.action.summary
-      }
-      return t('assistant.action.summary.update_deck_cards', { deck: payload.deckName, count: integer(list.length) }, list.length)
-    }
-    case 'set_deck_format': {
-      if (typeof payload.deckName !== 'string' || !('formatId' in payload)) {
-        return props.action.summary
-      }
-      return t('assistant.action.summary.set_deck_format', {
-        deck: payload.deckName,
-        from: formatLabel(payload.previousFormatId, payload.previousFormatName, 'assistant.action.summary.noFormat'),
-        to: formatLabel(payload.formatId, payload.formatName, 'assistant.action.summary.noFormat'),
-      })
-    }
+    case 'add_to_inventory':
+      return rows.value.length > 0 && rows.value.every(row => typeof row.name === 'string')
+        ? t('assistant.action.title.add_to_inventory', { count: integer(totalQuantity.value) }, totalQuantity.value)
+        : summary
+    case 'create_deck':
+      return typeof payload.name === 'string' && Array.isArray(payload.cards)
+        ? t('assistant.action.title.create_deck', { name: payload.name, count: integer(totalQuantity.value) }, totalQuantity.value)
+        : summary
+    case 'update_deck_cards':
+      return deckName.value !== null && Array.isArray(payload.changes)
+        ? t('assistant.action.title.update_deck_cards', { deck: deckName.value, count: integer(rows.value.length) }, rows.value.length)
+        : summary
+    case 'set_deck_format':
+      return deckName.value !== null && 'formatId' in payload
+        ? t('assistant.action.title.set_deck_format', {
+            deck: deckName.value,
+            from: formatLabel(payload.previousFormatId, payload.previousFormatName) ?? t('assistant.action.title.noFormat'),
+            to: formatLabel(payload.formatId, payload.formatName) ?? t('assistant.action.title.noFormat'),
+          })
+        : summary
     default:
-      return props.action.summary
+      return summary
   }
 })
 
-// Payload fields the write tools actually produce (server/utils/assistant-tools.ts) —
-// only these are ever shown, whichever of them a given action kind carries.
-// `add_to_inventory` rows show their printing by the display-only `printing`
-// label (ADR 0034: "LC01-EN004 (QCScR)"), never the bare `setCode`/`rarity`;
-// actions stored before ADR 0017 may still carry `printingId`/`language`/
-// `condition`/`edition`, which are not shown.
-const FIELDS = ['name', 'catalogCardId', 'quantity', 'printing', 'section', 'collectionId'] as const
-type Field = typeof FIELDS[number]
+// --- The change list ---
+//
+// Only what the write tools produce (server/utils/assistant-tools.ts) is ever
+// shown. `add_to_inventory` rows show their printing by the display-only
+// `printing` label (ADR 0034: "LC01-EN004 (QCScR)"), never the bare
+// `setCode`/`rarity`; actions stored before ADR 0017 may still carry
+// `printingId`/`language`/`condition`/`edition`, which are not shown.
 
-const columns = computed<Field[]>(() => {
-  const keys = FIELDS.filter(key => rows.value.some(row => row[key] !== null && row[key] !== undefined))
-  // Rows carry the card's name (ADR 0011; inventory rows since #34 F2d) —
-  // the bare catalog id next to it is noise. Older actions without names
-  // still show the id.
-  return keys.includes('name') ? keys.filter(key => key !== 'catalogCardId') : keys
-})
-
-function columnLabel(column: Field): string {
-  // update_deck_cards' quantity is the new absolute amount, not a delta.
-  if (column === 'quantity' && props.action.kind === 'update_deck_cards') {
-    return t('assistant.action.field.newQuantity')
-  }
-  return t(`assistant.action.field.${column}`)
+interface ChangeRow {
+  name: string
+  details: string
+  amount: string
 }
 
-function displayValue(column: Field, value: unknown): string {
-  if (value === null || value === undefined) {
-    return '—'
+function rowDetails(row: Record<string, unknown>): string {
+  const details: string[] = []
+  if (typeof row.printing === 'string') {
+    details.push(row.printing)
   }
-  if (typeof value === 'string') {
-    if (column === 'section' && (DECK_SECTIONS as readonly string[]).includes(value)) {
-      return t(`decks.section.${value}`)
-    }
-    // A collection by its current name (#69), never its id; unknown when it
-    // is gone or the server couldn't resolve it.
-    if (column === 'collectionId') {
-      return props.action.display?.collectionNames?.[value] ?? t('assistant.action.unknownCollection')
-    }
+  if (typeof row.section === 'string') {
+    details.push((DECK_SECTIONS as readonly string[]).includes(row.section) ? t(`decks.sectionShort.${row.section}`) : row.section)
   }
-  return String(value)
+  // A collection by its current name (#69), never its id; unknown when it is
+  // gone or the server couldn't resolve it.
+  if (typeof row.collectionId === 'string') {
+    details.push(props.action.display?.collectionNames?.[row.collectionId] ?? t('assistant.action.unknownCollection'))
+  }
+  return details.join(' · ')
 }
+
+function rowAmount(row: Record<string, unknown>): string {
+  if (typeof row.quantity !== 'number') {
+    return ''
+  }
+  if (props.action.kind !== 'update_deck_cards') {
+    return `×${integer(row.quantity)}`
+  }
+  // The card's new amount in the deck, not a difference.
+  return row.quantity === 0
+    ? t('assistant.action.removeCard')
+    : t('assistant.action.newAmount', { quantity: integer(row.quantity) })
+}
+
+const changes = computed<ChangeRow[]>(() => rows.value.map(row => ({
+  // Older actions carry no names (ADR 0011; inventory rows: #34 F2d).
+  name: typeof row.name === 'string' ? row.name : t('assistant.action.cardById', { id: String(row.catalogCardId) }),
+  details: rowDetails(row),
+  amount: rowAmount(row),
+})))
+const shownChanges = computed(() => isExpanded.value ? changes.value : changes.value.slice(0, ROWS_SHOWN))
 
 // --- Proposal preview (create_deck / update_deck_cards / set_deck_format, ADR 0011) ---
 
 interface DeckPreview {
+  /** The format the deck was checked in; null = none. */
+  format: string | null
   counts: { main: number, extra: number, side: number }
   /** `issueDetails` when stored (code + params, #34 F2d), else the stored `issues` text. */
   validation: { legal: boolean, issues: Array<ValidationTextSource | string> } | null
@@ -210,6 +209,7 @@ const preview = computed<DeckPreview | null>(() => {
     ? validation.issues.filter((issue): issue is string => typeof issue === 'string')
     : []
   return {
+    format: formatLabel(raw.formatId, raw.formatName),
     counts: { main: Number(counts.main) || 0, extra: Number(counts.extra) || 0, side: Number(counts.side) || 0 },
     validation: validation
       ? { legal: validation.legal === true, issues: issueDetails ?? issueTexts }
@@ -240,9 +240,21 @@ const previewWarnings = computed(() => {
 })
 const hiddenIssueCount = computed(() => Math.max(0, (preview.value?.validation?.issues.length ?? 0) - PREVIEW_ISSUES_SHOWN))
 
-const previewCounts = computed(() => {
-  const counts = preview.value?.counts ?? { main: 0, extra: 0, side: 0 }
-  return t('assistant.action.preview.counts', { main: integer(counts.main), extra: integer(counts.extra), side: integer(counts.side) })
+/** The deck's format, where the title doesn't say it already, and its card counts. */
+const deckFacts = computed(() => {
+  const { kind, payload } = props.action
+  const facts: string[] = []
+  const format = kind === 'create_deck'
+    ? formatLabel(payload.formatId, payload.formatName)
+    : kind === 'update_deck_cards' ? preview.value?.format ?? null : null
+  if (format !== null) {
+    facts.push(format)
+  }
+  if (preview.value) {
+    const { main, extra, side } = preview.value.counts
+    facts.push(t('assistant.action.preview.counts', { main: integer(main), extra: integer(extra), side: integer(side) }))
+  }
+  return facts.join(' · ')
 })
 
 const legalityBadge = computed(() => {
@@ -257,47 +269,14 @@ const legalityBadge = computed(() => {
   return { color: 'error' as const, label: t('assistant.action.preview.notLegal', { count: integer(count) }, count) }
 })
 
-// An applied create_deck / set_deck_format stores the (new or updated) deck's
-// detail as its result — link to it.
+// An applied deck proposal stores the (new or updated) deck's detail as its
+// result — link to it.
 const openDeckId = computed(() => {
-  const { kind, status } = props.action
-  if ((kind !== 'create_deck' && kind !== 'set_deck_format') || status !== 'applied') {
-    return null
-  }
-  const result = props.action.result
-  return isPlainObject(result) && typeof result.id === 'string' ? result.id : null
+  const { kind, status, result } = props.action
+  return kind !== 'add_to_inventory' && status === 'applied' && isPlainObject(result) && typeof result.id === 'string'
+    ? result.id
+    : null
 })
-
-// Top-level scalars worth showing above the row table (e.g. create_deck's
-// name/format, update_deck_cards' deck, set_deck_format's old/new format)
-// — arrays are rendered as rows instead, everything else in the payload is
-// internal detail.
-const metaEntries = computed(() => {
-  const entries: Array<{ key: string, label: string, value: string }> = []
-  const payload = props.action.payload
-  const add = (key: string, value: string) => entries.push({ key, label: t(`assistant.action.meta.${key}`), value })
-  if (typeof payload.name === 'string') {
-    add('name', payload.name)
-  }
-  // The deck by name — stored with the proposal, else its current name
-  // (#69, for proposals stored without one); never its id.
-  if (typeof payload.deckName === 'string') {
-    add('deck', payload.deckName)
-  }
-  else if (typeof payload.deckId === 'string') {
-    add('deck', props.action.display?.deckName ?? t('assistant.action.meta.unknownDeck'))
-  }
-  if (props.action.kind === 'set_deck_format') {
-    add('previousFormat', formatLabel(payload.previousFormatId, payload.previousFormatName, 'assistant.action.meta.noFormat'))
-    add('newFormat', formatLabel(payload.formatId, payload.formatName, 'assistant.action.meta.noFormat'))
-  }
-  else if (typeof payload.formatName === 'string' || typeof payload.formatId === 'string') {
-    add('format', formatLabel(payload.formatId, payload.formatName, 'assistant.action.meta.noFormat'))
-  }
-  return entries
-})
-
-const hasDetails = computed(() => rows.value.length > 0 || metaEntries.value.length > 0)
 
 /** apply/reject: the action, plus the other proposals of its package with their recomputed previews (ADR 0026). */
 interface ResolveResponse {
@@ -312,117 +291,164 @@ function emitResolved(response: ResolveResponse) {
   }
 }
 
-async function apply() {
-  if (isApplying.value || isRejecting.value) {
+/**
+ * The buttons are disabled while one of them works and gone once the proposal
+ * is resolved. Then the card itself takes the focus, which also reads its new
+ * status; after an error the button gets it back.
+ */
+async function resolve(decision: 'apply' | 'reject', event: MouseEvent) {
+  if (resolving.value !== null) {
     return
   }
-  isApplying.value = true
+  const button = event.currentTarget as HTMLElement | null
+  let focusTarget = card.value
+  resolving.value = decision
   errorMessage.value = ''
   try {
     const response = await $fetch<ResolveResponse>(
-      `/api/assistant/chat/actions/${props.action.id}/apply`,
+      `/api/assistant/chat/actions/${props.action.id}/${decision}`,
       { method: 'POST' },
     )
     emitResolved(response)
   }
   catch (error) {
-    errorMessage.value = apiError(error, 'assistant.action.errors.apply')
+    errorMessage.value = apiError(error, `assistant.action.errors.${decision}`)
+    focusTarget = button
   }
   finally {
-    isApplying.value = false
+    resolving.value = null
   }
-}
-
-async function reject() {
-  if (isApplying.value || isRejecting.value) {
-    return
-  }
-  isRejecting.value = true
-  errorMessage.value = ''
-  try {
-    const response = await $fetch<ResolveResponse>(
-      `/api/assistant/chat/actions/${props.action.id}/reject`,
-      { method: 'POST' },
-    )
-    emitResolved(response)
-  }
-  catch (error) {
-    errorMessage.value = apiError(error, 'assistant.action.errors.reject')
-  }
-  finally {
-    isRejecting.value = false
+  await nextTick()
+  if (isFocusLost()) {
+    focusTarget?.focus({ preventScroll: true })
   }
 }
 </script>
 
 <template>
-  <!-- An "activated spell" (ADR 0016): a spell-colored stripe on top, a
-       gold glow while it waits for a decision. -->
+  <!-- The composer's surface (#203): same colour, ring, radius and padding.
+       The parts are full-width sections with a hairline between them. -->
   <div
-    class="panel relative w-full max-w-md overflow-hidden p-3 pt-4 text-sm transition-[box-shadow,opacity] duration-200"
-    :class="cardStateClass"
-    data-frame="spell"
+    ref="card"
+    role="group"
+    tabindex="-1"
+    :aria-labelledby="`${cardId}-title ${cardId}-status`"
+    class="divide-y divide-default rounded-xl bg-default text-sm leading-6 shadow-panel ring ring-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+    data-testid="assistant-action"
+    :data-status="action.status"
   >
-    <span
-      class="frame-stripe absolute inset-x-0 top-0 h-[3px]"
-      aria-hidden="true"
-    />
-    <!-- The status badge wraps under the title when both don't fit (a phone),
-         so the title is never cut off. -->
-    <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-      <span
-        class="inline-flex min-w-0 items-center gap-2 font-semibold text-highlighted"
-        data-testid="action-title"
+    <div class="px-4 py-3">
+      <div class="flex items-start justify-between gap-3">
+        <p
+          :id="`${cardId}-title`"
+          class="min-w-0 font-medium wrap-break-word text-highlighted"
+          data-testid="action-title"
+        >
+          {{ title }}
+        </p>
+        <span class="flex h-6 shrink-0 items-center">
+          <UBadge
+            :id="`${cardId}-status`"
+            :color="statusColor"
+            variant="subtle"
+            size="sm"
+            :label="t(`assistant.action.status.${action.status}`)"
+            data-testid="action-status"
+          />
+        </span>
+      </div>
+      <p
+        v-if="isDeckUnknown"
+        class="text-muted"
       >
-        <UIcon
-          name="i-lucide-scroll-text"
-          class="size-4 shrink-0 text-secondary"
-          aria-hidden="true"
-        />
-        <span class="min-w-0 break-words">{{ t(`assistant.action.kind.${action.kind}`) }}</span>
-      </span>
-      <UBadge
-        :color="statusColor"
-        variant="subtle"
-        class="shrink-0"
-        :label="t(`assistant.action.status.${action.status}`)"
-      />
+        {{ t('assistant.action.unknownDeck') }}
+      </p>
+      <p
+        v-if="action.status === 'failed'"
+        class="text-muted"
+        data-testid="action-outdated"
+      >
+        {{ t('assistant.action.outdated') }}
+      </p>
     </div>
 
-    <p class="mt-1 text-toned">
-      {{ summary }}
-    </p>
+    <div v-if="changes.length > 0">
+      <ul
+        :id="`${cardId}-changes`"
+        class="divide-y divide-default"
+        data-testid="action-changes"
+      >
+        <li
+          v-for="(change, index) in shownChanges"
+          :key="index"
+          class="flex items-baseline justify-between gap-4 px-4 py-1.5"
+        >
+          <span class="min-w-0 wrap-break-word text-default">
+            {{ change.name }}
+            <span
+              v-if="change.details"
+              class="ms-1 text-xs text-muted"
+            >{{ change.details }}</span>
+          </span>
+          <span class="shrink-0 text-default tabular-nums">{{ change.amount }}</span>
+        </li>
+      </ul>
+      <button
+        v-if="changes.length > ROWS_SHOWN"
+        type="button"
+        class="tap-area flex w-full items-center gap-1 border-t border-default px-4 py-1.5 text-start text-muted hover:text-default focus-visible:-outline-offset-2"
+        :aria-expanded="isExpanded"
+        :aria-controls="`${cardId}-changes`"
+        @click="isExpanded = !isExpanded"
+      >
+        {{ isExpanded ? t('assistant.action.showLess') : t('assistant.action.showAll', { count: integer(changes.length) }) }}
+        <UIcon
+          name="i-lucide-chevron-down"
+          class="size-3.5 shrink-0 motion-safe:transition-transform"
+          :class="{ 'rotate-180': isExpanded }"
+        />
+      </button>
+    </div>
 
+    <p
+      v-if="!preview && deckFacts"
+      class="px-4 py-3 text-muted"
+    >
+      {{ deckFacts }}
+    </p>
     <div
-      v-if="preview"
-      class="mt-2 space-y-2 rounded-lg bg-elevated/60 p-2.5 text-xs ring-1 ring-default"
+      v-else-if="preview"
+      class="space-y-2 px-4 py-3"
       data-testid="action-preview"
     >
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
         <UBadge
           :color="legalityBadge.color"
           variant="subtle"
           size="sm"
           :label="legalityBadge.label"
         />
-        <span class="text-toned">
-          {{ previewCounts }}
-        </span>
+        <span class="text-default">{{ deckFacts }}</span>
       </div>
 
-      <ul
-        v-if="previewIssues.length > 0"
-        class="list-inside list-disc space-y-0.5 text-error"
-      >
+      <!-- An icon per line says how serious it is; the text stays calm. -->
+      <ul v-if="previewIssues.length > 0">
         <li
           v-for="(issue, index) in previewIssues"
           :key="index"
+          class="flex items-start gap-2 text-default"
         >
-          {{ issue }}
+          <span class="flex h-6 shrink-0 items-center">
+            <UIcon
+              name="i-lucide-circle-x"
+              class="size-3.5 text-error"
+            />
+          </span>
+          <span class="min-w-0 wrap-break-word">{{ issue }}</span>
         </li>
         <li
           v-if="hiddenIssueCount > 0"
-          class="list-none text-muted"
+          class="ms-5.5 text-muted"
         >
           {{ t('assistant.action.preview.moreIssues', { count: integer(hiddenIssueCount) }, hiddenIssueCount) }}
         </li>
@@ -432,159 +458,93 @@ async function reject() {
         v-if="previewWarnings.length > 0"
         data-testid="action-preview-warnings"
       >
-        <p class="font-medium text-highlighted">
+        <p class="text-muted">
           {{ t('decks.warningsTitle') }}
         </p>
-        <ul class="mt-0.5 list-inside list-disc space-y-0.5 text-warning">
+        <ul>
           <li
             v-for="(warning, index) in previewWarnings"
             :key="index"
+            class="flex items-start gap-2 text-default"
           >
-            {{ warning }}
+            <span class="flex h-6 shrink-0 items-center">
+              <UIcon
+                name="i-lucide-triangle-alert"
+                class="size-3.5 text-warning"
+              />
+            </span>
+            <span class="min-w-0 wrap-break-word">{{ warning }}</span>
           </li>
         </ul>
       </div>
 
       <div v-if="preview.missing.length > 0">
-        <p class="font-medium text-highlighted">
+        <p class="text-muted">
           {{ t('assistant.action.preview.missingTitle') }}
         </p>
-        <ul class="mt-0.5 space-y-0.5 text-warning">
+        <ul>
           <li
-            v-for="card in preview.missing"
-            :key="card.catalogCardId"
+            v-for="missing in preview.missing"
+            :key="missing.catalogCardId"
+            class="flex items-start gap-2 text-default"
           >
-            {{ t('assistant.action.preview.missingCard', { name: card.name, needed: integer(card.needed), owned: integer(card.owned) }) }}
+            <span class="flex h-6 shrink-0 items-center">
+              <UIcon
+                name="i-lucide-triangle-alert"
+                class="size-3.5 text-warning"
+              />
+            </span>
+            <span class="min-w-0 wrap-break-word">{{ t('assistant.action.preview.missingCard', { name: missing.name, needed: integer(missing.needed), owned: integer(missing.owned) }) }}</span>
           </li>
         </ul>
       </div>
 
+      <p class="text-xs text-muted">
+        {{ t('assistant.action.preview.snapshot') }}<template v-if="preview.combined">
+          {{ ' · ' }}<span data-testid="action-preview-combined">{{ t('assistant.action.preview.combined') }}</span>
+        </template>
+      </p>
+    </div>
+
+    <div
+      v-if="action.status === 'pending' || openDeckId || errorMessage"
+      class="flex flex-wrap items-center justify-end gap-2 p-3"
+    >
       <p
-        v-if="preview.combined"
-        class="flex items-start gap-1.5 text-toned"
-        data-testid="action-preview-combined"
+        v-if="errorMessage"
+        role="alert"
+        class="me-auto px-1 text-error max-sm:basis-full"
       >
-        <UIcon
-          name="i-lucide-layers"
-          class="mt-px size-3.5 shrink-0"
-          aria-hidden="true"
+        {{ errorMessage }}
+      </p>
+      <template v-if="action.status === 'pending'">
+        <UButton
+          color="neutral"
+          variant="ghost"
+          :label="t('assistant.action.reject')"
+          :loading="resolving === 'reject'"
+          :disabled="resolving !== null"
+          class="tap-target"
+          @click="(event: MouseEvent) => resolve('reject', event)"
         />
-        <span>{{ t('assistant.action.preview.combined') }}</span>
-      </p>
-
-      <p class="text-muted">
-        {{ t('assistant.action.preview.snapshot') }}
-      </p>
-    </div>
-
-    <UButton
-      v-if="hasDetails"
-      color="neutral"
-      variant="link"
-      size="xs"
-      class="tap-target mt-1 px-0"
-      :label="isExpanded ? t('assistant.action.hideDetails') : t('assistant.action.showDetails')"
-      :trailing-icon="isExpanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
-      @click="() => { isExpanded = !isExpanded }"
-    />
-
-    <div
-      v-if="isExpanded"
-      class="mt-2 space-y-2"
-    >
-      <dl
-        v-if="metaEntries.length > 0"
-        class="space-y-0.5 text-xs text-muted"
-      >
-        <div
-          v-for="entry in metaEntries"
-          :key="entry.key"
-          class="flex gap-1"
-        >
-          <dt class="font-medium">
-            {{ entry.label }}:
-          </dt>
-          <dd>{{ entry.value }}</dd>
-        </div>
-      </dl>
-
-      <div
-        v-if="rows.length > 0"
-        class="overflow-x-auto"
-      >
-        <table class="w-full text-left text-xs">
-          <thead>
-            <tr class="text-[0.6875rem] tracking-wider text-muted uppercase">
-              <th
-                v-for="column in columns"
-                :key="column"
-                class="pr-3 pb-1 font-medium"
-              >
-                {{ columnLabel(column) }}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="(row, rowIndex) in rows"
-              :key="rowIndex"
-              class="border-t border-muted"
-            >
-              <td
-                v-for="column in columns"
-                :key="column"
-                class="py-1 pr-3"
-              >
-                {{ displayValue(column, row[column]) }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <p
-      v-if="errorMessage"
-      class="mt-2 text-xs text-error"
-    >
-      {{ errorMessage }}
-    </p>
-
-    <div
-      v-if="action.status === 'pending'"
-      class="mt-3 flex gap-2"
-    >
+        <UButton
+          icon="i-lucide-check"
+          :label="t('assistant.action.apply')"
+          :loading="resolving === 'apply'"
+          :disabled="resolving !== null"
+          class="tap-target"
+          @click="(event: MouseEvent) => resolve('apply', event)"
+        />
+      </template>
       <UButton
-        size="xs"
-        icon="i-lucide-check"
-        :label="t('assistant.action.apply')"
-        :loading="isApplying"
-        :disabled="isRejecting"
-        class="tap-target"
-        @click="apply"
-      />
-      <UButton
-        size="xs"
+        v-else-if="openDeckId"
+        :to="`/decks/${openDeckId}`"
         color="neutral"
         variant="outline"
-        icon="i-lucide-x"
-        :label="t('assistant.action.reject')"
-        :loading="isRejecting"
-        :disabled="isApplying"
+        icon="i-lucide-layers"
+        :label="t('assistant.action.openDeck')"
         class="tap-target"
-        @click="reject"
       />
     </div>
-
-    <UButton
-      v-if="openDeckId"
-      :to="`/decks/${openDeckId}`"
-      size="xs"
-      color="neutral"
-      variant="outline"
-      icon="i-lucide-layers"
-      :label="t('assistant.action.openDeck')"
-      class="tap-target mt-3"
-    />
   </div>
 </template>

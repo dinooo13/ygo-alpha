@@ -128,45 +128,27 @@
       "failed": "Fehlgeschlagen"
     },
     "action": {
-      "kind": {
-        "add_to_inventory": "Karten ins Inventar aufnehmen",
-        "create_deck": "Neues Deck anlegen",
-        "update_deck_cards": "Deck-Karten ändern",
-        "set_deck_format": "Deck-Format ändern"
-      },
-      "status": {
-        "pending": "Wartet auf Bestätigung",
-        "applied": "Übernommen",
-        "rejected": "Verworfen",
-        "failed": "Fehlgeschlagen"
-      },
-      "summary": {
-        "add_to_inventory": "{count} Karte zum Inventar hinzufügen: {cards} | {count} Karten zum Inventar hinzufügen: {cards}",
-        "create_deck": "Neues Deck \"{name}\" mit {count} Karte anlegen | Neues Deck \"{name}\" mit {count} Karten anlegen",
-        "update_deck_cards": "{count} Kartenänderung an Deck \"{deck}\" | {count} Kartenänderungen an Deck \"{deck}\"",
-        "set_deck_format": "Format von Deck \"{deck}\" ändern: {from} → {to}",
-        "cardQuantity": "{name} x{quantity}",
+      "title": {
+        "add_to_inventory": "{count} Karte zum Inventar | {count} Karten zum Inventar",
+        "create_deck": "Neues Deck „{name}“ · {count} Karte | Neues Deck „{name}“ · {count} Karten",
+        "update_deck_cards": "{count} Änderung an „{deck}“ | {count} Änderungen an „{deck}“",
+        "set_deck_format": "Format von „{deck}“: {from} → {to}",
         "noFormat": "kein Format"
       },
-      "field": {
-        "name": "Karte",
-        "catalogCardId": "Karte (ID)",
-        "quantity": "Menge",
-        "newQuantity": "Neue Menge",
-        "section": "Sektion",
-        "collectionId": "Sammlung",
-        "printing": "Printing"
+      "status": {
+        "pending": "Offen",
+        "applied": "Übernommen",
+        "rejected": "Verworfen",
+        "failed": "Veraltet"
       },
+      "outdated": "Der Vorschlag passt nicht mehr zu deinen Daten. Es wurde nichts geändert.",
+      "unknownDeck": "Gelöschtes Deck",
       "unknownCollection": "Unbekannte Sammlung",
-      "meta": {
-        "name": "Name",
-        "deck": "Deck",
-        "format": "Format",
-        "previousFormat": "Bisheriges Format",
-        "newFormat": "Neues Format",
-        "noFormat": "Kein Format",
-        "unknownDeck": "Gelöschtes Deck"
-      },
+      "cardById": "Karte {id}",
+      "newAmount": "auf {quantity}",
+      "removeCard": "entfernen",
+      "showAll": "Alle {count} anzeigen",
+      "showLess": "Weniger anzeigen",
       "preview": {
         "noFormat": "Kein Format",
         "legal": "Legal",
@@ -178,8 +160,6 @@
         "combined": "Vorschau mit den anderen Vorschlägen dieser Antwort",
         "snapshot": "Stand beim Vorschlag"
       },
-      "showDetails": "Details anzeigen",
-      "hideDetails": "Details ausblenden",
       "apply": "Übernehmen",
       "reject": "Verwerfen",
       "openDeck": "Deck öffnen",

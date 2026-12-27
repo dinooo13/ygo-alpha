@@ -114,8 +114,8 @@ describe('AssistantChatThread: a turn', () => {
 
     const answer = component.findAll('article').at(-1)!
     const text = answer.text()
-    expect(text.indexOf('Vorschlag angelegt')).toBeLessThan(text.indexOf('Wartet auf Bestätigung'))
-    expect(text.indexOf('Wartet auf Bestätigung')).toBeLessThan(text.indexOf('Ich habe einen Vorschlag angelegt.'))
+    expect(text.indexOf('Vorschlag angelegt')).toBeLessThan(text.indexOf('2 Karten zum Inventar'))
+    expect(text.indexOf('2 Karten zum Inventar')).toBeLessThan(text.indexOf('Ich habe einen Vorschlag angelegt.'))
     // The thread stayed mounted through the turn.
     expect(component.find('[data-testid="assistant-thread"]').element).toBe(thread)
     expect(emitted(component, 'turnEnd')).toHaveLength(1)
@@ -195,10 +195,12 @@ describe('AssistantChatThread: tool calls and German plurals (#70)', () => {
         ],
       },
     ])
-    const text = (await mountThread()).text()
-    expect(text).toContain('1 Karte zum Inventar hinzufügen: Karte1 x1')
-    expect(text).toContain('2 Karten zum Inventar hinzufügen: Karte1 x1, Karte2 x1')
-    expect(text).toContain('3 Kartenänderungen an Deck "Magier"')
+    const component = await mountThread()
+    expect(component.findAll('[data-testid="action-title"]').map(title => title.text())).toEqual([
+      '1 Karte zum Inventar',
+      '2 Karten zum Inventar',
+      '3 Änderungen an „Magier“',
+    ])
   })
 })
 
