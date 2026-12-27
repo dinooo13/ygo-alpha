@@ -14,7 +14,7 @@ import { buildAnswerSegments } from '~/utils/assistant-work-log'
 
 const props = withDefaults(defineProps<{
   conversationId: string
-  /** Sent once the conversation is loaded (an example prompt from /assistant). */
+  /** Sent once the conversation is loaded (an old link with `?prompt=`). */
   initialPrompt?: string
 }>(), {
   initialPrompt: '',
@@ -34,7 +34,8 @@ const { t } = useI18n()
 /** The budget refused the turn: it ends like a completed one, but there is no answer to announce. */
 let isRefused = false
 
-const composer = useTemplateRef<{ restoreDraft: (draft: AssistantDraft) => void }>('composer')
+const composer = useTemplateRef<{ restoreDraft: (draft: AssistantDraft) => void, focus: () => void }>('composer')
+const handoff = useAssistantHandoff()
 const { usage, isBlocked, refresh: refreshUsage, markBlocked } = useAssistantUsage()
 
 const {
@@ -166,14 +167,23 @@ const isReady = ref(false)
 onMounted(async () => {
   await Promise.all([load(), refreshUsage()])
   isReady.value = true
-  if (props.initialPrompt === '' || loadError.value) {
+  if (loadError.value) {
     return
   }
-  const draft = { text: props.initialPrompt, files: [] }
+  // The start page's message, handed out only once.
+  const started = handoff.take(props.conversationId)
+  const draft = started ?? (props.initialPrompt === '' ? null : { text: props.initialPrompt, files: [] })
+  if (!draft) {
+    return
+  }
+  await nextTick()
   if (isBlocked.value) {
-    await nextTick()
     composer.value?.restoreDraft(draft)
     return
+  }
+  if (started && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    // The user was typing a moment ago and can go on.
+    composer.value?.focus()
   }
   await send(draft)
 })

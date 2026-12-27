@@ -2,6 +2,7 @@
   "assistant": {
     "title": "Assistent",
     "index": {
+      "start": "Womit fangen wir an?",
       "intro": "Frag den Assistenten nach deinem Inventar, deinen Decks oder lass ihn eine Karte per Foto erkennen — er schlägt Änderungen vor, die du erst bestätigen musst.",
       "examples": {
         "inventory": "Welche Karten habe ich von Blue-Eyes?",
@@ -15,9 +16,16 @@
     },
     "conversations": {
       "title": "Unterhaltungen",
-      "new": "Neue Unterhaltung",
+      "new": "Neuer Chat",
       "empty": "Noch keine Unterhaltungen.",
-      "deleteLabel": "'{title}' löschen",
+      "age": {
+        "today": "Heute",
+        "yesterday": "Gestern",
+        "lastWeek": "Letzte 7 Tage",
+        "older": "Älter"
+      },
+      "menu": "Optionen",
+      "options": "Optionen für „{title}“",
       "confirmDelete": {
         "title": "Unterhaltung löschen",
         "description": "\"{title}\" löschen? Das kann nicht rückgängig gemacht werden."

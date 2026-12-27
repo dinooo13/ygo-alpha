@@ -1,15 +1,21 @@
 <script setup lang="ts">
 import type { AssistantConversationSummary } from '~~/shared/assistant-chat'
+import type { AssistantDraft } from '~/composables/useAssistantChat'
+import { ASSISTANT_COLUMN_CLASS } from '~/utils/assistant-layout'
+
+// The start page (#203): the composer and a few examples. Its first message
+// creates the conversation and moves on to it; until then nothing is stored,
+// so "Neuer Chat" (`?new=1`) leaves no empty conversations behind.
 
 usePageTitle('assistant.title')
 
 const { t } = useI18n()
 const apiError = useApiError()
+const route = useRoute()
 
-// Same three examples as docs/Roadmap.md's Phase 8 write-up — a bare chat
-// input is intimidating on first visit, so give the user something to
-// click instead of a blank page. Sent as the user's message, so they are
-// in the interface language.
+// Something to click on a first visit instead of a blank page (three examples
+// from docs/Roadmap.md, Phase 8). Sent as the user's message, so they are in
+// the interface language.
 const EXAMPLE_PROMPT_KEYS = ['inventory', 'deck', 'photo'] as const
 const EXAMPLE_PROMPT_ICONS = { inventory: 'i-lucide-archive', deck: 'i-lucide-layers', photo: 'i-lucide-camera' } as const
 const examplePrompts = computed(() => EXAMPLE_PROMPT_KEYS.map(key => ({
@@ -20,128 +26,153 @@ const examplePrompts = computed(() => EXAMPLE_PROMPT_KEYS.map(key => ({
 
 const { data: status } = await useAssistantStatus()
 
-const { data: conversations } = await useAssistantConversations()
+const { data: conversationsData, refresh: refreshConversations } = await useAssistantConversations()
+const conversations = computed(() => conversationsData.value?.items ?? [])
 
-// A returning user almost always wants to pick up where they left off, not
-// stare at the empty state again — jump straight to the newest thread.
-if (status.value?.chat && (conversations.value?.items.length ?? 0) > 0) {
-  await navigateTo(`/assistant/${conversations.value!.items[0]!.id}`)
+// A returning user almost always wants to pick up where they left off: plain
+// `/assistant` goes on to the newest thread. Replaced, so "back" doesn't end
+// up here and bounce forward again.
+if (status.value?.chat && route.query.new === undefined && conversations.value.length > 0) {
+  await navigateTo(`/assistant/${conversations.value[0]!.id}`, { replace: true })
 }
 
 const { usage, isBlocked, refresh: refreshUsage } = useAssistantUsage()
-onMounted(() => {
-  if (status.value?.chat) {
-    void refreshUsage()
-  }
-})
+const handoff = useAssistantHandoff()
 
-const isCreating = ref(false)
+const composer = useTemplateRef<{
+  restoreDraft: (draft: AssistantDraft) => void
+  focus: () => void
+  send: () => void
+  hasText: () => boolean
+}>('composer')
+
+const isStarting = ref(false)
 const errorMessage = ref('')
-
-async function createConversation(): Promise<AssistantConversationSummary> {
-  errorMessage.value = ''
-  return $fetch<AssistantConversationSummary>('/api/assistant/chat', { method: 'POST' })
-}
+let isLeft = false
 
 /**
- * The primary action starts an empty conversation, an example one with its
- * prompt: `?prompt=` makes the conversation page send it once on load (see
- * app/pages/assistant/[id].vue). Once the usage budget is used up nothing is
+ * Creates the conversation and hands its first message to the thread, which
+ * sends it. The composer keeps the draft until this page is gone, so nothing
+ * is lost when that fails. Once the usage budget is used up nothing is
  * created; asked again right here, since it may have changed since the page
  * loaded.
  */
-async function start(prompt?: string) {
-  if (isCreating.value) {
+async function start(draft: AssistantDraft) {
+  if (isStarting.value) {
     return
   }
-  isCreating.value = true
+  isStarting.value = true
+  errorMessage.value = ''
+  let created: AssistantConversationSummary | null = null
   try {
     await refreshUsage()
-    if (isBlocked.value) {
+    if (isBlocked.value || isLeft) {
+      isStarting.value = false
       return
     }
-    const conversation = await createConversation()
-    await navigateTo(prompt === undefined
-      ? `/assistant/${conversation.id}`
-      : { path: `/assistant/${conversation.id}`, query: { prompt } })
+    created = await $fetch<AssistantConversationSummary>('/api/assistant/chat', { method: 'POST' })
+    if (isLeft) {
+      // The user went elsewhere meanwhile: don't pull them back, and don't
+      // leave an empty conversation.
+      await $fetch(`/api/assistant/chat/${created.id}`, { method: 'DELETE' })
+      return
+    }
+    handoff.give(created.id, draft)
+    // Stays "starting" until the page is gone, so a second Enter finds
+    // nothing to send. Replaced: "back" leads to where the user came from.
+    await navigateTo(`/assistant/${created.id}`, { replace: true })
   }
   catch (error) {
+    if (created) {
+      handoff.take(created.id)
+    }
     errorMessage.value = apiError(error, 'assistant.conversations.errors.create')
-  }
-  finally {
-    isCreating.value = false
+    isStarting.value = false
   }
 }
+
+/** An example goes out right away, with photos already attached; to text already written it is only added. */
+async function pickExample(text: string) {
+  const hadText = composer.value?.hasText()
+  composer.value?.restoreDraft({ text, files: [] })
+  await nextTick()
+  if (hadText) {
+    composer.value?.focus()
+  }
+  else {
+    composer.value?.send()
+  }
+}
+
+/** With a mouse and a keyboard the field is ready to type; on touch it would open the keyboard over the page. */
+function focusComposer() {
+  if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    composer.value?.focus()
+  }
+}
+
+onMounted(() => {
+  if (status.value?.chat) {
+    void refreshUsage()
+    focusComposer()
+  }
+})
+onBeforeRouteLeave(() => {
+  isLeft = true
+})
 </script>
 
 <template>
-  <div class="space-y-6 lg:space-y-8">
-    <LayoutPageHeader
-      :title="t('assistant.title')"
-      :description="t('assistant.index.intro')"
-    />
-
-    <AssistantUnavailableNotice v-if="!status?.chat" />
-
-    <template v-else>
-      <p
-        v-if="errorMessage"
-        class="text-sm text-error"
+  <AssistantShell
+    :title="t('assistant.conversations.new')"
+    :conversations="conversations"
+    :active-id="null"
+    @new-chat="focusComposer"
+    @deleted="() => refreshConversations()"
+  >
+    <div class="min-h-0 flex-1 overflow-y-auto">
+      <div
+        class="flex min-h-full flex-col justify-center pb-[10vh]"
+        :class="ASSISTANT_COLUMN_CLASS"
       >
-        {{ errorMessage }}
-      </p>
-
-      <!-- The summoning circle: start a conversation, or pick an example. -->
-      <section class="arena-surface relative overflow-hidden rounded-xl border border-default p-5 shadow-panel sm:p-8">
-        <LayoutArcaneRings class="absolute -top-36 -right-32 size-[26rem] opacity-80" />
-        <div class="relative flex items-center gap-4">
-          <span
-            class="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary ring-2 ring-secondary/60 ring-offset-2 ring-offset-bg"
-            aria-hidden="true"
-          >
-            <UIcon
-              name="i-lucide-sparkles"
-              class="size-6"
-            />
-          </span>
-          <UButton
-            icon="i-lucide-plus"
-            :label="t('assistant.conversations.new')"
-            size="lg"
-            class="btn-summon"
-            :loading="isCreating"
-            :disabled="isBlocked"
-            @click="start()"
-          />
+        <div class="mb-4 text-center">
+          <h2 class="text-2xl font-medium text-balance text-highlighted">
+            {{ t('assistant.index.start') }}
+          </h2>
+          <p class="mx-auto mt-2 max-w-xl text-sm text-balance text-muted">
+            {{ t('assistant.index.intro') }}
+          </p>
         </div>
 
-        <AssistantUsageNotice
+        <AssistantComposer
+          ref="composer"
           :usage="usage"
-          class="relative mt-5"
+          :starting="isStarting"
+          :error="errorMessage || undefined"
+          keep-draft
+          @send="start"
+          @refresh-usage="refreshUsage"
         />
 
-        <div class="relative mt-6 grid gap-3 sm:grid-cols-3">
-          <button
+        <ul class="mt-4 space-y-px px-1.5">
+          <li
             v-for="prompt in examplePrompts"
             :key="prompt.key"
-            type="button"
-            class="group panel flex items-start gap-3 p-4 text-left text-sm leading-6 text-default transition-[box-shadow,border-color] duration-200 hover:border-primary/50 hover:shadow-glow-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50"
-            :disabled="isCreating || isBlocked"
-            @click="start(prompt.text)"
           >
-            <span
-              class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary transition-colors group-hover:bg-primary/15"
-              aria-hidden="true"
-            >
-              <UIcon
-                :name="prompt.icon"
-                class="size-4"
-              />
-            </span>
-            <span class="min-w-0">{{ prompt.text }}</span>
-          </button>
-        </div>
-      </section>
-    </template>
-  </div>
+            <UButton
+              :icon="prompt.icon"
+              :label="prompt.text"
+              color="neutral"
+              variant="ghost"
+              block
+              class="tap-target justify-start! gap-2.5 text-start text-muted hover:text-default"
+              :ui="{ leadingIcon: 'size-4', label: 'whitespace-normal' }"
+              :disabled="isStarting || isBlocked"
+              @click="pickExample(prompt.text)"
+            />
+          </li>
+        </ul>
+      </div>
+    </div>
+  </AssistantShell>
 </template>
