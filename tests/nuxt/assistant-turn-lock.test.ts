@@ -12,7 +12,7 @@ describe('assistant turn lock', () => {
   })
 
   it('reports in flight once claimed, and no longer once released', () => {
-    claimTurnLock('user-lock-2')
+    claimTurnLock('user-lock-2', 'conv-1')
     expect(isTurnInFlight('user-lock-2')).toBe(true)
 
     releaseTurnLock('user-lock-2')
@@ -25,9 +25,17 @@ describe('assistant turn lock', () => {
   })
 
   it('tracks each user independently', () => {
-    claimTurnLock('user-lock-a')
+    claimTurnLock('user-lock-a', 'conv-1')
     expect(isTurnInFlight('user-lock-a')).toBe(true)
     expect(isTurnInFlight('user-lock-b')).toBe(false)
     releaseTurnLock('user-lock-a')
+  })
+
+  it('knows the conversation of the running turn: another one of the same user isn\'t running', () => {
+    claimTurnLock('user-lock-c', 'conv-1')
+    expect(isTurnInFlight('user-lock-c', 'conv-1')).toBe(true)
+    expect(isTurnInFlight('user-lock-c', 'conv-2')).toBe(false)
+    releaseTurnLock('user-lock-c')
+    expect(isTurnInFlight('user-lock-c', 'conv-1')).toBe(false)
   })
 })

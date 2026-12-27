@@ -458,6 +458,25 @@ describe('validateAssistantTurnRequest', () => {
     expect(validateAssistantTurnRequest({ trigger: 'regenerate-message', messageId: 'x' })).toEqual({ trigger: 'regenerate-message', text: '', images: [] })
   })
 
+  it('takes the last message the client knows and the question\'s photos with a regenerate, within the same limits', () => {
+    const regenerate = (extra: Record<string, unknown>) => validateAssistantTurnRequest({ trigger: 'regenerate-message', ...extra })
+    const photo = { type: 'file', mediaType: 'image/png', url: 'data:image/png;base64,abc' }
+    // Rows of the former engine may have ids that are no UUIDs.
+    expect(regenerate({ lastMessageId: 'legacy-a1', files: [photo] }))
+      .toEqual({ trigger: 'regenerate-message', lastMessageId: 'legacy-a1', text: '', images: [{ mediaType: 'image/png', url: photo.url }] })
+    for (const extra of [
+      { lastMessageId: 42 },
+      { lastMessageId: '' },
+      { lastMessageId: 'x'.repeat(201) },
+      { files: 'x' },
+      { files: Array(7).fill(photo) },
+      { files: [{ ...photo, url: 'https://example.com/x.png' }] },
+      { files: [{ type: 'text', text: 'neu' }] },
+    ]) {
+      expect(() => regenerate(extra), JSON.stringify(extra)).toThrowError(expect.objectContaining({ statusCode: 400 }))
+    }
+  })
+
   it('ignores `model`, whatever it is: an old client still sends its picked one', () => {
     for (const model of ['mimo-v2.6-pro', '  ', 42, null]) {
       expect(validateAssistantTurnRequest({ ...submit([{ type: 'text', text: 'x' }]), model }))
