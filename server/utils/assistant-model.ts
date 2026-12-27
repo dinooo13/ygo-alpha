@@ -208,6 +208,8 @@ export function createOpenAiCompatibleLanguageModel(options: CreateOpenAiCompati
     // Keyless local servers (Ollama, LM Studio): no Authorization header at all.
     ...(apiKey !== '' ? { apiKey } : {}),
     headers: { 'user-agent': ASSISTANT_USER_AGENT },
+    // Without it a stream reports no tokens at all, and the budget (#203) would count nothing.
+    includeUsage: true,
     ...(options.fetch ? { fetch: options.fetch } : {}),
   })
 
@@ -260,7 +262,7 @@ export function useAssistantTitleModel(): AssistantTitleModel | null {
     return null
   }
   if (provider === 'fake') {
-    return { id, model: createFakeTitleModel() }
+    return { id: FAKE_MODEL_ID, model: createFakeTitleModel() }
   }
   const model = createOpenAiCompatibleLanguageModel({
     baseUrl: resolveBaseUrl(config),
@@ -493,6 +495,8 @@ interface FakeTurn {
   slow?: boolean
   /** Streamed as the model's reasoning before the text (#128). */
   reasoning?: string
+  /** The output tokens the answer reports; default `FAKE_OUTPUT_TOKENS`. */
+  outputTokens?: number
 }
 
 let fakeToolCallCounter = 0
@@ -615,6 +619,10 @@ const FAKE_GET_CARD_PATTERN = /\bkarte\s+(\d+)\b/i
 /** Test trigger (#128): an answer with reasoning before its text. */
 const FAKE_REASONING_TRIGGER = 'denk nach'
 
+/** Test trigger (#203): an answer that reports a million output tokens, to use up a budget in one turn. */
+const FAKE_EXPENSIVE_TRIGGER = 'teure antwort'
+const FAKE_EXPENSIVE_OUTPUT_TOKENS = 1_000_000
+
 /** The fake's text before its add_to_inventory proposal (ADR 0026). */
 const FAKE_PROPOSAL_TEXT = 'Hier ist mein Vorschlag.'
 
@@ -645,6 +653,9 @@ export function fakeTurn(options: Pick<FakeCallOptions, 'prompt' | 'toolChoice'>
   }
   if (lower.includes(FAKE_SLOW_TRIGGER)) {
     return { text: FAKE_SLOW_TEXT, toolCalls: [], slow: true }
+  }
+  if (lower.includes(FAKE_EXPENSIVE_TRIGGER)) {
+    return { text: 'Das war teuer.', toolCalls: [], outputTokens: FAKE_EXPENSIVE_OUTPUT_TOKENS }
   }
   if (lower.includes(FAKE_TEXT_TOOL_CALL_TRIGGER)) {
     if (alreadyRanToolThisTurn) {
@@ -694,9 +705,14 @@ export function fakeTurn(options: Pick<FakeCallOptions, 'prompt' | 'toolChoice'>
   return fakeText(`Testantwort: ${text}`)
 }
 
-const FAKE_USAGE = {
-  inputTokens: { total: 0, noCache: 0, cacheRead: 0, cacheWrite: 0 },
-  outputTokens: { total: 0, text: 0, reasoning: 0 },
+// Fixed token counts (#203), so tests know what a turn costs.
+const FAKE_OUTPUT_TOKENS = 100
+
+function fakeUsage(noCache: number, cacheRead: number, output: number) {
+  return {
+    inputTokens: { total: noCache + cacheRead, noCache, cacheRead, cacheWrite: 0 },
+    outputTokens: { total: output, text: output, reasoning: 0 },
+  }
 }
 
 /** One fake answer as a language-model stream (the V4 stream parts a real provider produces). */
@@ -729,7 +745,7 @@ export function fakeStreamParts(turn: FakeTurn): FakeStreamPart[] {
   parts.push({
     type: 'finish',
     finishReason: { unified: toolCalls ? 'tool-calls' : 'stop', raw: toolCalls ? 'tool_calls' : 'stop' },
-    usage: FAKE_USAGE,
+    usage: fakeUsage(800, 200, turn.outputTokens ?? FAKE_OUTPUT_TOKENS),
   })
   return parts
 }
@@ -797,7 +813,7 @@ export function createFakeTitleModel(): LanguageModel {
     doGenerate: async options => ({
       content: [{ type: 'text', text: fakeTitle(options) }],
       finishReason: { unified: 'stop', raw: 'stop' },
-      usage: FAKE_USAGE,
+      usage: fakeUsage(200, 0, 10),
       warnings: [],
     }),
   })

@@ -113,6 +113,10 @@ export default defineNuxtConfig({
       // keep the first message as the title. Overridable via
       // NUXT_ASSISTANT_TITLE_MODEL.
       titleModel: 'glm-5.3-flash',
+      // Prices the usage budget counts with, as JSON by model id in US
+      // dollars per 1M tokens ('*' = every other model). '' = the built-in
+      // ones: server/utils/assistant-pricing.ts. NUXT_ASSISTANT_PRICES.
+      prices: '',
       // Phase 8 chat assistant: operational limits, all overridable via
       // NUXT_ASSISTANT_LIMITS_*. See server/utils/assistant-limits.ts
       // (getAssistantLimits) for validation/fallback and .env.example for a

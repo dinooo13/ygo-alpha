@@ -11,6 +11,7 @@
 // an automatic title is replaced — once the model named the conversation, no
 // further model call happens. Any failure keeps the title as it is.
 
+import { randomUUID } from 'node:crypto'
 import { and, count, eq } from 'drizzle-orm'
 import { generateText } from 'ai'
 import type { useDb } from '../db'
@@ -24,6 +25,7 @@ import { assistantErrorCode, useAssistantTitleModel } from './assistant-model'
 import type { AssistantTitleModel } from './assistant-model'
 import { buildTitleInstructions, buildTitlePrompt, TURN_TEXT } from './assistant-prompts'
 import { loadUiMessages } from './assistant-ui-messages'
+import { recordAssistantUsage, usageTokens } from './assistant-usage'
 
 type Db = ReturnType<typeof useDb>
 
@@ -155,6 +157,7 @@ export async function generateConversationTitle(options: GenerateConversationTit
       headers: { 'x-opencode-session': conversationId },
       ...(titleModel.providerOptions ? { providerOptions: titleModel.providerOptions } : {}),
     })
+    recordAssistantUsage(db, { id: randomUUID(), userId, conversationId, kind: 'title', model: titleModel.id, tokens: usageTokens(result.usage) })
     title = cleanGeneratedTitle(result.text)
   }
   catch (error) {

@@ -66,7 +66,7 @@ function mockTitleModel(answer: string | Error | ((options: GenerateOptions) => 
   return { titleModel: { id: 'title-test', model } satisfies AssistantTitleModel, calls }
 }
 
-const fakeTitleModel: AssistantTitleModel = { id: 'glm-5.3-flash', model: createFakeTitleModel() }
+const fakeTitleModel: AssistantTitleModel = { id: 'fake', model: createFakeTitleModel() }
 
 let clock = Date.parse('2026-01-01T10:00:00Z')
 
@@ -231,6 +231,17 @@ describe('generateConversationTitle', () => {
     expect(JSON.stringify(call!.prompt)).toContain('User message:\\n<<<\\nsuche Dark Magician\\n>>>')
     expect(JSON.stringify(call!.prompt)).toContain('Assistant answer:\\n<<<\\nIch habe 1 Karte gefunden.\\n>>>')
     expect(call!.headers?.['x-opencode-session']).toBe(conversation.id)
+  })
+
+  it('records the call\'s usage (#203); a failed one records nothing', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    for (const text of ['suche Dark Magician', 'titel-fehler bitte']) {
+      const conversation = createConversation(db, 'user-a')
+      addTurn(conversation.id, text)
+      await generateConversationTitle({ db, userId: 'user-a', conversationId: conversation.id, locale: 'de', titleModel: fakeTitleModel })
+    }
+    expect(db.select().from(schema.assistantUsage).all())
+      .toMatchObject([{ userId: 'user-a', kind: 'title', model: 'fake', inputTokens: 200, cachedInputTokens: 0, outputTokens: 10 }])
   })
 
   it('answers 404 for another user\'s conversation', async () => {

@@ -813,6 +813,34 @@ export const assistantAction = sqliteTable(
   ],
 )
 
+// What the assistant's model calls used and cost (#203), for the per-user
+// budget: one row per chat turn (summed over its model calls) and one per
+// title call. Deleting a conversation keeps its rows, so the usage still counts.
+export const assistantUsage = sqliteTable(
+  'assistant_usage',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    conversationId: text('conversation_id')
+      .references(() => assistantConversation.id, { onDelete: 'set null' }),
+    kind: text('kind').notNull().$type<'chat' | 'title'>(),
+    // The model id that answered.
+    model: text('model').notNull(),
+    // Without the cached input, which has a price of its own.
+    inputTokens: integer('input_tokens').notNull().default(0),
+    cachedInputTokens: integer('cached_input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+    // Millionths of a US dollar, at the price when the call was made.
+    costMicros: integer('cost_micros').notNull().default(0),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  table => [
+    index('idx_assistant_usage_user_created').on(table.userId, table.createdAt),
+  ],
+)
+
 export const assistantConversationRelations = relations(assistantConversation, ({ one, many }) => ({
   user: one(user, { fields: [assistantConversation.userId], references: [user.id] }),
   messages: many(assistantMessage),

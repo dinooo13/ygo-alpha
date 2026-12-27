@@ -176,7 +176,7 @@ describe('createOpenAiCompatibleLanguageModel (@ai-sdk/openai-compatible)', () =
     const parts = await run(model)
 
     expect(calls[0]!.url).toBe('https://gateway.test/v1/chat/completions')
-    expect(calls[0]!.body).toMatchObject({ model: 'mimo', stream: true, reasoning_effort: 'low', tool_choice: 'auto' })
+    expect(calls[0]!.body).toMatchObject({ model: 'mimo', stream: true, stream_options: { include_usage: true }, reasoning_effort: 'low', tool_choice: 'auto' })
     expect(calls[0]!.headers.get('x-opencode-session')).toBe('conversation-42')
     expect(calls[0]!.headers.get('user-agent')).toMatch(/^ygo-alpha\/\S+/)
     expect(calls[0]!.headers.get('authorization')).toBe('Bearer sk-test')
@@ -356,7 +356,7 @@ describe('the title model (NUXT_ASSISTANT_TITLE_MODEL, #129)', () => {
     try {
       config.provider = 'fake'
       config.titleModel = ''
-      expect(useAssistantTitleModel()).toMatchObject({ id: 'glm-5.3-flash', model: { provider: 'fake' } })
+      expect(useAssistantTitleModel()).toMatchObject({ id: 'fake', model: { provider: 'fake' } })
       config.titleModel = 'off'
       expect(useAssistantTitleModel()).toBeNull()
 
