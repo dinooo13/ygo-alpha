@@ -59,9 +59,9 @@ prices off at once (below).
 5. **The setting is also the switch.** Without a valid time the server sends no
    prices, even with prices in the database, and `sync-prices` refuses.
 6. **A bad download changes nothing.** All three files are read and checked
-   before the first write: complete JSON, at least 50,000 singles and 1000
-   sealed products, a price for half of the singles, 90 % of the products of
-   the last time, and not older than the prices we have.
+   before the first write: complete JSON; at least 75,000 singles and 2000 sealed
+   products, and a price for 80 % of the singles (89 % have one); 90 % of each
+   of these three counts of the last time; not older than the prices we have.
 7. **The files are read as a stream, row by row**, and the matching lets
    waiting requests through every 20 ms.
 
@@ -91,9 +91,10 @@ In this order (`server/utils/cardmarket-match.ts`):
 **Japanese, Korean and other regional expansions** share card lists with ours.
 Cardmarket began to add them in October 2021. So an expansion that is named as
 regional, "(Japanese)" or "(PMT)", never matches, and one added since then
-matches only by name or exception, not by its card list. Without this, the
-Dark Legion Starter Deck of 2015 would get its Japanese edition (61 % overlap
-against 53 %), and Duelist's Advance the OCG one (60 % against 48 %).
+matches only by name or exception, not by its card list. Without this,
+Duelist's Advance would get the OCG edition (60 % overlap against 48 %), and
+the Dark Legion Starter Deck of 2015 the Japanese one, though Cardmarket
+doesn't have the single cards of ours at all.
 
 **The 25th Anniversary reprints** of LOB, MRD, SRL, PSV, DCR and IOC carry the
 same `-EN` set codes *and* rarities as the originals. Our catalog has both as
@@ -102,22 +103,31 @@ the two would be a guess. Those codes are a range over both.
 
 ### Which product is a rarity
 
-Each rule was checked against a signal it doesn't use. Where a rule doesn't
-hold, the range stays.
+Each rule was checked against a signal it doesn't use, on all printings.
+Where a rule doesn't hold, the range stays.
 
 | Rule | Checked against | Held in |
 | --- | --- | --- |
-| **Price:** of the products of one card in one set, the ones for a premium rarity (Ultimate, Collector's, Ghost, Starlight, Quarter Century, Platinum Secret, …) cost at least twice as much as the ones for Rare, Super, Ultra or Secret; a parallel foil (Starfoil, Shatterfoil, Mosaic, Duel Terminal) twice the Common | the order of the product ids, which the other cards of the same expansion show | 1,631 of 1,653 cards (98.7 %) |
-| **Order:** where the prices of at least 8 cards of an expansion agree by 95 % on which rarity was entered first, that also holds for its cards with closer prices | the same comparison, the card itself left out | as above |
+| **Price:** of the products of one card in one set, the ones for a premium rarity (Ultimate, Collector's, Ghost, Starlight, Quarter Century, Platinum Secret, …) cost at least twice as much as the ones for Rare, Super, Ultra or Secret; a parallel foil (Starfoil, Shatterfoil, Mosaic, Duel Terminal) twice the Common or Rare it is a version of | the order of the product ids that the other cards of the expansion with the same two rarities show | 1,357 of 1,369 cards (99.1 %) |
+| The same for Common and Ultra Rare, Rare and Super Rare, Platinum and Quarter Century Secret Rare | their order of ids within an expansion | 458 of 458 cards |
+| The same for Common and Secret Rare (Speed Duel boxes) | their ids | 80 of 92 cards in the usual order; in the other 12 the Secret Rares stand in a block of their own |
+| **Order:** where the prices of at least 8 cards of an expansion with the same two rarities agree by 95 % on which was entered first, that also holds for its cards with closer prices | the same comparison, the card itself left out | as the first row |
 | **Rarity Collections:** seven products per card, entered as Super, Ultra, Secret, Platinum Secret, Quarter Century Secret (Starlight in RA05), then Ultimate and Collector's | the fifth is the dearest of the seven; in RA03 the five cards without a Quarter Century Secret are missing from exactly the fifth block | 353 of 362 cards |
 | **Region of an early set:** a run of products with exactly the cards of one region, LOB-E's 103 of 126 | an exact list match, no measurement needed | LOB-E, SDY-E, SDK-E, MRL-### |
-| **Number:** a card that is in a set twice has its products next to those of the numbers before and after | the neighbour before against the neighbour after | 104 of 105 products |
+| **Number:** a card that is in a set twice has its products next to those of the numbers before and after | the neighbour before against the neighbour after; if they disagree, the rule isn't used | 107 of 108 products |
 | **Movie Pack versions:** four runs of products | their dates against the release dates | all four |
 
-The 22 misses of the price rule are nearly all in four expansions whose ids
-are in no clear order (Monstrous Revenge, Phantom Nightmare, Amazing Defenders,
-Maze of Muertos) and whose prices are 10 to 100 times apart: there the price is
-right, and the order rule isn't used. If price and order contradict each other for a card, it stays a range.
+Of the 12 misses of the price rule, 9 are in two expansions whose ids are in no
+clear order (Monstrous Revenge, Phantom Nightmare) and whose prices are 10 to
+100 times apart: there the price is right, and the order rule isn't used. If
+price and order contradict each other for a card, it stays a range. The order
+is learned for each two rarities on their own: Battle Pack 2 has the Mosaic
+Rare after a Common, but before a Rare.
+
+**A rarity never borrows a price.** With fewer products than rarities a card
+has no price. That also holds across two set codes of one card: the catalog
+lists "DB46" as a Common next to "DB1-EN083", and Cardmarket has one product.
+The code written like the rest of the set keeps it.
 
 **Not decided, a range on purpose:** Super, Ultra and Secret Rare of the same
 card (their prices aren't in a fixed order), Ultimate and Collector's Rare in
@@ -126,12 +136,12 @@ early sets whose products have no provable region.
 
 **The 30-day average decides, the trend is shown.** One odd sale moves the
 trend. Deciding rarities by trend instead of by the average changes 16 of
-5,157 cards (0.3 %) and holds slightly less often (98.0 % against 98.7 %).
+5,315 cards (0.3 %) and holds slightly less often (98.3 % against 99.1 %).
 
 ### The result
 
-Of 44,971 printings: **88.2 % exact, 11.3 % a range, 0.5 % none**. Of those
-with a rarity, 88.3 % exact. 1,014 of 1,034 sets have an expansion.
+Of 44,971 printings: **88.0 % exact, 11.3 % a range, 0.7 % none**. Of those
+with a rarity, 88.2 % exact. 1,012 of 1,034 sets have an expansion.
 
 ### Not used
 
@@ -147,8 +157,8 @@ with a rarity, 88.3 % exact. 1,014 of 1,034 sets have an expansion.
 
 ## Consequences
 
-- An update of the full catalog takes 2.5 to 4 seconds plus the download and
-  blocks the server for at most 0.1 seconds at a time. It needs about 220 MB
+- An update of the full catalog takes 2.5 to 5 seconds plus the download and
+  blocks the server for at most 0.1 seconds at a time. It needs about 250 MB
   more memory while it runs, and works with a heap limited to 200 MB.
 - If Cardmarket's list ever shrinks by more than 10 % for good, every update is
   refused until `PRICE_LIMITS` is changed. The log says why, and the shown date

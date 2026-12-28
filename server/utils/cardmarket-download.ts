@@ -163,8 +163,9 @@ export async function downloadCardmarket(get: FetchFile = fetchFile): Promise<Ca
     const id = numberIn(row, 'idProduct')
     const trend = priceIn(row, 'trend')
     const average = priceIn(row, 'avg30')
-    if (trend !== null) {
-      trendCents.set(id, Math.round(trend * 100))
+    const cents = Math.round((trend ?? 0) * 100)
+    if (cents > 0) {
+      trendCents.set(id, cents)
     }
     if (average !== null) {
       averages.set(id, average)

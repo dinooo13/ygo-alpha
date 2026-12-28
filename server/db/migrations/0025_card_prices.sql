@@ -4,7 +4,9 @@ CREATE TABLE `card_price_update` (
 	`finished_at` integer,
 	`status` text NOT NULL,
 	`price_date` text,
-	`product_count` integer,
+	`single_count` integer,
+	`priced_count` integer,
+	`sealed_count` integer,
 	`error` text
 );
 --> statement-breakpoint

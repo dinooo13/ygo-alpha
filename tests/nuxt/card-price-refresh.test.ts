@@ -11,7 +11,7 @@ import { refreshCardPrices, type PriceLimits } from '../../server/utils/card-pri
 import { CARDMARKET_FILES } from '../../server/utils/cardmarket-download'
 
 const CARDS = ['Dark Magician', 'Kuriboh', 'Mirror Force', 'Raigeki', 'Summoned Skull', 'Pot of Greed']
-const LIMITS: PriceLimits = { singles: 6, sealed: 1, priced: 0.5, ofLast: 0.9 }
+const LIMITS: PriceLimits = { singles: 6, sealed: 1, priced: 0.5, ofLast: 0.8 }
 
 interface Files {
   date?: string
@@ -20,9 +20,10 @@ interface Files {
   extra?: Array<{ id: number, name: string, price: number }>
   /** How many products the lists have. */
   count?: number
+  sealed?: number
 }
 
-function files({ date = '2026-12-28', prices = [1, 2, 3, 4, 5, 6], extra = [], count = 6 }: Files = {}) {
+function files({ date = '2026-12-28', prices = [1, 2, 3, 4, 5, 6], extra = [], count = 6, sealed = 2 }: Files = {}) {
   const createdAt = `${date}T02:41:41+0100`
   const rows = [...CARDS.slice(0, count).map((name, i) => ({ id: 100 + i, name, price: prices[i]! })), ...extra]
   const contents: Record<string, object> = {
@@ -30,7 +31,7 @@ function files({ date = '2026-12-28', prices = [1, 2, 3, 4, 5, 6], extra = [], c
       createdAt,
       products: rows.map(({ id, name }) => ({ idProduct: id, name, idExpansion: 1, dateAdded: '2019-01-01 00:00:00' })),
     },
-    [CARDMARKET_FILES.sealed]: { createdAt, products: [{ idProduct: 9, name: 'Test Set Booster', idExpansion: 1 }] },
+    [CARDMARKET_FILES.sealed]: { createdAt, products: ['Test Set Booster', 'Other Booster'].slice(0, sealed).map((name, i) => ({ idProduct: i, name, idExpansion: i + 1 })) },
     [CARDMARKET_FILES.prices]: { createdAt, priceGuides: rows.map(({ id, price }) => ({ idProduct: id, trend: price, avg30: price })) },
   }
   return async (url: string) => Response.json(contents[url])
@@ -74,7 +75,7 @@ describe('refreshCardPrices', () => {
     expect(await refresh()).toEqual({ priceDate: '2026-12-28', prices: 6, setCodes: 6 })
     expect(prices()).toEqual({ 100: 100, 101: 200, 102: 300, 103: 400, 104: 500, 105: 600 })
     expect(candidates()[0]).toEqual({ cardId: 1, setCode: 'TEST-EN001', rarity: 'c', productId: 100 })
-    expect(runs()).toMatchObject([{ status: 'success', priceDate: '2026-12-28', productCount: 6, error: null }])
+    expect(runs()).toMatchObject([{ status: 'success', priceDate: '2026-12-28', singleCount: 6, pricedCount: 6, sealedCount: 2, error: null }])
   })
 
   it('follows new prices, products that lost theirs and new products', async () => {
@@ -128,8 +129,13 @@ describe('refreshCardPrices', () => {
       await expectRefused(refresh({ count: 5 }), 'only 5 singles, 6 last time')
     })
 
-    it('when there are fewer products than last time', async () => {
-      await expectRefused(refreshCardPrices(db, { fetchFile: files({ count: 5 }), limits: { ...LIMITS, singles: 1 } }), 'only 5 singles, 6 last time')
+    // Complete JSON, but only the first part of the rows.
+    it.each([
+      ['singles', { count: 4 }, 'only 4 singles, 6 last time'],
+      ['prices', { prices: [9, 9, 9, 9, null, null] }, 'only 4 of 6 singles have a price, 6 last time'],
+      ['sealed products', { sealed: 1 }, 'only 1 sealed products, 2 last time'],
+    ])('when there are fewer %s than last time', async (_, given, reason) => {
+      await expectRefused(refreshCardPrices(db, { fetchFile: files(given), limits: { ...LIMITS, singles: 1 } }), reason)
     })
 
     it('when hardly any product has a price', async () => {
