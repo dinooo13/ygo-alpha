@@ -254,16 +254,16 @@ describe('picking the Cardmarket product (ADR 0044)', () => {
     await openPicker()
     expect(options().map(option => text(option.text()))).toEqual([
       'Nicht festgelegtab 146,19 €',
-      '146,19 €Seit 13.10.2021 bei Cardmarket · Nr. 578089',
-      '216,58 €Seit 2015 oder früher bei Cardmarket · Nr. 102241',
-      'Kein Preis25th Anniversary · Seit 14.04.2023 bei Cardmarket · Nr. 706688',
+      '146,19 €Seit 13.10.2021 bei Cardmarket · Produkt-Nr. 578089',
+      '216,58 €Seit 2015 oder früher bei Cardmarket · Produkt-Nr. 102241',
+      'Kein Preis25th Anniversary · Seit 14.04.2023 bei Cardmarket · Produkt-Nr. 706688',
     ])
     expect(options().map(option => option.find('button').attributes('aria-pressed'))).toEqual(['true', 'false', 'false', 'false'])
     expect(options()[1]!.find('a').attributes()).toMatchObject({
       'href': 'https://www.cardmarket.com/de/YuGiOh/Products?idProduct=578089',
       'target': '_blank',
       'rel': 'noopener noreferrer',
-      'aria-label': 'Nr. 578089 auf Cardmarket ansehen, öffnet in neuem Tab',
+      'aria-label': 'Produkt-Nr. 578089 auf Cardmarket ansehen, öffnet in neuem Tab',
     })
     // One copy: nothing to say about how many.
     expect(picker().find('input').exists()).toBe(false)
@@ -272,7 +272,7 @@ describe('picking the Cardmarket product (ADR 0044)', () => {
   it('leaves the day out where all have the same, and links the English page in English', async () => {
     await setTestLocale('en')
     await openPicker({ products: products.map(product => ({ ...product, addedOn: '2018-03-05', anniversary: false })) })
-    expect(text(options()[1]!.text())).toBe('€146.19No. 578089')
+    expect(text(options()[1]!.text())).toBe('€146.19Product no. 578089')
     expect(options()[1]!.find('a').attributes('href')).toBe('https://www.cardmarket.com/en/YuGiOh/Products?idProduct=578089')
   })
 
