@@ -315,7 +315,7 @@ describe('picking the Cardmarket product (ADR 0044)', () => {
     expect(server.calls).toMatchObject([{ body: { productId: 578089, copies: 2 } }])
   })
 
-  it.each([['saved', null], ['refused', new Error('offline')]])('for some copies locks the row\'s quantity until the pick is %s: a number would count the leaving ones', async (_, fail) => {
+  it.each([['saved', null], ['refused', new Error('offline')]])('for some copies locks the quantities until the pick is %s: a number would count the leaving ones', async (_, fail) => {
     const { component, server } = await openPicker({ quantity: 3 })
     const plus = () => component.find('[data-row-id] button[aria-label^="Eine Kopie mehr"]')
     server.state.hold = true
@@ -334,6 +334,24 @@ describe('picking the Cardmarket product (ADR 0044)', () => {
     await flushPromises()
     expect(plus().attributes('disabled')).toBeUndefined()
     expect(server.calls.map(call => call.body)).toEqual([{ quantity: 4 }, { productId: 578089, copies: 2 }])
+  })
+
+  it('for some copies locks the quantity of the row they join as well', async () => {
+    const { component, server } = await mountEditor([
+      { ...range, quantity: 3 },
+      { ...range, id: 'r-2', productId: 102241, price: { cents: 21658, from: false } },
+    ])
+    const plus = () => component.findAll('[data-row-id] button[aria-label^="Eine Kopie mehr"]').map(found => 'disabled' in found.attributes())
+    await component.find('[data-product-select]').trigger('click')
+    await flushPromises()
+    server.state.hold = true
+    await picker().find('button[aria-label="Für eine Kopie weniger"]').trigger('click')
+    await options()[2]!.find('button').trigger('click')
+    await flushPromises()
+    expect(plus()).toEqual([true, true])
+    server.release()
+    await flushPromises()
+    expect(plus()).toEqual([false, false])
   })
 
   it('says why a pick gives no price', async () => {

@@ -21,7 +21,8 @@
  *   after another through one queue, so a quick "+ + +" sends 2, 3, 4 in
  *   order and the last value wins. A failed write shows the translated error
  *   and reloads the rows. Controls stay enabled while a write is in flight:
- *   disabling a focused button would drop keyboard focus to the page.
+ *   disabling a focused button would drop keyboard focus to the page. Only
+ *   the quantities wait while some copies get their product (`splitting`).
  *   `LayoutSaveStatus` in the heading shows "Speichert…", then "Gespeichert"
  *   for a moment (#197).
  */
@@ -357,17 +358,16 @@ function setProduct(row: OwnedRow, productId: number | null, copies: number) {
   savePart(row, { productId }, 'product')
 }
 
-// The rows some copies are just leaving, by id: a reload in between replaces
-// the rows. Their quantity can't be changed until the reload after the save: a
-// "+" would save a number that counts copies which are, or aren't, still
-// there. The focus is on the price then, not in the stepper.
-const splitting = ref<string[]>([])
+// How many saves are splitting copies off a row. No quantity can be changed
+// until the reload after them: a "+" would save a number that counts copies
+// which have just left the row, or misses those which joined it. The focus is
+// on the price then, not in a stepper.
+const splitting = ref(0)
 
 async function splitOff(row: OwnedRow, productId: number | null, copies: number) {
-  const { id } = row
-  splitting.value.push(id)
+  splitting.value++
   await savePart(row, { productId, copies }, 'product')
-  splitting.value.splice(splitting.value.indexOf(id), 1)
+  splitting.value--
 }
 
 // The printing, the artwork and the product are part of what a row is: the
@@ -593,7 +593,7 @@ function retry() {
                 :model-value="row.quantity"
                 :min="0"
                 size="sm"
-                :disabled="splitting.includes(row.id)"
+                :disabled="splitting > 0"
                 :input-label="t('inventory.editor.quantity', { collection: collectionLabel(row) })"
                 :decrease-label="t('inventory.editor.decrease', { collection: collectionLabel(row) })"
                 :increase-label="t('inventory.editor.increase', { collection: collectionLabel(row) })"
