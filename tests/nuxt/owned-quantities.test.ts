@@ -56,8 +56,8 @@ describe('owned totals for the catalog (#187)', () => {
     await own(db, OTHER, darkMagician, 50, { setCode: 'LOB-005' })
 
     expect(listOwnedPrintings(db, ME, darkMagician)).toEqual([
-      { setCode: 'SDY-006', rarity: null },
-      { setCode: 'LOB-005', rarity: null },
+      { setCode: 'SDY-006', rarity: null, artworkId: null },
+      { setCode: 'LOB-005', rarity: null, artworkId: null },
     ])
     expect(listOwnedPrintings(db, ME, potOfGreed)).toEqual([])
   })
