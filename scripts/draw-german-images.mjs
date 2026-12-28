@@ -282,7 +282,10 @@ function duration(ms) {
 }
 
 function space(bytes) {
-  return bytes < 1e9 ? `${Math.max(1, Math.round(bytes / 1e6))} MB` : `${(bytes / 1e9).toFixed(1)} GB`
+  if (bytes < 1e6) {
+    return `${Math.round(bytes / 1000)} KB`
+  }
+  return bytes < 1e9 ? `${Math.round(bytes / 1e6)} MB` : `${(bytes / 1e9).toFixed(1)} GB`
 }
 
 const code = await bundleDrawingCode()
