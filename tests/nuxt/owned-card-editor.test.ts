@@ -315,17 +315,25 @@ describe('picking the Cardmarket product (ADR 0044)', () => {
     expect(server.calls).toMatchObject([{ body: { productId: 578089, copies: 2 } }])
   })
 
-  it('for some copies leaves the others in the row at once: a quick "+" counts from them', async () => {
-    const { server } = await openPicker({ quantity: 3 })
+  it.each([['saved', null], ['refused', new Error('offline')]])('for some copies locks the row\'s quantity until the pick is %s: a number would count the leaving ones', async (_, fail) => {
+    const { component, server } = await openPicker({ quantity: 3 })
+    const plus = () => component.find('[data-row-id] button[aria-label^="Eine Kopie mehr"]')
     server.state.hold = true
+    await plus().trigger('click')
     await picker().find('button[aria-label="Für eine Kopie weniger"]').trigger('click')
     await options()[1]!.find('button').trigger('click')
-    await button('Eine Kopie mehr in Ohne Sammlung · LOB-005 (UR)').trigger('click')
+    await flushPromises()
+    // The "+" from before is saved first; the pick still waits.
     server.release()
     await flushPromises()
-    expect(server.calls.map(call => call.body)).toEqual([{ productId: 578089, copies: 2 }, { quantity: 2 }])
+    expect(plus().attributes('disabled')).toBeDefined()
+    await plus().trigger('click')
+    expect(component.text()).toContain('×4 ges.')
+    server.state.fail = fail
     server.release()
     await flushPromises()
+    expect(plus().attributes('disabled')).toBeUndefined()
+    expect(server.calls.map(call => call.body)).toEqual([{ quantity: 4 }, { productId: 578089, copies: 2 }])
   })
 
   it('says why a pick gives no price', async () => {

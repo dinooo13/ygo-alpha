@@ -344,28 +344,38 @@ function setArtwork(row: OwnedRow, artworkId: number | null) {
 }
 
 function setProduct(row: OwnedRow, productId: number | null, copies: number) {
-  const some = copies < row.quantity
-  if (!some) {
-    const cents = row.products.find(product => product.id === productId)?.cents ?? null
-    const lowest = row.products[0]?.cents ?? null
-    row.productId = productId
-    row.price = cents !== null
-      ? { cents, from: false }
-      : lowest !== null ? { cents: lowest, from: row.products.length > 1 || productId !== null } : null
+  if (copies < row.quantity) {
+    splitOff(row, productId, copies)
+    return
   }
-  else {
-    // They leave this row; a "+" before the reload counts from what stays.
-    row.quantity -= copies
-  }
-  savePart(row, some ? { productId, copies } : { productId }, 'product')
+  const cents = row.products.find(product => product.id === productId)?.cents ?? null
+  const lowest = row.products[0]?.cents ?? null
+  row.productId = productId
+  row.price = cents !== null
+    ? { cents, from: false }
+    : lowest !== null ? { cents: lowest, from: row.products.length > 1 || productId !== null } : null
+  savePart(row, { productId }, 'product')
+}
+
+// The rows some copies are just leaving, by id: a reload in between replaces
+// the rows. Their quantity can't be changed until the reload after the save: a
+// "+" would save a number that counts copies which are, or aren't, still
+// there. The focus is on the price then, not in the stepper.
+const splitting = ref<string[]>([])
+
+async function splitOff(row: OwnedRow, productId: number | null, copies: number) {
+  const { id } = row
+  splitting.value.push(id)
+  await savePart(row, { productId, copies }, 'product')
+  splitting.value.splice(splitting.value.indexOf(id), 1)
 }
 
 // The printing, the artwork and the product are part of what a row is: the
 // change can merge it into another row of its collection.
-function savePart(row: OwnedRow, body: Partial<OwnedRow> & { copies?: number }, control: 'printing' | 'artwork' | 'product') {
+function savePart(row: OwnedRow, body: Partial<OwnedRow> & { copies?: number }, control: 'printing' | 'artwork' | 'product'): Promise<boolean> {
   const { id } = row
   const target = collectionName(row.collectionId)
-  enqueue(async () => {
+  return enqueue(async () => {
     const saved = await $fetch<{ id: string }>(`/api/inventory/${id}`, { method: 'PATCH', body })
     // Some of the copies can also become a row of their own.
     if (saved.id !== id && rows.value.some(other => other.id === saved.id)) {
@@ -583,6 +593,7 @@ function retry() {
                 :model-value="row.quantity"
                 :min="0"
                 size="sm"
+                :disabled="splitting.includes(row.id)"
                 :input-label="t('inventory.editor.quantity', { collection: collectionLabel(row) })"
                 :decrease-label="t('inventory.editor.decrease', { collection: collectionLabel(row) })"
                 :increase-label="t('inventory.editor.increase', { collection: collectionLabel(row) })"

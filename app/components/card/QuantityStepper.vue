@@ -18,7 +18,8 @@
  *   would drop keyboard focus to the page): the inventory editor, the deck
  *   editor and the wishlist rows queue their writes (`useQueuedWrites`) and
  *   show the new value at once, so a quick "+ + +" sends 2, 3, 4 in order.
- *   `disabled` remains for callers that need it.
+ *   `disabled` remains for callers that need it: the inventory editor, while
+ *   some of an entry's copies become another product (ADR 0044).
  */
 import { MAX_OWNED_QUANTITY } from '~~/shared/inventory'
 
