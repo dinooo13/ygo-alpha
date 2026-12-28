@@ -19,7 +19,7 @@ type Db = ReturnType<typeof useDb>
 /** Several times the largest image we have seen. */
 export const MAX_GERMAN_IMAGE_BYTES = 256 * 1024
 
-export const MAX_GERMAN_IMAGE_CARDS = 500
+const MAX_GERMAN_IMAGE_CARDS = 500
 
 export function germanImageDir(): string {
   return join(dirname(resolveDbPath()), 'card-images-de')
@@ -34,12 +34,16 @@ export function germanImagePath(dir: string, id: number): string {
  * the list images' size, complete, without metadata or anything after it.
  */
 export function isGermanImage(file: Buffer): boolean {
-  return file.length > 30
-    && file.toString('latin1', 0, 4) === 'RIFF'
+  if (file.length <= 30) {
+    return false
+  }
+  const pictureEnd = 20 + file.readUInt32LE(16)
+  return file.toString('latin1', 0, 4) === 'RIFF'
     && file.readUInt32LE(4) === file.length - 8
     && file.toString('latin1', 8, 16) === 'WEBPVP8 '
-    // Chunks are padded to an even length.
-    && [0, 1].includes(file.length - 20 - file.readUInt32LE(16))
+    // Chunks are padded to an even length, with a zero.
+    && file.length === pictureEnd + pictureEnd % 2
+    && (pictureEnd % 2 === 0 || file.at(-1) === 0)
     // A key frame, then its start code and size.
     && (file[20]! & 1) === 0
     && file.toString('hex', 23, 26) === '9d012a'
@@ -50,7 +54,7 @@ export function isGermanImage(file: Buffer): boolean {
 /** The next cards after the id `after`, with everything that is drawn on them and what is there already. */
 export function listGermanImageCards(
   db: Db,
-  { imageDir, artworkIds, after, limit }: { imageDir: string, artworkIds: Set<number>, after: number, limit: number },
+  { imageDir, artworkIds, after, limit = MAX_GERMAN_IMAGE_CARDS }: { imageDir: string, artworkIds: Set<number>, after: number, limit?: number },
 ): GermanImageCardPage {
   const cards = db
     .select({
@@ -84,7 +88,6 @@ export function listGermanImageCards(
     .orderBy(...primaryImageFirst())
     .all()
   const imagesByCardId = Map.groupBy(images, image => image.cardId)
-  // A restored database can know images whose files are gone.
   const files = new Set(existsSync(imageDir) ? readdirSync(imageDir) : [])
 
   return {
@@ -92,7 +95,8 @@ export function listGermanImageCards(
       card,
       images: (imagesByCardId.get(card.id) ?? []).map(({ id, key }) => ({
         id,
-        key: files.has(`${id}.webp`) ? key : null,
+        key,
+        stored: key !== null && files.has(`${id}.webp`),
         artworkStored: artworkIds.has(id),
       })),
     })),

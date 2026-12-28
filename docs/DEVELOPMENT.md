@@ -232,8 +232,9 @@ skips what is already there, so stop it and start it again as you like. It ends
 by itself when nothing works any more (the image host is down, the disk is full)
 and prints the reason. `--help` lists the other options.
 
-To fetch an artwork again, delete its file; browsers keep the old one for up to
-30 days. The E2E catalog fixture comes with a placeholder for each of its
+To fetch an artwork again, delete its file (and that of its
+[German list image](#german-list-images)); browsers keep the old one for up to 30
+days. The E2E catalog fixture comes with a placeholder for each of its
 artworks, so E2E runs and `pnpm dev:agent` never contact YGOPRODeck.
 
 ### German list images

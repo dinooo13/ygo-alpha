@@ -34,8 +34,10 @@ export interface GermanImageCard {
   /** The card's artworks, the primary one first. */
   images: Array<{
     id: number
-    /** What the stored German image shows; null when there is none. */
+    /** What its German image shows; null when it was never drawn. */
     key: string | null
+    /** Whether the image is there: a restored database can know one whose file is gone. */
+    stored: boolean
     /** Whether the server has its own copy of the artwork already. */
     artworkStored: boolean
   }>

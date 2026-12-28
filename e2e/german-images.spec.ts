@@ -170,6 +170,5 @@ test.describe('German list images (ADR 0042)', () => {
     expect(await put(good, image)).toBe(204)
     expect((await storedImages(request)).get(DARK_MAGICIAN)).toBe('1-abc')
     expect((await request.get(`${ADMIN}?after=-1`, { headers })).status()).toBe(400)
-    expect((await request.get(`${ADMIN}?limit=501`, { headers })).status()).toBe(400)
   })
 })
