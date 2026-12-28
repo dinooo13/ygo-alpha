@@ -44,11 +44,12 @@ What limits the solution:
    the size, and of `PRINTING_CARD_VERSION`, like the browser cache of 0038. Only
    the script makes and compares keys; for the server they are opaque.
 4. **Every run compares.** `GET /api/admin/catalog/german-images` returns the
-   cards with all that is drawn on them and the stored keys (none if the file is
-   missing). The script draws where the key differs. That makes a run resumable,
-   and a second one draws nothing. With `--all` it first draws 50, then says how
-   long the rest takes and how much space it needs, and asks. It also deletes the
-   images of cards that lost their German data or can't be drawn any more.
+   cards with all that is drawn on them, the stored keys and whether the files are
+   there. The script draws where the key differs or the file is missing. That makes
+   a run resumable, and a second one draws nothing. With `--all` it first draws 50,
+   then says how long the rest takes and how much space it needs, and asks. It also
+   deletes the images of cards that lost their German data or can't be drawn any
+   more.
 5. **The upload is narrow.** `PUT /api/admin/catalog/german-images/:id` needs the
    admin token ([0027](0027-invite-code-and-admin-token.md)), an artwork of the
    catalog, a key of up to 40 letters, digits and dashes, and a `Content-Length` of at
@@ -56,11 +57,11 @@ What limits the solution:
    picture of the right size, with no metadata and nothing after it. The file
    name comes from the id. The artwork route of 0038 takes the admin token as
    well, because the script has no session.
-6. **The lists.** Every payload with `imageSmall` (in the inventory list,
-   `imageUrlSmall`) also has `imageDe`, from the same image row and the same SQL
-   helpers, or null. As with `nameDe`, the client picks: `CardThumb` shows it in the
-   German card language, so changing the language changes the images at once. If
-   it fails to load, the scan shows.
+6. **The lists.** Every list that shows a thumbnail has `imageDe` next to
+   `imageSmall` (in the inventory list, `imageUrlSmall`), from the same image row
+   and the same SQL helpers, or null. As with `nameDe`, the client picks:
+   `CardThumb` shows it in the German card language, so changing the language
+   changes the images at once. If it fails to load, the scan shows.
 7. **Served without a session** at `/api/catalog/german-images/:id?v=<key>`: the
    route only reads files that are there, never fetches one, and a card image is
    nothing private. A new picture has a new key and with it a new URL. The

@@ -85,6 +85,7 @@ describe('isGermanImage', () => {
     ['a cut off file', webp().subarray(0, 90)],
     ['bytes after the file', Buffer.concat([webp(), Buffer.from('<script>')])],
     ['bytes after the picture', webp({ extra: 8 })],
+    ['a byte after the picture', webp({ extra: 1 })],
     ['another width', webp({ width: 337 })],
     ['another height', webp({ height: 4900 })],
     ['a lossless picture', webp({ fourcc: 'VP8L' })],
@@ -106,8 +107,8 @@ describe('what the script is told', () => {
     expect(cards.find(({ card }) => card.id === CARD)).toMatchObject({
       card: { name: 'Dark Magician', nameDe: 'Dunkler Magier', descDe: 'Hexer.', atk: 2500, def: 2100, level: 7 },
       images: [
-        { id: CARD, key: null, artworkStored: true },
-        { id: ALTERNATE, key: '1-abc', artworkStored: false },
+        { id: CARD, key: null, stored: false, artworkStored: true },
+        { id: ALTERNATE, key: '1-abc', stored: true, artworkStored: false },
       ],
     })
     expect(cards.find(({ card }) => card.id === OTHER_CARD)!.card.nameDe).toBeNull()
@@ -120,10 +121,10 @@ describe('what the script is told', () => {
     expect(listCards({ limit: 1, after: second.next! })).toEqual({ cards: [], next: null })
   })
 
-  it('does not count an image whose file is gone', async () => {
+  it('says when the file of an image is gone', async () => {
     await save(CARD, '1-abc')
     rmSync(join(dir, `${CARD}.webp`))
-    expect(keys()[CARD]).toBeNull()
+    expect(listCards().cards.find(({ card }) => card.id === CARD)!.images[0]).toMatchObject({ key: '1-abc', stored: false })
   })
 })
 

@@ -168,7 +168,8 @@ async function bundleDrawingCode() {
 }
 
 const ORIGIN = 'http://drawing.invalid'
-const artworkErrors = new Map()
+/** Loaded before their card is drawn: the renderer doesn't wait long, and a missing image holds up every card on the page. */
+const artworks = new Map()
 
 /** Everything the page loads comes from here; it has no other network. */
 async function answer(route, code) {
@@ -183,14 +184,8 @@ async function answer(route, code) {
   else if (pathname === '/drawing.js') {
     await route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: code })
   }
-  else if (artworkId) {
-    try {
-      await route.fulfill({ contentType: 'image/jpeg', body: await loadArtwork(artworkId) })
-    }
-    catch (error) {
-      artworkErrors.set(Number(artworkId), `its artwork: ${error.message}`)
-      await route.abort()
-    }
+  else if (artworks.has(Number(artworkId))) {
+    await route.fulfill({ contentType: 'image/jpeg', body: artworks.get(Number(artworkId)) })
   }
   else if (pathname.startsWith('/card-assets/') && existsSync(join(root, 'public', pathname))) {
     await route.fulfill({ path: join(root, 'public', pathname) })
@@ -218,7 +213,7 @@ async function plan(page, cards) {
       batch => batch.map(source => source.images.map(({ id }) => window.drawing.germanImage(source, id))),
       batch,
     )
-    batch.forEach(({ card, images }, cardIndex) => images.forEach(({ id, key, artworkStored }, imageIndex) => {
+    batch.forEach(({ card, images }, cardIndex) => images.forEach(({ id, key, stored, artworkStored }, imageIndex) => {
       const image = wanted[cardIndex][imageIndex]
       if (!image) {
         counts.fallback += 1
@@ -226,11 +221,11 @@ async function plan(page, cards) {
           obsolete.push(id)
         }
       }
-      else if (image.key === key) {
+      else if (stored && image.key === key) {
         counts.upToDate += 1
       }
       else {
-        counts.outdated += key ? 1 : 0
+        counts.outdated += stored ? 1 : 0
         jobs.push({ id, name: card.nameDe, artworkStored, ...image })
       }
     }))
@@ -253,6 +248,12 @@ function pictureOnly(webp) {
 }
 
 async function drawAndStore(page, { id, key, data }) {
+  try {
+    artworks.set(id, await loadArtwork(id))
+  }
+  catch (error) {
+    throw new Error(`its artwork: ${error.message}`, { cause: error })
+  }
   let base64
   try {
     base64 = await page.evaluate(async (data) => {
@@ -262,7 +263,10 @@ async function drawAndStore(page, { id, key, data }) {
     }, data)
   }
   catch (error) {
-    throw new Error(artworkErrors.get(id) ?? error.message.split('\n')[0], { cause: error })
+    throw new Error(error.message.split('\n')[0], { cause: error })
+  }
+  finally {
+    artworks.delete(id)
   }
   const body = pictureOnly(Buffer.from(base64, 'base64'))
   await expectOk(await request(`/api/admin/catalog/german-images/${id}?key=${key}`, {

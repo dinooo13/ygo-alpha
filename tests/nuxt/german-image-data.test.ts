@@ -25,7 +25,7 @@ const card: GermanImageCard['card'] = {
   linkMarkers: null,
   typeLine: ['Spellcaster', 'Normal'],
 }
-const images = [46986414, 46986420].map(id => ({ id, key: null, artworkStored: true }))
+const images = [46986414, 46986420].map(id => ({ id, key: null, stored: false, artworkStored: true }))
 const imageOf = (changes: Partial<typeof card> = {}, artworkId = 46986414) => germanImage({ card: { ...card, ...changes }, images }, artworkId, label)
 
 describe('germanImage', () => {
