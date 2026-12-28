@@ -139,15 +139,15 @@ const { setCodes, artworks, loading: printingsLoading } = useCardPrintings(() =>
 const { pickedArtworkName } = useArtworkName(artworks)
 
 // The printing, the picked artwork and the picked product's price, or null when none is known.
-function copiesLabel(row: OwnedRow): string | null {
-  const productPrice = row.productId !== null && row.price ? priceText(row.price) : null
+function copiesLabel(row: OwnedRow, withProduct = true): string | null {
+  const productPrice = withProduct && row.productId !== null && row.price ? priceText(row.price) : null
   return [printingLabel(row), pickedArtworkName(row.artworkId), productPrice].filter(Boolean).join(' · ') || null
 }
 
 // The row in the controls' labels: its collection and, when known, its
-// printing and artwork, so two of them in one collection stay apart.
-function collectionLabel(row: OwnedRow): string {
-  return [collectionName(row.collectionId), copiesLabel(row)].filter(Boolean).join(' · ')
+// printing, artwork and product, so two of them in one collection stay apart.
+function collectionLabel(row: OwnedRow, withProduct = true): string {
+  return [collectionName(row.collectionId), copiesLabel(row, withProduct)].filter(Boolean).join(' · ')
 }
 
 function toOwnedRow(item: OwnedRowResponse): OwnedRow {
@@ -615,7 +615,7 @@ function retry() {
               :products="row.products"
               :price="row.price"
               :quantity="row.quantity"
-              :label="collectionLabel(row)"
+              :label="collectionLabel(row, false)"
               @pick="(productId: number | null, copies: number) => setProduct(row, productId, copies)"
             />
             <span

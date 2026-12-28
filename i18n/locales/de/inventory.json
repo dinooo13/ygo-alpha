@@ -62,7 +62,7 @@
         "anniversary": "25th Anniversary",
         "added": "Seit {date} bei Cardmarket",
         "addedEarly": "Seit 2015 oder früher bei Cardmarket",
-        "number": "Nr. {id}",
+        "number": "Produkt-Nr. {id}",
         "open": "{product} auf Cardmarket ansehen, öffnet in neuem Tab",
         "copies": "Gilt für",
         "copiesOf": "von {count} Kopie | von {count} Kopien",
