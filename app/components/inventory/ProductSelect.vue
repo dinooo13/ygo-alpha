@@ -109,7 +109,10 @@ const OPTION = 'flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 r
         <p class="text-sm font-semibold text-highlighted">
           {{ t('inventory.price.product.title') }}
         </p>
-        <p class="text-xs text-muted">
+        <p
+          v-if="products.length > 1"
+          class="text-xs text-muted"
+        >
           {{ t('inventory.price.product.hint') }}
         </p>
         <p
@@ -156,7 +159,7 @@ const OPTION = 'flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 r
                 <span
                   v-if="lowest !== null"
                   class="block text-xs text-muted"
-                >{{ priceText({ cents: lowest, from: true }) }}</span>
+                >{{ priceText({ cents: lowest, from: products.length > 1 }) }}</span>
               </span>
             </button>
           </li>

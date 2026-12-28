@@ -344,13 +344,20 @@ function setArtwork(row: OwnedRow, artworkId: number | null) {
 }
 
 function setProduct(row: OwnedRow, productId: number | null, copies: number) {
-  if (copies >= row.quantity) {
+  const some = copies < row.quantity
+  if (!some) {
     const cents = row.products.find(product => product.id === productId)?.cents ?? null
     const lowest = row.products[0]?.cents ?? null
     row.productId = productId
-    row.price = cents !== null ? { cents, from: false } : lowest !== null ? { cents: lowest, from: true } : null
+    row.price = cents !== null
+      ? { cents, from: false }
+      : lowest !== null ? { cents: lowest, from: row.products.length > 1 || productId !== null } : null
   }
-  savePart(row, copies < row.quantity ? { productId, copies } : { productId }, 'product')
+  else {
+    // They leave this row; a "+" before the reload counts from what stays.
+    row.quantity -= copies
+  }
+  savePart(row, some ? { productId, copies } : { productId }, 'product')
 }
 
 // The printing, the artwork and the product are part of what a row is: the

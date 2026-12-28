@@ -55,7 +55,7 @@ export interface InventoryInput {
 
 /** An edit of a stack. */
 export interface InventoryUpdateInput extends Partial<InventoryInput> {
-  /** Change only this many of the copies and leave the others as they are; not together with `quantity`. */
+  /** Change only this many of the copies and leave the others as they are; not together with `quantity` or `note`. */
   copies?: number
 }
 
@@ -210,8 +210,8 @@ export function validateInventoryUpdateInput(body: unknown): InventoryUpdateInpu
     input.productId = productId
   }
   if (body.copies !== undefined) {
-    if (input.quantity !== undefined) {
-      badRequest('copies and quantity can\'t be changed together')
+    if (input.quantity !== undefined || input.note !== undefined) {
+      badRequest('copies can\'t be changed together with quantity or note')
     }
     input.copies = normalizePositiveInteger(body.copies, 'copies', undefined, MAX_QUANTITY)
   }
