@@ -259,6 +259,16 @@ describe('Rarity Collections', () => {
     expect(ids(`${code}-EN002`, 'qcscr')).toEqual([1011])
   })
 
+  it('know it for a card without a Quarter Century Secret Rare, too', async () => {
+    const six = rarities.filter(rarity => rarity !== 'qcscr')
+    const ours = [...ourSet('Rarity Collection', 'RA03-EN', cards, rarities), ...ourSet('Rarity Collection', 'RA03-EN1', ['Other'], six)]
+    const { ids } = await match(ours, [
+      ...collection([0.2, 0.25, 0.5, 1.2, 4.5, 0.8, 0.9], 5848),
+      ...expansion(5848, 9000, [0.2, 0.25, 0.5, 1.2, 0.8, 0.9].map((price): Entry => ['Other', price])),
+    ], [{ name: 'Rarity Collection Booster', expansionId: 5848 }])
+    expect(six.map(rarity => ids('RA03-EN1001', rarity))).toEqual([[9000], [9001], [9002], [9003], [9005], [9004]])
+  })
+
   it('leave the last three open where the fifth product of a card isn\'t dearer than the two after it', async () => {
     const products = collection([0.2, 0.25, 0.5, 1.2, 4.5, 0.8, 0.9], 5404)
     const priced = products.map(product => ({ ...product, price: { 1011: 2.81, 1012: 16.71, 1013: 2.67 }[product.id] ?? product.price }))
