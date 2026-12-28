@@ -171,6 +171,27 @@ and the [artwork](#card-artwork).
   Cache API, which browsers offer on HTTPS and `localhost` only. Elsewhere every
   view draws again.
 
+#### The look of the rarity
+
+A drawn printing has the look of its rarity
+([ADR 0045](adr/0045-rarity-effects.md)). The plain card shows first; the look
+fades in when its pictures are ready.
+
+- `app/utils/card-effect/rarity-effect.ts` maps every rarity key to a foil and the
+  metal of the name. A new key in `shared/rarity.ts` needs an entry there.
+- `app/assets/css/card-effect.css` has the looks, `CardEffectLayers.vue` the
+  layers for each foil. Sizes are in `cqw`, hundredths of the card's width.
+- `pictures.ts` gets the pictures together: the tiles of the foils (`patterns.ts`),
+  where frames, stars and the attribute are (`geometry.ts`), and what is computed
+  from the card (`pixels.ts`: the mask and the stamp of the name, the engraving).
+  The letters come from `renderCardName` in `renderer.ts`.
+- The computed pictures are in the browser cache, too. Raise
+  `EFFECT_PICTURES_VERSION` (`render-cache.ts`) when they change.
+- To see a rarity in `pnpm dev:agent`, add a copy with any set code and that
+  rarity to the inventory and open the card there.
+
+#### After a change to the drawing
+
 When drawn cards look different after a change (the library, an asset,
 `renderer.ts`), raise `PRINTING_CARD_VERSION`, or browsers keep showing the old
 drawings. `tests/nuxt/printing-card-deps.test.ts` fails as a reminder. A changed

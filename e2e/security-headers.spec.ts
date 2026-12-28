@@ -71,6 +71,15 @@ test.describe('security headers', () => {
     await page.getByTestId('card-printing').click()
     await page.getByRole('option', { name: /LOB-005/ }).click()
     await expect(page.getByRole('img', { name: 'Dunkler Magier, Printing LOB-005' })).toHaveAttribute('src', /^blob:/)
+    // The look of its rarity (ADR 0045): masks from `blob:` URLs. The Quarter
+    // Century one also has patterns.
+    await expect(page.locator('.card-effect')).toHaveAttribute('data-name', 'gold')
+    expect(await domViolations(page), 'the look of a rarity').toEqual([])
+    await page.goto('/catalog?card=89631139')
+    await waitForHydration(page)
+    await page.getByTestId('card-printing').click()
+    await page.getByRole('option', { name: /LC01-EN004 \(QCScR\)/ }).click()
+    await expect(page.locator('.card-effect')).toHaveAttribute('data-foil', 'quarter')
     await page.evaluate(() => {
       Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
       document.dispatchEvent(new Event('visibilitychange'))

@@ -55,6 +55,23 @@ async function expectDrawn(page: Page, alt: string) {
   await expect.poll(() => image.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([697, 1016])
 }
 
+/** The look of the rarity on the drawn card (ADR 0045); null: the plain one. */
+async function expectLook(page: Page, look: { foil?: string, name?: string } | null) {
+  const card = page.getByRole('dialog').locator('.card-effect')
+  if (!look) {
+    await expect(page.getByRole('dialog').locator('.foil img')).toHaveAttribute('src', /^blob:/)
+    await expect(card).toHaveCount(0)
+    return
+  }
+  for (const attribute of ['foil', 'name'] as const) {
+    await (look[attribute]
+      ? expect(card).toHaveAttribute(`data-${attribute}`, look[attribute])
+      : expect(card).not.toHaveAttribute(`data-${attribute}`))
+  }
+  // The pictures its layers are made of.
+  await expect.poll(() => card.evaluate(element => (element as HTMLElement).style.cssText)).toContain('url("blob:')
+}
+
 test.describe('drawn printings (ADR 0038)', () => {
   test('catalog: draws the chosen printing in the card language, and takes it from the cache the next time', async ({ page }) => {
     const errors: string[] = []
@@ -72,6 +89,8 @@ test.describe('drawn printings (ADR 0038)', () => {
 
     await choose(page, /LOB-005/)
     await expectDrawn(page, `${CARD.darkMagician}, Printing LOB-005`)
+    // Drawn with the library as well, and cached (ADR 0045).
+    await expectLook(page, { foil: 'smooth', name: 'gold' })
     const requests = drawingRequests()
     expect(requests).toBeGreaterThan(0)
 
@@ -84,6 +103,7 @@ test.describe('drawn printings (ADR 0038)', () => {
     await expectDrawn(page, CARD.darkMagician)
     await choose(page, /LOB-005/)
     await expectDrawn(page, `${CARD.darkMagician}, Printing LOB-005`)
+    await expectLook(page, { foil: 'smooth', name: 'gold' })
     expect(drawingRequests()).toBe(requests)
 
     // In English, the standard image is the scan. A printing is another drawing.
@@ -235,6 +255,70 @@ test.describe('drawn printings (ADR 0038)', () => {
     await waitForHydration(page)
     await page.locator('main li').filter({ hasText: 'LOB-005' }).getByRole('button', { name: CARD.darkMagician, exact: true }).click()
     await expectDrawn(page, `${CARD.darkMagician}, Printing LOB-005`)
+  })
+
+  test.describe('the look of the rarity (ADR 0045)', () => {
+    test('comes with the printing, not with a Common one or the standard image', async ({ page }) => {
+      const errors: string[] = []
+      page.on('pageerror', error => errors.push(error.message))
+      await registerAndLogin(page)
+      await openCard(page, DARK_MAGICIAN, CARD.darkMagician)
+      await expectDrawn(page, CARD.darkMagician)
+      await expectLook(page, null)
+
+      await choose(page, /LOB-005/)
+      await expectLook(page, { foil: 'smooth', name: 'gold' })
+      const image = page.getByRole('dialog').getByRole('img', { name: `${CARD.darkMagician}, Printing LOB-005`, exact: true })
+      await expect(image).toBeVisible()
+
+      await choose(page, /LEDD-ENA01/)
+      await expectDrawn(page, `${CARD.darkMagician}, Printing LEDD-ENA01`)
+      await expectLook(page, null)
+      await choose(page, /LOB-005/)
+      await expectLook(page, { foil: 'smooth', name: 'gold' })
+      await choose(page, 'Standardbild')
+      await expectDrawn(page, CARD.darkMagician)
+      await expectLook(page, null)
+      expect(errors).toEqual([])
+    })
+
+    test('inventory: follows the rarity of the owned copies; the light follows the mouse', async ({ page }) => {
+      await registerAndLogin(page)
+      for (const rarity of ['utr', 'c', 'pscr']) {
+        const data = { catalog_card_id: DARK_MAGICIAN, quantity: 1, set_code: 'LOB-005', rarity }
+        expect((await page.request.post('/api/inventory', { data })).ok()).toBe(true)
+      }
+      await page.goto(`/inventory?card=${DARK_MAGICIAN}`)
+      await waitForHydration(page)
+      await choose(page, 'LOB-005 (UtR)')
+      await expectLook(page, { foil: 'ultimate', name: 'gold' })
+      // The same drawing.
+      await choose(page, 'LOB-005 (C)')
+      await expectLook(page, null)
+      await choose(page, 'LOB-005 (PScR)')
+      await expectLook(page, { foil: 'prismatic', name: 'rainbow' })
+
+      const card = page.getByRole('dialog').locator('.card-effect')
+      const light = () => card.evaluate(element => getComputedStyle(element).getPropertyValue('--fx-hover'))
+      expect(await light()).toBe('0')
+      await card.hover({ position: { x: 40, y: 60 } })
+      await expect.poll(light).toBe('1')
+    })
+
+    test('stands still with reduced motion', async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await registerAndLogin(page)
+      await openCard(page, DARK_MAGICIAN, CARD.darkMagician)
+      await choose(page, /LOB-005/)
+      await expectLook(page, { foil: 'smooth', name: 'gold' })
+
+      const card = page.getByRole('dialog').locator('.card-effect')
+      await card.hover({ position: { x: 40, y: 60 } })
+      expect(await card.evaluate((element) => {
+        const style = getComputedStyle(element)
+        return [style.getPropertyValue('--fx-hover'), style.getPropertyValue('--fx-x').trim(), style.animationName, element.parentElement!.style.transform]
+      })).toEqual(['0', '50%', 'none', ''])
+    })
   })
 
   test('phone: the drawn card is in view after the choice', async ({ page }) => {

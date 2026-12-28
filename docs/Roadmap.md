@@ -217,6 +217,11 @@ the inventory stores the printing again, optionally.
       card's data and its artwork. It has the card's primary artwork, or the
       one you picked (#226), and the English set code. With German cards the
       standard image is drawn too; Skill Cards and Tokens keep the scan.
+- [x] The look of the rarity on that drawn card (#233,
+      [ADR 0045](adr/0045-rarity-effects.md)): foil on the artwork, a stamped
+      name in silver, gold or rainbow, a gold border, an engraved Ultimate Rare
+      and so on, made with our own CSS and canvas. It shimmers quietly and
+      follows the mouse. Only in the card detail.
 - [ ] Prices per printing. Links can't help here: Cardmarket's per-printing
       URLs can't be derived from set code and rarity (#185).
 

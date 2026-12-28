@@ -11,7 +11,8 @@ the primary artwork of [0025](0025-primary-artwork-and-set-facet.md). The
 Content Security Policy of [0029](0029-security-headers.md) stays as it is.
 
 Decision 8 changed later: with the German card language, the standard image is
-drawn as well.
+drawn as well. "No foil" in decision 9 is replaced by
+[0045](0045-rarity-effects.md).
 
 ## Context
 
@@ -99,7 +100,8 @@ What we checked before deciding:
    image of the artwork takes the place of the scan if the server has one
    ([0042](0042-german-list-images.md)).
 9. **It doesn't pretend to be a scan.** No hologram, no copyright line, no
-   foil; the rarity is text next to the card. The UI has no note saying so:
+   foil (since [0045](0045-rarity-effects.md), the drawn card has the look of its
+   rarity); the rarity is text next to the card. The UI has no note saying so:
    the owner found it distracting.
 
 ## Alternatives considered
