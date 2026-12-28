@@ -97,7 +97,7 @@ const EFFECTS: Record<RarityKey, RarityEffect | null> = {
   'kcr': RARE,
   'kcsr': SUPER,
   'kcur': ULTRA,
-  // Rush Duel cards shine all over.
+  // Rush Duel cards shine all over, except the Gold Rush Rare.
   'rr': STARLIGHT,
   'grr': GOLD,
   'orr': STARLIGHT,
