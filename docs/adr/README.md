@@ -45,10 +45,11 @@ mark the old as superseded.
 | [0035](0035-published-docker-image.md) | A published Docker image on GHCR | Accepted |
 | [0036](0036-physical-and-virtual-decks.md) | Physical and virtual decks | Accepted |
 | [0037](0037-master-duel-format.md) | Master Duel as a built-in format with a hand-refreshed banlist | Accepted |
-| [0038](0038-drawn-printing-cards.md) | Drawn printing cards in the card language | Accepted (artwork of a drawn printing: [0041](0041-artwork-of-owned-copies.md)) |
+| [0038](0038-drawn-printing-cards.md) | Drawn printing cards in the card language | Accepted (artwork of a drawn printing: [0041](0041-artwork-of-owned-copies.md); "no foil" replaced by [0045](0045-rarity-effects.md)) |
 | [0039](0039-assistant-usage-budget.md) | One assistant model and a usage budget per user | Accepted |
 | [0040](0040-automatic-catalog-update.md) | A daily catalog update and one update at a time | Accepted |
 | [0041](0041-artwork-of-owned-copies.md) | The artwork of owned copies | Accepted (Cardmarket product added to the identity by [0044](0044-picked-cardmarket-product.md)) |
 | [0042](0042-german-list-images.md) | Drawn German images in the lists | Accepted |
 | [0043](0043-cardmarket-prices.md) | Cardmarket prices for owned printings | Accepted (picking the exact product: [0044](0044-picked-cardmarket-product.md)) |
 | [0044](0044-picked-cardmarket-product.md) | The Cardmarket product of owned copies | Accepted |
+| [0045](0045-rarity-effects.md) | The look of a rarity on the drawn card | Accepted |

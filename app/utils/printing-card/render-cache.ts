@@ -18,7 +18,7 @@ export const EFFECT_PICTURES_VERSION = 1
 
 const STORES = {
   drawings: { prefix: 'ygo-printing-cards-v', version: PRINTING_CARD_VERSION, max: MAX_DRAWINGS },
-  // Two for a stamped name (50 KB), four for an Ultimate Rare (1 MB).
+  // Two for a stamped name (75 KB), four for an Ultimate Rare (0.45 MB).
   effects: { prefix: 'ygo-card-effects-v', version: EFFECT_PICTURES_VERSION, max: 100 },
 }
 

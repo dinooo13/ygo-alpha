@@ -5,7 +5,7 @@
 
    Sizes are in `cqw`: 1 is a hundredth of the card's width. A list like
    `:is(…)::before` can't have the pseudo-element inside the parentheses: browsers
-   then drop the whole rule. */
+   then drop the whole rule. The build adds the `-webkit-` prefixes for masks. */
 
 /* Fades the effect in. Registered, or it would jump. */
 @property --fx-in {
@@ -89,7 +89,6 @@
 .fx-name {
   opacity: var(--fx-in);
   background: linear-gradient(100deg, var(--fx-metal)) var(--fx-x) 0 / 150% 100%;
-  -webkit-mask: var(--fx-letters) 0 0 / 100% 100%;
   mask: var(--fx-letters) 0 0 / 100% 100%;
 }
 
@@ -129,7 +128,6 @@
   opacity: calc((0.3 + 0.5 * var(--fx-strength)) * var(--fx-in));
   mix-blend-mode: overlay;
   background: linear-gradient(115deg, #2f6dff, #19c9ee, #2fe59a, #d9f04a, #35dfb0, #2ea2ff, #8a5cff, #ff5fae, #2f6dff) var(--fx-x) var(--fx-y) / 200% 200%;
-  -webkit-mask: var(--fx-figure);
   mask: var(--fx-figure);
 }
 
@@ -138,7 +136,6 @@
   opacity: calc((0.2 + 0.45 * var(--fx-strength)) * var(--fx-in));
   mix-blend-mode: multiply;
   background: linear-gradient(115deg, #9dbfff, #98ecf2, #aef3cb, #f4f6ae, #a8f0dc, #a5d2ff, #cbb5ff, #ffb6d6, #9dbfff) var(--fx-x) var(--fx-y) / 200% 200%;
-  -webkit-mask: var(--fx-figure);
   mask: var(--fx-figure);
 }
 
@@ -148,8 +145,6 @@
   mix-blend-mode: color-dodge;
   clip-path: var(--fx-artwork-only);
   background: linear-gradient(115deg, #143f99, #0d8aa0, #189a68, #8f951f, #129077, #155fae, #5a35a8, #a02f6a, #143f99) var(--fx-x) var(--fx-y) / 200% 200%;
-  -webkit-mask: var(--fx-band), radial-gradient(35% 30% at 50% 49%, rgb(0 0 0 / 0.25) 40%, #000);
-  -webkit-mask-composite: source-in;
   mask: var(--fx-band), radial-gradient(35% 30% at 50% 49%, rgb(0 0 0 / 0.25) 40%, #000);
   mask-composite: intersect;
 }
@@ -160,7 +155,6 @@
   opacity: calc((0.08 + 0.3 * var(--fx-strength)) * var(--fx-in));
   mix-blend-mode: hard-light;
   clip-path: var(--fx-no-text);
-  -webkit-mask: var(--fx-pattern) 0 0 / 40cqw;
   mask: var(--fx-pattern) 0 0 / 40cqw;
 }
 
@@ -174,7 +168,6 @@
 
 .fx-frame {
   opacity: calc(0.95 * var(--fx-in));
-  -webkit-mask: var(--fx-frame) 0 0 / 100% 100%;
   mask: var(--fx-frame) 0 0 / 100% 100%;
 }
 
@@ -182,7 +175,6 @@
   --fx-edges: #000 2.5cqw, rgb(0 0 0 / 0.55) 3.2cqw, transparent 3.7cqw, transparent calc(100% - 3.7cqw), rgb(0 0 0 / 0.55) calc(100% - 3.2cqw), #000 calc(100% - 2.5cqw);
 
   opacity: var(--fx-in);
-  -webkit-mask: linear-gradient(90deg, var(--fx-edges)), linear-gradient(var(--fx-edges));
   mask: linear-gradient(90deg, var(--fx-edges)), linear-gradient(var(--fx-edges));
 }
 
@@ -196,8 +188,6 @@
   opacity: calc((0.3 + 0.7 * var(--fx-strength)) * var(--fx-in));
   mix-blend-mode: overlay;
   background-image: linear-gradient(115deg, #3df0c0, #fff, #ffd83d, #fff, #ff6fb8, #fff, #6f86ff, #fff, #3df0c0);
-  -webkit-mask: var(--fx-dots) 0 0 / 41.6cqw, var(--fx-band), var(--fx-calm);
-  -webkit-mask-composite: source-in;
   mask: var(--fx-dots) 0 0 / 41.6cqw, var(--fx-band), var(--fx-calm);
   mask-composite: intersect;
 }
@@ -208,8 +198,6 @@
   opacity: calc((0.2 + 0.4 * var(--fx-strength)) * var(--fx-in));
   mix-blend-mode: multiply;
   background-image: linear-gradient(115deg, #6f93aa, #a38e66, #9c7089, #7880b4, #6f93aa);
-  -webkit-mask: var(--fx-dots-dark) 0 0 / 41.6cqw, var(--fx-calm);
-  -webkit-mask-composite: source-in;
   mask: var(--fx-dots-dark) 0 0 / 41.6cqw, var(--fx-calm);
   mask-composite: intersect;
 }
@@ -234,8 +222,6 @@
   mix-blend-mode: color-dodge;
   clip-path: var(--fx-artwork-only);
   background: linear-gradient(115deg, #ff5d6c, #ffb03a, #f4ff5c, #46f59a, #3fc8ff, #8d6bff, #ff5dc8, #ff5d6c) var(--fx-x) var(--fx-y) / 130% 130%;
-  -webkit-mask: var(--fx-sparks) 0 0 / 41.6cqw, var(--fx-band);
-  -webkit-mask-composite: source-in;
   mask: var(--fx-sparks) 0 0 / 41.6cqw, var(--fx-band);
   mask-composite: intersect;
 }
@@ -250,7 +236,6 @@
   overflow: hidden;
   opacity: calc((0.45 + 0.55 * var(--fx-strength)) * var(--fx-in));
   mix-blend-mode: color-dodge;
-  -webkit-mask: var(--fx-sparkle) 0 0 / 100% 100%;
   mask: var(--fx-sparkle) 0 0 / 100% 100%;
 }
 
@@ -264,13 +249,11 @@
 .fx-sparkle::before {
   opacity: 0.8;
   background: linear-gradient(115deg, #7f8bb0, #a89a74, #a8808f, #7f9cb0, #a3a3a3, #7f8bb0) var(--fx-x) var(--fx-y) / 120% 120%;
-  -webkit-mask: var(--fx-dots) 0 0 / 41.6cqw;
   mask: var(--fx-dots) 0 0 / 41.6cqw;
 }
 
 .fx-sparkle::after {
   background: linear-gradient(115deg, #ff7a86, #ffd15c, #7df5a8, #63d0ff, #a48bff, #ff7a86) var(--fx-x) var(--fx-y) / 120% 120%;
-  -webkit-mask: var(--fx-sparks) 9cqw 5cqw / 41.6cqw;
   mask: var(--fx-sparks) 9cqw 5cqw / 41.6cqw;
 }
 
@@ -293,8 +276,6 @@
   opacity: calc((0.3 + 0.7 * var(--fx-strength)) * var(--fx-in));
   mix-blend-mode: screen;
   background: linear-gradient(115deg, #d9c27a, #fff, #cfe6d8, #fff, #f0c9c0, #fff, #d9c27a) var(--fx-x) var(--fx-y) / 170% 170%;
-  -webkit-mask: var(--fx-glint) 0 0 / 100% 100%, var(--fx-band);
-  -webkit-mask-composite: source-in;
   mask: var(--fx-glint) 0 0 / 100% 100%, var(--fx-band);
   mask-composite: intersect;
 }
@@ -334,8 +315,6 @@
   opacity: calc((0.2 + 0.6 * var(--fx-strength)) * var(--fx-in));
   mix-blend-mode: hard-light;
   background-image: linear-gradient(115deg, #7d93b8, #efe9cf, #86a8c4, #e9cfe0, #8c8fc0, #f3edd8, #7d93b8);
-  -webkit-mask: var(--fx-pattern) 0 0 / var(--fx-tile), var(--fx-fade);
-  -webkit-mask-composite: source-in;
   mask: var(--fx-pattern) 0 0 / var(--fx-tile), var(--fx-fade);
   mask-composite: intersect;
 }
