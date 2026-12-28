@@ -10,6 +10,9 @@ monster type line, and artwork gets a local copy, which 0001 deferred. Uses
 the primary artwork of [0025](0025-primary-artwork-and-set-facet.md). The
 Content Security Policy of [0029](0029-security-headers.md) stays as it is.
 
+Decision 8 changed later: with the German card language, the standard image is
+drawn as well.
+
 ## Context
 
 The inventory knows which printing somebody owns
@@ -38,11 +41,11 @@ What we checked before deciding:
 
 ## Decision
 
-1. **Drawn in the browser, on demand.** Choosing a printing in the card detail
-   draws the card with `yugioh-card` 2.0.0-beta.4, pinned exactly, without a
-   fork, loaded only then. Nothing of it reaches the server, and there is no
-   native canvas addon ([0035](0035-published-docker-image.md) keeps the image
-   free of them).
+1. **Drawn in the browser, on demand.** Choosing a printing in the card detail,
+   or opening it in German (decision 8), draws the card with `yugioh-card`
+   2.0.0-beta.4, pinned exactly, without a fork, loaded only then. Nothing of
+   it reaches the server, and there is no native canvas addon
+   ([0035](0035-published-docker-image.md) keeps the image free of them).
 2. **Our own assets, no CDN.** `pnpm assets:cards`
    (`scripts/build-card-assets.mjs`) builds `public/card-assets/v1/` from a
    pinned upstream commit: the frames, icons and fonts we use, half-size, WebP
@@ -79,11 +82,22 @@ What we checked before deciding:
 8. **The user's own printing comes first, the standard image is the fallback.**
    The card detail starts with the printing it was opened from (an inventory
    row, a quick entry line), else with the owned one with the most copies. The
-   standard image shows when the user owns no known printing, when they choose
-   it, when drawing fails, and for cards we can't draw
-   correctly: Skill Cards and Tokens (no frame or no stats), a monster without
-   a type line, a card without artwork, a Link Monster whose arrows don't
-   match its rating. We never guess a missing value.
+   standard image shows when the user owns no known printing and when they choose
+   it. An inventory entry whose printing or artwork is edited stays the one shown.
+
+   In the English card language, the standard image is the scan, and nothing is
+   drawn for it. In German, it is the same card drawn without a set code, with
+   the chosen artwork, also where no printing can be chosen (the deck editor,
+   copies without a set code). Testers read an English standard image in a German
+   app as a bug.
+
+   The scan also shows for a card without German data, when drawing fails, and
+   for cards we can't draw correctly: Skill Cards and Tokens (no frame or no
+   stats), a monster without a type line, a card without artwork, a Link Monster
+   whose arrows don't match its rating. We never guess a missing value. While a
+   German card is drawn for the first time, and when that fails, the German list
+   image of the artwork takes the place of the scan if the server has one
+   ([0042](0042-german-list-images.md)).
 9. **It doesn't pretend to be a scan.** No hologram, no copyright line, no
    foil; the rarity is text next to the card. The UI has no note saying so:
    the owner found it distracting.
@@ -114,6 +128,8 @@ What we checked before deciding:
   D/D/D Vice King Requiem. We don't keep a list of corrections.
 - The set code is the one in the catalog, which is English, also on a German
   card (`LOB-EN001`, not `LOB-DE001`).
+- With the German card language, opening a card loads the drawing library and its
+  assets, unless the drawing is in the browser cache.
 - All printings of a card show its primary artwork, also when the real one has
   another, unless the user picks one
   ([0041](0041-artwork-of-owned-copies.md)).

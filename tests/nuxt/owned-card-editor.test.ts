@@ -234,7 +234,10 @@ describe('InventoryOwnedCardEditor', () => {
       { id: 'r-deckbox', collectionId: 'col-3', quantity: 1, note: null, ...UNKNOWN },
       { id: 'r-alt', collectionId: 'col-3', quantity: 1, note: null, ...UNKNOWN, artworkId: 2 },
     ], { focusRowId: 'r-box' })
-    const printings = () => component.findComponent(OwnedCardEditor).emitted('printings')!.at(-1)![0]
+    const emitted = component.findComponent(OwnedCardEditor).emitted('printings')!
+    // Null while the rows load: the overlay doesn't know yet what to draw.
+    expect(emitted[0]).toEqual([null])
+    const printings = () => emitted.at(-1)![0]
 
     const others = [
       { ...SDY, artworkId: null, focused: false },

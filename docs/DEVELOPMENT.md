@@ -144,7 +144,9 @@ leaves the app on English card data.
 
 The card detail has a select below the image, except in the deck editor. The
 chosen printing is drawn in the browser, in the card language, with its set
-code ([ADR 0038](adr/0038-drawn-printing-cards.md)). It needs three things: the
+code ([ADR 0038](adr/0038-drawn-printing-cards.md)). In German, so is the standard
+image, without a set code and also in the deck editor; in English, that one is
+YGOPRODeck's scan. A drawing needs three things: the
 type line from a catalog sync (monsters only), the [card assets](#card-assets)
 and the [artwork](#card-artwork).
 
@@ -152,12 +154,13 @@ and the [artwork](#card-artwork).
   with the printing the overlay was opened from (an inventory row, a quick entry
   line), else with the owned one with the most copies (`ownedPrintings` of
   `GET /api/catalog/cards/:id`), else with the standard image.
-- `usePrintingDrawing` looks in the browser cache, else draws. What was shown
-  (the standard image or the previous drawing) stays until the drawing is
-  ready. When it fails, the standard image shows, with "Erneut versuchen".
+- `usePrintingDrawing` looks in the browser cache, else draws. The previous
+  drawing stays until the next one is ready. Before the first one, and when one
+  fails (with "Erneut versuchen"), the artwork's [German list
+  image](#german-list-images) shows, else the scan.
 - `app/utils/printing-card/data.ts` maps a catalog card to the library's data
   and decides which cards can be drawn. The others (Skill Cards, Tokens, cards
-  with a value missing) have no select.
+  with a value missing) have no select and show the scan.
 - `app/utils/printing-card/renderer.ts` is the only module that imports
   `yugioh-card` and `leafer`. They are browser-only and 290 KB gzipped, so load
   it with `import()`. The build puts them in `_nuxt/on-demand/`, which is

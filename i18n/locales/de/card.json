@@ -37,7 +37,9 @@
       "showOwned": "Dein Printing anzeigen",
       "standard": "Standardbild",
       "drawing": "Printing wird gezeichnet…",
+      "drawingCard": "Karte wird gezeichnet…",
       "failed": "Dieses Printing lässt sich gerade nicht zeichnen. Du siehst das Standardbild.",
+      "failedCard": "Diese Karte lässt sich gerade nicht zeichnen. Du siehst ein Ersatzbild.",
       "alt": "{name}, Printing {setCode}"
     },
     "artwork": {

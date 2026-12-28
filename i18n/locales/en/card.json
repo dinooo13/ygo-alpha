@@ -37,7 +37,9 @@
       "showOwned": "Show your printing",
       "standard": "Standard image",
       "drawing": "Drawing the printing…",
+      "drawingCard": "Drawing the card…",
       "failed": "This printing can't be drawn right now. You're seeing the standard image.",
+      "failedCard": "This card can't be drawn right now. You're seeing a substitute image.",
       "alt": "{name}, printing {setCode}"
     },
     "artwork": {

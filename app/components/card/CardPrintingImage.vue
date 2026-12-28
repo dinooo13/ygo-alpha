@@ -2,7 +2,8 @@
 /**
  * The image of the card detail overlay and the choice of a printing and an
  * artwork below it (ADR 0038, ADR 0041). The chosen printing is drawn in the
- * card language, with the chosen artwork.
+ * card language, with the chosen artwork. In German, so is the standard image,
+ * which has no set code; in English, that one is the scan.
  *
  * - The catalog offers all printings and the user's own, and a card's artworks
  *   if there are several. The inventory offers only what the user owns: each
@@ -10,9 +11,10 @@
  * - It starts with the copies the overlay was opened from (an inventory row, a
  *   quick entry line), else with the owned ones with the most copies, else with
  *   the standard image.
- * - Without a printing to choose, and for a card we can't draw, only the
- *   artwork's image shows, and also when a drawing fails. Until a drawing is
- *   ready, the previous image stays.
+ * - Until a drawing is ready, the previous one stays. Before the first one, and
+ *   when a drawing fails, the artwork's German list image shows (ADR 0042) if
+ *   there is one, else the scan. The scan is also the image of a card without
+ *   German data and of one we can't draw.
  */
 import type { CardFrame } from '~~/shared/card-frame'
 import { printingLabel } from '~~/shared/printing'
@@ -21,16 +23,19 @@ import type { CardDetailVariant, CatalogCardDetail, OwnedPrinting } from '~/util
 import { canDrawPrintingCard, renderCacheKey, toPrintingCardData } from '~/utils/printing-card/data'
 
 const props = defineProps<{
-  /** The standard image. */
+  /** What the overlay was opened with, until the detail is there: the scan and the German list image. */
   src: string | null
+  srcDe?: string | null
+  /** The artwork it was opened with (inventory); null or left out = the standard one. */
+  artworkId?: number | null
   /** The card's name. */
   alt: string
   frame?: CardFrame
   pendulum?: boolean
   detail: CatalogCardDetail | null
   variant: CardDetailVariant
-  /** What the caller knows of the printings; `inventory` offers these. */
-  ownedPrintings: OwnedPrinting[]
+  /** What the caller knows of the printings; `inventory` offers these. Null while they load. */
+  ownedPrintings: OwnedPrinting[] | null
 }>()
 
 const { t, te } = useI18n()
@@ -50,6 +55,7 @@ interface PrintingItem {
 const STANDARD = '__standard__'
 
 const images = computed(() => props.detail?.images ?? [])
+const callerPrintings = computed(() => props.ownedPrintings ?? [])
 const { pickedArtworkName } = useArtworkName(images)
 const drawable = computed(() => props.detail !== null && canDrawPrintingCard(props.detail))
 
@@ -69,10 +75,10 @@ function itemValue(owned: Owned): string {
 // detail's, in the server's order, then those added since. Copies with neither
 // a set code nor an artwork only count when another entry has an artwork: then
 // they stand for the standard one.
-const known = computed(() => props.ownedPrintings.filter(owned => owned.setCode !== null || pickedArtwork(owned) !== null))
+const known = computed(() => callerPrintings.value.filter(owned => owned.setCode !== null || pickedArtwork(owned) !== null))
 const focused = computed(() => {
   const toldApart = known.value.some(owned => pickedArtwork(owned) !== null)
-  return (toldApart ? props.ownedPrintings : known.value).filter(owned => owned.focused)
+  return (toldApart ? callerPrintings.value : known.value).filter(owned => owned.focused)
 })
 const preferred = computed<Owned[]>(() => [...focused.value, ...props.detail?.ownedPrintings ?? [], ...known.value])
 
@@ -81,7 +87,7 @@ const printings = computed<PrintingItem[]>(() => {
   if (!detail || variant === 'deck' || (variant === 'catalog' && !drawable.value)) {
     return []
   }
-  const own = (variant === 'inventory' ? props.ownedPrintings : preferred.value).map(owned => ({
+  const own = (variant === 'inventory' ? callerPrintings.value : preferred.value).map(owned => ({
     value: itemValue(owned),
     setCode: drawable.value ? owned.setCode : null,
     rarityKey: owned.rarity,
@@ -113,8 +119,9 @@ const printings = computed<PrintingItem[]>(() => {
 })
 
 // The preselection counts once per card, when its printings are there. Later
-// edits of the inventory rows keep the selection, unless its printing is gone
-// or it was the opened row's, whose printing or artwork changed.
+// edits of the inventory rows keep the selection, unless it was the opened
+// row's or its option is gone: then it follows the row's new printing or
+// artwork.
 const selection = ref(STANDARD)
 const viewedArtwork = ref<number | null>(null)
 
@@ -127,14 +134,22 @@ function firstArtwork(first: Owned): number | null {
   return copies ? pickedArtwork(copies) : null
 }
 
+/** What a gone option turned into when its row was edited: the new one, else its printing with another artwork. */
+function successor(gone: PrintingItem, list: PrintingItem[], oldList: PrintingItem[]): string | undefined {
+  return (list.find(item => !oldList.some(({ value }) => value === item.value))
+    // The label is the set code and the rarity.
+    ?? list.find(item => gone.setCode && item.setCode && item.label === gone.label))?.value
+}
+
 const focusedValue = computed(() => focused.value[0] ? itemValue(focused.value[0]) : null)
 
 watch([() => props.detail, printings, focusedValue], ([detail, list, row], [oldDetail, oldList, oldRow]) => {
   const values = new Set([STANDARD, ...list.map(item => item.value)])
   const followsRow = row !== null && oldRow === selection.value && row !== oldRow
   if (detail !== oldDetail || !oldList?.length || !values.has(selection.value) || followsRow) {
+    const gone = detail === oldDetail && !followsRow ? oldList?.find(item => item.value === selection.value) : undefined
     const first = props.variant === 'deck' ? undefined : preferred.value.find(owned => values.has(itemValue(owned)))
-    selection.value = first ? itemValue(first) : STANDARD
+    selection.value = (gone && successor(gone, list, oldList!)) ?? (first ? itemValue(first) : STANDARD)
     if (detail !== oldDetail) {
       viewedArtwork.value = first ? firstArtwork(first) : null
     }
@@ -142,7 +157,13 @@ watch([() => props.detail, printings, focusedValue], ([detail, list, row], [oldD
 }, { immediate: true })
 
 const selected = computed(() => printings.value.find(item => item.value === selection.value))
-const artworkId = computed(() => props.variant === 'inventory' ? selected.value?.artworkId ?? null : viewedArtwork.value)
+// Without inventory rows, the artwork the overlay was opened with.
+const shownArtwork = computed(() => {
+  if (props.variant !== 'inventory') {
+    return viewedArtwork.value
+  }
+  return (callerPrintings.value.length > 0 ? selected.value?.artworkId : props.artworkId) ?? null
+})
 
 const items = computed(() => [
   { value: STANDARD, label: t('card.printing.standard'), avatar: { icon: 'i-lucide-image', alt: '' } },
@@ -152,15 +173,13 @@ const items = computed(() => [
   })),
 ])
 
-// The scan of the artwork. Until the inventory rows are there, the caller's
-// image, which shows the artwork the overlay was opened with.
-const scan = computed(() => {
-  if (props.variant === 'inventory' && props.ownedPrintings.length === 0) {
-    return props.src
-  }
-  const image = images.value.find(({ id }) => id === artworkId.value) ?? images.value[0]
-  return image?.imageUrl ?? (artworkId.value === null ? props.src : image?.imageUrlSmall ?? null)
-})
+// What shows without a drawing: the artwork's German list image, else its scan.
+const image = computed(() => images.value.find(({ id }) => id === shownArtwork.value) ?? images.value[0])
+const listImage = computed(() => cardLocale.value === 'de' ? (image.value ? image.value.imageDe : props.srcDe) ?? null : null)
+const brokenListImage = ref<string | null>(null)
+const undrawn = computed(() => listImage.value !== null && listImage.value !== brokenListImage.value
+  ? listImage.value
+  : image.value?.imageUrl ?? props.src)
 
 // A message in the card language, which may differ from the interface's.
 function cardLabel(key: string): string | null {
@@ -169,20 +188,44 @@ function cardLabel(key: string): string | null {
 }
 
 const request = computed(() => {
-  const setCode = selected.value?.setCode
-  const data = props.detail && setCode
-    ? toPrintingCardData(props.detail, { setCode, artworkId: artworkId.value, locale: cardLocale.value, label: cardLabel })
-    : null
-  return data && { key: renderCacheKey(props.detail!.card.id, data), data }
+  const { detail, ownedPrintings } = props
+  // While the inventory rows load, nothing says yet which printing to draw.
+  if (!detail || ownedPrintings === null) {
+    return null
+  }
+  // The German standard image has no set code (''); the English one is the scan.
+  const setCode = selected.value?.setCode ?? (cardLocale.value === 'de' && detail.card.nameDe ? '' : null)
+  const data = setCode === null
+    ? null
+    : toPrintingCardData(detail, { setCode, artworkId: shownArtwork.value, locale: cardLocale.value, label: cardLabel })
+  return data && { key: renderCacheKey(detail.card.id, data), data }
 })
 
 const { drawing, state, retry } = usePrintingDrawing(request)
 
+function onImageError() {
+  if (!drawing.value) {
+    brokenListImage.value = listImage.value
+  }
+}
+
+const status = computed(() => {
+  if (state.value !== 'drawing' && state.value !== 'failed') {
+    return ''
+  }
+  if (selected.value?.setCode) {
+    return state.value === 'drawing' ? t('card.printing.drawing') : t('card.printing.failed')
+  }
+  return state.value === 'drawing' ? t('card.printing.drawingCard') : t('card.printing.failedCard')
+})
+
 const select = useTemplateRef('select')
+const statusLine = useTemplateRef('statusLine')
 
 function onRetry() {
-  // The button goes away while it draws, so the focus moves to the select.
-  select.value?.triggerRef?.focus()
+  // The button goes away while it draws, so the focus moves to the select, or
+  // without one to the message.
+  (select.value?.triggerRef ?? statusLine.value)?.focus()
   retry()
 }
 </script>
@@ -190,12 +233,13 @@ function onRetry() {
 <template>
   <div class="space-y-4">
     <CardFloatingImage
-      :src="drawing?.url ?? scan"
-      :alt="drawing ? t('card.printing.alt', { name: alt, setCode: drawing.setCode }) : alt"
+      :src="drawing?.url ?? undrawn"
+      :alt="drawing?.setCode ? t('card.printing.alt', { name: alt, setCode: drawing.setCode }) : alt"
       :frame="frame"
       :pendulum="pendulum"
       :aria-busy="state === 'drawing'"
       class="mx-auto w-44 sm:w-52 md:w-full"
+      @error="onImageError"
     />
 
     <UFormField
@@ -230,20 +274,17 @@ function onRetry() {
     </UFormField>
 
     <div
-      v-if="printings.length > 0"
+      v-if="printings.length > 0 || request"
       class="mx-auto max-w-64 space-y-2"
     >
       <!-- Keeps its line, so what is below doesn't jump while it draws. -->
       <p
+        ref="statusLine"
         role="status"
-        class="min-h-4 text-xs text-muted"
+        tabindex="-1"
+        class="min-h-4 text-xs text-muted focus:outline-none"
       >
-        <template v-if="state === 'drawing'">
-          {{ t('card.printing.drawing') }}
-        </template>
-        <template v-else-if="state === 'failed'">
-          {{ t('card.printing.failed') }}
-        </template>
+        {{ status }}
       </p>
       <UButton
         v-if="state === 'failed'"

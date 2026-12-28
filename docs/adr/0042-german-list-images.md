@@ -61,7 +61,9 @@ What limits the solution:
    `imageSmall` (in the inventory list, `imageUrlSmall`), from the same image row
    and the same SQL helpers, or null. As with `nameDe`, the client picks:
    `CardThumb` shows it in the German card language, so changing the language
-   changes the images at once. If it fails to load, the scan shows.
+   changes the images at once. If it fails to load, the scan shows. The card
+   detail has `imageDe` per artwork and shows it until its own, larger drawing
+   is ready (decision 8 of 0038).
 7. **Served without a session** at `/api/catalog/german-images/:id?v=<key>`: the
    route only reads files that are there, never fetches one, and a card image is
    nothing private. A new picture has a new key and with it a new URL. The
@@ -96,8 +98,10 @@ What limits the solution:
   text shows the old image, until somebody runs the script.
 - Raising `PRINTING_CARD_VERSION` makes every list image outdated. They stay
   until the next run, which draws all of them again.
-- The card detail's standard image and the thumbnails of the artwork picker
-  stay English scans.
+- The card detail draws its standard image itself in German (0038), so it doesn't
+  depend on a run. Shared pages do, also for the enlarged image: a signed-out
+  visitor can't load the artworks to draw with. The thumbnails of the artwork
+  picker stay cropped from the English scans; no text of the card is on them.
 - An image the catalog drops leaves its file behind.
 - Two development dependencies are now part of an operator's tool: Playwright and
   esbuild (which Vite and Nuxt already bring along).

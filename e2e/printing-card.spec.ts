@@ -12,6 +12,9 @@ const ODD_EYES = 16178683
 const DECODE_TALKER = 1861629
 
 const FAILED = 'Dieses Printing lässt sich gerade nicht zeichnen. Du siehst das Standardbild.'
+const FAILED_CARD = 'Diese Karte lässt sich gerade nicht zeichnen. Du siehst ein Ersatzbild.'
+const ALTERNATE = 46986420
+const scan = (id: number) => new RegExp(`cards/${id}\\.jpg$`)
 
 /** Counts the requests for the drawing library and its assets. */
 function countDrawingRequests(page: Page) {
@@ -41,6 +44,11 @@ async function choose(page: Page, option: string | RegExp) {
   await page.getByRole('option', { name: option }).click()
 }
 
+/** The interface stays German. */
+async function useEnglishCards(page: Page) {
+  expect((await page.request.patch('/api/profile', { data: { cardLocale: 'en' } })).ok()).toBe(true)
+}
+
 async function expectDrawn(page: Page, alt: string) {
   const image = page.getByRole('dialog').getByRole('img', { name: alt, exact: true })
   await expect(image).toHaveAttribute('src', /^blob:/)
@@ -53,11 +61,14 @@ test.describe('drawn printings (ADR 0038)', () => {
     page.on('pageerror', error => errors.push(error.message))
     const drawingRequests = countDrawingRequests(page)
     await registerAndLogin(page)
-
-    const dialog = await openCard(page, DARK_MAGICIAN, CARD.darkMagician)
-    await expect(dialog.getByRole('img', { name: CARD.darkMagician, exact: true })).toBeVisible()
-    await expect(picker(page)).toHaveText('Standardbild')
+    await page.goto('/catalog')
+    await waitForHydration(page)
     expect(drawingRequests()).toBe(0)
+
+    // The German standard image is drawn too, without a set code.
+    await openCard(page, DARK_MAGICIAN, CARD.darkMagician)
+    await expect(picker(page)).toHaveText('Standardbild')
+    await expectDrawn(page, CARD.darkMagician)
 
     await choose(page, /LOB-005/)
     await expectDrawn(page, `${CARD.darkMagician}, Printing LOB-005`)
@@ -66,22 +77,55 @@ test.describe('drawn printings (ADR 0038)', () => {
 
     // Also after a reload: from the browser cache.
     await choose(page, 'Standardbild')
-    await expect(dialog.getByRole('img', { name: CARD.darkMagician, exact: true })).toBeVisible()
+    await expectDrawn(page, CARD.darkMagician)
     await choose(page, /LOB-005/)
     await expectDrawn(page, `${CARD.darkMagician}, Printing LOB-005`)
     await openCard(page, DARK_MAGICIAN, CARD.darkMagician)
+    await expectDrawn(page, CARD.darkMagician)
     await choose(page, /LOB-005/)
     await expectDrawn(page, `${CARD.darkMagician}, Printing LOB-005`)
     expect(drawingRequests()).toBe(requests)
 
-    // Another card language is another drawing.
-    await page.request.patch('/api/profile', { data: { cardLocale: 'en' } })
-    await openCard(page, DARK_MAGICIAN, CARD_EN.darkMagician)
+    // In English, the standard image is the scan. A printing is another drawing.
+    await useEnglishCards(page)
+    const english = await openCard(page, DARK_MAGICIAN, CARD_EN.darkMagician)
+    const image = english.getByRole('img', { name: CARD_EN.darkMagician, exact: true })
+    await expect(image).toHaveAttribute('src', scan(DARK_MAGICIAN))
+    await english.getByRole('button', { name: 'Artwork 2' }).click()
+    await expect(image).toHaveAttribute('src', scan(ALTERNATE))
+    expect(drawingRequests()).toBe(requests)
     await choose(page, /LOB-005/)
     await expectDrawn(page, `${CARD_EN.darkMagician}, Printing LOB-005`)
     expect(drawingRequests()).toBeGreaterThan(requests)
 
     expect(errors).toEqual([])
+  })
+
+  test('catalog, German: stays German with another artwork and on the standard image', async ({ page }) => {
+    await registerAndLogin(page)
+    const dialog = await openCard(page, DARK_MAGICIAN, CARD.darkMagician)
+    await expectDrawn(page, CARD.darkMagician)
+    const image = dialog.getByRole('img', { name: new RegExp(`^${CARD.darkMagician}`) }).first()
+    // Every image from here on, also one that shows for a moment only.
+    const shown = await image.evaluateHandle((img: HTMLImageElement) => {
+      const urls: string[] = []
+      new MutationObserver(() => urls.push(document.querySelector<HTMLImageElement>('[role="dialog"] .foil img')?.src ?? 'none'))
+        .observe(img.closest('[role="dialog"]')!, { subtree: true, childList: true, attributeFilter: ['src'] })
+      return urls
+    })
+    const standard = await image.getAttribute('src')
+
+    await dialog.getByRole('button', { name: 'Artwork 2' }).click()
+    await expect(image).not.toHaveAttribute('src', standard!)
+    await expectDrawn(page, CARD.darkMagician)
+    await choose(page, /LOB-005/)
+    await expectDrawn(page, `${CARD.darkMagician}, Printing LOB-005`)
+    await choose(page, 'Standardbild')
+    await expectDrawn(page, CARD.darkMagician)
+
+    const urls = await shown.jsonValue()
+    expect(urls.length).toBeGreaterThan(0)
+    expect(urls.filter(url => !url.startsWith('blob:'))).toEqual([])
   })
 
   test('draws a Spell, a Pendulum and a Link Monster', async ({ page }) => {
@@ -99,14 +143,15 @@ test.describe('drawn printings (ADR 0038)', () => {
   })
 
   for (const [what, url] of [['the artwork', '**/api/catalog/artwork/**'], ['the card assets', '**/card-assets/**']] as const) {
-    test(`keeps the standard image when ${what} can't be loaded, and tries again`, async ({ page }) => {
+    test(`shows the scan when ${what} can't be loaded, and tries again`, async ({ page }) => {
       await registerAndLogin(page)
-      const dialog = await openCard(page, DARK_MAGICIAN, CARD.darkMagician)
       await page.route(url, route => route.abort())
+      const dialog = await openCard(page, DARK_MAGICIAN, CARD.darkMagician)
+      await expect(dialog.getByText(FAILED_CARD)).toBeVisible()
 
       await choose(page, /LOB-005/)
       await expect(dialog.getByText(FAILED)).toBeVisible()
-      await expect(dialog.getByRole('img', { name: CARD.darkMagician, exact: true })).toBeVisible()
+      await expect(dialog.getByRole('img', { name: CARD.darkMagician, exact: true })).toHaveAttribute('src', scan(DARK_MAGICIAN))
 
       await page.unroute(url)
       await dialog.getByRole('button', { name: 'Erneut versuchen' }).click()
@@ -115,12 +160,14 @@ test.describe('drawn printings (ADR 0038)', () => {
     })
   }
 
-  // The select's icon asks for the artwork too.
+  // The select's icon asks for the artwork too. In English, so that nothing is
+  // drawn before the choice.
   for (const [what, url, count] of [['the artwork', `**/api/catalog/artwork/${DARK_MAGICIAN}`, 2], ['a card asset', '**/card-mask.webp', 1]] as const) {
     test(`a request for ${what} that never ends blocks neither the next try nor other cards`, async ({ page }) => {
       await registerAndLogin(page)
+      await useEnglishCards(page)
       await page.clock.install()
-      const dialog = await openCard(page, DARK_MAGICIAN, CARD.darkMagician)
+      const dialog = await openCard(page, DARK_MAGICIAN, CARD_EN.darkMagician)
       let hangs = true
       let unanswered = 0
       await page.route(url, async (route) => {
@@ -140,12 +187,12 @@ test.describe('drawn printings (ADR 0038)', () => {
       // Not `unroute`: that would let the first request through.
       hangs = false
       await dialog.getByRole('button', { name: 'Erneut versuchen' }).click()
-      await expectDrawn(page, `${CARD.darkMagician}, Printing LOB-005`)
+      await expectDrawn(page, `${CARD_EN.darkMagician}, Printing LOB-005`)
 
       await page.keyboard.press('Escape')
-      await page.getByLabel(CARD.potOfGreed, { exact: true }).click()
+      await page.getByLabel(CARD_EN.potOfGreed, { exact: true }).click()
       await choose(page, /LOB-119/)
-      await expectDrawn(page, `${CARD.potOfGreed}, Printing LOB-119`)
+      await expectDrawn(page, `${CARD_EN.potOfGreed}, Printing LOB-119`)
     })
   }
 
@@ -164,6 +211,7 @@ test.describe('drawn printings (ADR 0038)', () => {
     await expect(dialog.getByRole('heading', { name: 'Im Inventar' })).toBeVisible()
     await expect(dialog.getByText('Der ultimative Hexer', { exact: false })).toBeVisible()
     await expect(picker(page)).toHaveCount(0)
+    await expectDrawn(page, CARD.darkMagician)
 
     // The only known printing is drawn right away.
     await add({ set_code: 'SDY-006', rarity: 'ur', quantity: 2 })
@@ -175,7 +223,7 @@ test.describe('drawn printings (ADR 0038)', () => {
     await openCard(page, DARK_MAGICIAN, CARD.darkMagician)
     await expectDrawn(page, `${CARD.darkMagician}, Printing SDY-006`)
     await choose(page, 'Standardbild')
-    await expect(dialog.getByRole('img', { name: CARD.darkMagician, exact: true })).toBeVisible()
+    await expectDrawn(page, CARD.darkMagician)
     await page.goto(`/inventory?card=${DARK_MAGICIAN}`)
     await waitForHydration(page)
     await expectDrawn(page, `${CARD.darkMagician}, Printing SDY-006`)

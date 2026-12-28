@@ -25,6 +25,9 @@ const props = withDefaults(defineProps<{
   pendulum: false,
 })
 
+/** The image didn't load. A caller with another one can pass that. */
+const emit = defineEmits<{ error: [] }>()
+
 const { t } = useI18n()
 
 const failed = ref(false)
@@ -34,6 +37,11 @@ watch(() => props.src, () => {
 
 const showImage = computed(() => Boolean(props.src) && !failed.value)
 const resolvedNoImageLabel = computed(() => props.noImageLabel ?? t('card.noImage'))
+
+function onImageError() {
+  failed.value = true
+  emit('error')
+}
 
 const { style: tiltStyle, onMove: onTiltMove, onLeave: onTiltLeave } = useCardTilt()
 </script>
@@ -54,7 +62,7 @@ const { style: tiltStyle, onMove: onTiltMove, onLeave: onTiltLeave } = useCardTi
         :alt="alt"
         decoding="async"
         class="block aspect-[59/86] h-auto w-full object-contain"
-        @error="failed = true"
+        @error="onImageError"
       >
     </div>
     <div

@@ -941,6 +941,7 @@ function openCardOverlay(card: DeckCardRow | SourceCard) {
       atk: 'atk' in card ? card.atk : null,
       def: 'def' in card ? card.def : null,
       imageSmall: card.imageSmall,
+      imageDe: card.imageDe,
     },
   }
   isOverlayOpen.value = true

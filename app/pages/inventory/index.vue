@@ -506,8 +506,8 @@ const detailContext = ref<DetailContext | null>(null)
 // What the panel shows. Not cleared on close: the overlay keeps its content
 // during the close animation.
 const shownDetail = ref<DetailContext | null>(null)
-// The printings the editor in the panel lists, for the panel's image.
-const ownedPrintings = ref<OwnedPrinting[]>([])
+// The printings the editor in the panel lists, for the panel's image; null while it loads them.
+const ownedPrintings = ref<OwnedPrinting[] | null>(null)
 
 function previewFromListItem(item: InventoryItem): CardDetailPreview {
   return {
@@ -519,6 +519,7 @@ function previewFromListItem(item: InventoryItem): CardDetailPreview {
     atk: null,
     def: null,
     imageSmall: item.imageUrlSmall,
+    imageDe: item.imageDe,
     artworkId: item.artworkId,
   }
 }
@@ -526,7 +527,7 @@ function previewFromListItem(item: InventoryItem): CardDetailPreview {
 // The tile shows the artwork most copies have.
 function previewFromTile(item: SearchResultItem): CardDetailPreview {
   return item.artwork
-    ? { ...item, imageSmall: item.artwork.imageSmall, imageLarge: item.artwork.imageLarge, artworkId: item.artwork.id }
+    ? { ...item, imageSmall: item.artwork.imageSmall, imageLarge: item.artwork.imageLarge, imageDe: item.artwork.imageDe, artworkId: item.artwork.id }
     : item
 }
 

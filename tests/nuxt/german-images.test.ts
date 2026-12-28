@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import * as schema from '../../server/db/schema'
 import { suggestCatalogMatches } from '../../server/utils/card-entry'
 import { parseCardListQuery } from '../../server/utils/catalog-query'
-import { searchCatalog } from '../../server/utils/catalog-search'
+import { getCatalogCardDetail, searchCatalog } from '../../server/utils/catalog-search'
 import { syncCatalog } from '../../server/utils/catalog-sync'
 import { createDeck, getDeckDetail, loadDeckCovers } from '../../server/utils/decks'
 import { parseEntryLine } from '../../server/utils/entry-line'
@@ -188,6 +188,12 @@ describe('the lists', () => {
     expect(new Set(Object.values(await everyList(id)))).toEqual(new Set([null]))
     await save(CARD, '1-standard')
     expect(new Set(Object.values(await everyList(id)))).toEqual(new Set([url(CARD, '1-standard')]))
+  })
+
+  it('and the card detail has each artwork\'s, for its large image', async () => {
+    await save(ALTERNATE, '1-alternate')
+    const images = async () => Object.fromEntries((await getCatalogCardDetail(db, CARD))!.images.map(({ id, imageDe }) => [id, imageDe]))
+    expect(await images()).toEqual({ [CARD]: null, [ALTERNATE]: url(ALTERNATE, '1-alternate') })
   })
 
   it('show a picked artwork in German, and its scan while it has no German image', async () => {
