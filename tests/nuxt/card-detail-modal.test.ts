@@ -313,6 +313,17 @@ describe('CardDetailModal', () => {
     expect(dialog().find('img').attributes('src')).toBe('https://images.example/bewd.jpg')
   })
 
+  it('shows the preview\'s German image while it loads, in the German card language only (ADR 0042)', async () => {
+    const props = { preview: { ...preview, imageDe: '/api/catalog/german-images/1?v=1-abc' } }
+    await mountModal({ fetch: vi.fn(() => new Promise(() => {})), props })
+    expect(dialog().find('img').attributes('src')).toBe('/api/catalog/german-images/1?v=1-abc')
+
+    useState('card-locale-choice').value = 'en'
+    await flushPromises()
+    expect(dialog().find('img').attributes('src')).toBe('https://images.example/bewd-small.jpg')
+    useState('card-locale-choice').value = null
+  })
+
   it('shows an error when the card can\'t be loaded', async () => {
     await mountModal({ fetch: vi.fn(() => Promise.reject(new Error('404'))) })
 

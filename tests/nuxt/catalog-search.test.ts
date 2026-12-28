@@ -187,6 +187,7 @@ describe('catalog search utilities', () => {
       'https://img/blue-small.jpg',
       'https://img/blue-alt-small.jpg',
     ])
+    expect(detail?.images.map(image => image.imageDe)).toEqual([null, null])
   })
 
   it('returns null for missing card detail', async () => {

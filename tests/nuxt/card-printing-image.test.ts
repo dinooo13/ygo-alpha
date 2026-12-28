@@ -6,6 +6,7 @@ import type { DOMWrapper } from '@vue/test-utils'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import CardPrintingImage from '~/components/card/CardPrintingImage.vue'
 import type { CatalogCardDetail, OwnedPrinting } from '~/utils/card-detail'
+import { renderCacheKey, toPrintingCardData } from '~/utils/printing-card/data'
 import type { PrintingCardData } from '~/utils/printing-card/data'
 import { setTestLocale } from './fixtures/locale'
 
@@ -13,6 +14,7 @@ const { renderPrintingCard } = vi.hoisted(() => ({ renderPrintingCard: vi.fn() }
 vi.mock('~/utils/printing-card/renderer', () => ({ renderPrintingCard }))
 
 const STANDARD = 'https://images.example/dm.jpg'
+const LIST_IMAGE = '/api/catalog/german-images/46986414?v=1-abc'
 
 function cardDetail(overrides: Partial<CatalogCardDetail['card']> = {}, rest: Partial<Omit<CatalogCardDetail, 'card'>> = {}): CatalogCardDetail {
   return {
@@ -82,6 +84,11 @@ async function mountImage(props: Record<string, unknown> = {}) {
 /** The data of the latest drawing. */
 const drawn = () => renderPrintingCard.mock.lastCall![0] as PrintingCardData
 
+/** In English, the standard image is the scan and is never drawn. */
+function inEnglish() {
+  useState('card-locale-choice').value = 'en'
+}
+
 /** The object URLs not revoked yet. */
 let urls: string[]
 
@@ -110,7 +117,7 @@ afterEach(async () => {
 enableAutoUnmount(afterEach)
 
 describe('CardPrintingImage', () => {
-  it('catalog: offers every printing and starts with the standard image, drawing nothing', async () => {
+  it('catalog: offers every printing and starts with the standard image, drawn without a set code', async () => {
     const { wrapper, items, selected, image, status } = await mountImage()
 
     expect(wrapper.text()).toContain('Printing anzeigen')
@@ -122,21 +129,22 @@ describe('CardPrintingImage', () => {
     ])
     expect(items()[1]!.avatar?.src).toBe('/api/catalog/artwork/46986414')
     expect(selected()).toBe('Standardbild')
-    expect(image()).toEqual({ src: STANDARD, alt: 'Dunkler Magier' })
+    expect(image()).toEqual({ src: 'blob:drawing-1', alt: 'Dunkler Magier' })
     expect(status()).toBe('')
-    expect(renderPrintingCard).not.toHaveBeenCalled()
+    expect(renderPrintingCard).toHaveBeenCalledOnce()
+    expect(drawn()).toMatchObject({ name: 'Dunkler Magier', cardNumber: '', labelLocale: 'de', artwork: '/api/catalog/artwork/46986414' })
   })
 
-  it('draws the chosen printing in German; the standard image stays until it is ready', async () => {
-    let finish!: (blob: Blob) => void
-    renderPrintingCard.mockReturnValue(new Promise((resolve) => {
-      finish = resolve
-    }))
+  it('draws the chosen printing in German; the standard image stays until it is ready, and comes back', async () => {
     const { wrapper, choose, image, status } = await mountImage()
     const busy = () => wrapper.find('[aria-busy="true"]')
+    let finish!: (blob: Blob) => void
+    renderPrintingCard.mockReturnValueOnce(new Promise((resolve) => {
+      finish = resolve
+    }))
 
     await choose('LOB-005 (UR)')
-    expect(image().src).toBe(STANDARD)
+    expect(image()).toEqual({ src: 'blob:drawing-1', alt: 'Dunkler Magier' })
     expect(status()).toBe('Printing wird gezeichnet…')
     expect(busy().find('img').exists()).toBe(true)
     // Screen readers skip status messages in a busy region.
@@ -144,47 +152,133 @@ describe('CardPrintingImage', () => {
 
     finish(new Blob(['card']))
     await flushPromises()
-    expect(image()).toEqual({ src: 'blob:drawing-1', alt: 'Dunkler Magier, Printing LOB-005' })
+    expect(image()).toEqual({ src: 'blob:drawing-2', alt: 'Dunkler Magier, Printing LOB-005' })
     expect(status()).toBe('')
     expect(busy().exists()).toBe(false)
     expect(drawn()).toMatchObject({ name: 'Dunkler Magier', cardNumber: 'LOB-005', labelLocale: 'de', monsterTypeLine: 'Hexer/Normal' })
 
     await choose('Standardbild')
+    expect(image()).toEqual({ src: 'blob:drawing-3', alt: 'Dunkler Magier' })
+    expect(drawn().cardNumber).toBe('')
+    expect(urls).toEqual(['blob:drawing-3'])
+  })
+
+  it('English: the standard image is the scan, and only a printing is drawn', async () => {
+    inEnglish()
+    const { choose, image, status } = await mountImage()
+    expect(image().src).toBe(STANDARD)
+    expect(status()).toBe('')
+    expect(renderPrintingCard).not.toHaveBeenCalled()
+
+    await choose('LOB-005 (UR)')
+    expect(drawn()).toMatchObject({ name: 'Dark Magician', cardNumber: 'LOB-005', labelLocale: 'en' })
+    await choose('Standardbild')
     expect(image()).toEqual({ src: STANDARD, alt: 'Dunkler Magier' })
+    expect(renderPrintingCard).toHaveBeenCalledOnce()
     expect(urls).toEqual([])
+  })
+
+  it('the standard image follows the card language while it is open, both ways', async () => {
+    const { image } = await mountImage()
+    expect(image().src).toBe('blob:drawing-1')
+
+    inEnglish()
+    await flushPromises()
+    expect(image().src).toBe(STANDARD)
+    expect(urls).toEqual([])
+
+    useState('card-locale-choice').value = 'de'
+    await flushPromises()
+    expect(image().src).toBe('blob:drawing-2')
+    expect(drawn()).toMatchObject({ name: 'Dunkler Magier', cardNumber: '' })
+  })
+
+  it.each([
+    ['without German data', { nameDe: null, descDe: null }],
+    ['we can\'t draw', { typeLine: null }],
+  ])('shows the scan of a card %s', async (_name, card) => {
+    const { image } = await mountImage({ detail: cardDetail(card) })
+    expect(image().src).toBe(STANDARD)
+    expect(renderPrintingCard).not.toHaveBeenCalled()
+  })
+
+  describe('the German list image (ADR 0042)', () => {
+    const withListImage = () => cardDetail({}, {
+      images: [{ id: 46986414, imageUrl: STANDARD, imageUrlSmall: null, imageUrlCropped: null, imageDe: LIST_IMAGE }],
+    })
+
+    it('stands in until the first drawing is ready, from the caller\'s preview on', async () => {
+      let finish!: (blob: Blob) => void
+      renderPrintingCard.mockReturnValue(new Promise((resolve) => {
+        finish = resolve
+      }))
+      const { wrapper, image, status } = await mountImage({ detail: null, srcDe: LIST_IMAGE })
+      expect(image().src).toBe(LIST_IMAGE)
+
+      await wrapper.setProps({ detail: withListImage() })
+      await flushPromises()
+      expect(image().src).toBe(LIST_IMAGE)
+      expect(status()).toBe('Karte wird gezeichnet…')
+
+      finish(new Blob(['card']))
+      await flushPromises()
+      expect(image().src).toBe('blob:drawing-1')
+    })
+
+    it('stands in for a failed drawing', async () => {
+      renderPrintingCard.mockRejectedValue(new Error('artwork 502'))
+      const { image, status, choose } = await mountImage({ detail: withListImage() })
+      expect(image()).toEqual({ src: LIST_IMAGE, alt: 'Dunkler Magier' })
+      expect(status()).toBe('Diese Karte lässt sich gerade nicht zeichnen. Du siehst ein Ersatzbild.')
+
+      await choose('LOB-005 (UR)')
+      expect(image().src).toBe(LIST_IMAGE)
+      expect(status()).toBe('Dieses Printing lässt sich gerade nicht zeichnen. Du siehst das Standardbild.')
+    })
+
+    it('gives way to the scan when its file is gone, and never shows in English', async () => {
+      renderPrintingCard.mockRejectedValue(new Error('artwork 502'))
+      const { wrapper, image } = await mountImage({ detail: withListImage() })
+      await wrapper.find('.foil img').trigger('error')
+      expect(image().src).toBe(STANDARD)
+
+      inEnglish()
+      const english = await mountImage({ detail: withListImage(), srcDe: LIST_IMAGE })
+      expect(english.image().src).toBe(STANDARD)
+    })
   })
 
   it('follows the card language, not the interface language, also while it is open', async () => {
     const { choose, image } = await mountImage()
     await choose('SDY-006 (UR)')
 
-    useState('card-locale-choice').value = 'en'
+    inEnglish()
     await flushPromises()
 
-    expect(renderPrintingCard).toHaveBeenCalledTimes(2)
+    expect(renderPrintingCard).toHaveBeenCalledTimes(3)
     expect(drawn()).toMatchObject({ name: 'Dark Magician', labelLocale: 'en', monsterTypeLine: 'Spellcaster/Normal' })
-    expect(image().src).toBe('blob:drawing-2')
-    expect(urls).toEqual(['blob:drawing-2'])
+    expect(image().src).toBe('blob:drawing-3')
+    expect(urls).toEqual(['blob:drawing-3'])
   })
 
   it('shows only the last of two quick choices and stops the first', async () => {
+    const { choose, image } = await mountImage()
     const finish: Array<(blob: Blob) => void> = []
     renderPrintingCard.mockImplementation(() => new Promise(resolve => finish.push(resolve)))
-    const { choose, image } = await mountImage()
 
     await choose('SDY-006 (UR)')
     await choose('LOB-005 (UR)')
-    expect((renderPrintingCard.mock.calls[0]![1] as AbortSignal).aborted).toBe(true)
+    expect((renderPrintingCard.mock.calls[1]![1] as AbortSignal).aborted).toBe(true)
 
     finish[1]!(new Blob(['LOB']))
     finish[0]!(new Blob(['SDY']))
     await flushPromises()
-    expect(image()).toEqual({ src: 'blob:drawing-1', alt: 'Dunkler Magier, Printing LOB-005' })
+    expect(image()).toEqual({ src: 'blob:drawing-2', alt: 'Dunkler Magier, Printing LOB-005' })
   })
 
-  it('falls back to the standard image when drawing fails, and tries again on request', async () => {
-    renderPrintingCard.mockRejectedValueOnce(new Error('artwork 502'))
+  it('falls back to the scan when drawing fails, and tries again on request', async () => {
     const { wrapper, choose, image, status } = await mountImage()
+    renderPrintingCard.mockRejectedValueOnce(new Error('artwork 502'))
 
     await choose('SDY-006 (UR)')
     expect(image()).toEqual({ src: STANDARD, alt: 'Dunkler Magier' })
@@ -193,7 +287,7 @@ describe('CardPrintingImage', () => {
     const retry = wrapper.findAll('button').find(button => button.text() === 'Erneut versuchen')!
     await retry.trigger('click')
     await flushPromises()
-    expect(image().src).toBe('blob:drawing-1')
+    expect(image().src).toBe('blob:drawing-2')
     expect(wrapper.text()).not.toContain('Erneut versuchen')
     // The button is gone; the focus went to the select.
     expect(document.activeElement?.getAttribute('data-testid')).toBe('card-printing')
@@ -201,7 +295,22 @@ describe('CardPrintingImage', () => {
     expect(drawn().artwork).toMatch(/^\/api\/catalog\/artwork\/46986414\?retry=\d+$/)
   })
 
+  it('tries again where no printing can be chosen, too', async () => {
+    renderPrintingCard.mockRejectedValueOnce(new Error('artwork 502'))
+    const { wrapper, select, image, status } = await mountImage({ variant: 'deck' })
+    expect(select().exists()).toBe(false)
+    expect(image().src).toBe(STANDARD)
+    expect(status()).toBe('Diese Karte lässt sich gerade nicht zeichnen. Du siehst ein Ersatzbild.')
+
+    await wrapper.findAll('button').find(button => button.text() === 'Erneut versuchen')!.trigger('click')
+    await flushPromises()
+    expect(image().src).toBe('blob:drawing-1')
+    // Not lost with the button.
+    expect(document.activeElement?.getAttribute('role')).toBe('status')
+  })
+
   it('counts a broken picture from the cache as a failure, and draws anew on request', async () => {
+    inEnglish()
     const match = vi.fn(async () => ({ blob: async () => new Blob(['broken']) }))
     vi.stubGlobal('caches', { open: async () => ({ match }), keys: async () => [], delete: async () => true })
     vi.spyOn(HTMLImageElement.prototype, 'decode').mockRejectedValueOnce(new DOMException('broken', 'EncodingError'))
@@ -221,6 +330,7 @@ describe('CardPrintingImage', () => {
   })
 
   it('starts over with another card, and cleans up when it goes away', async () => {
+    inEnglish()
     const { wrapper, choose, selected, image } = await mountImage()
     await choose('SDY-006 (UR)')
     expect(urls).toHaveLength(1)
@@ -239,14 +349,13 @@ describe('CardPrintingImage', () => {
     const owning = (...ownedPrintings: Array<Omit<OwnedPrinting, 'focused'>>) => ({ detail: cardDetail({}, { ownedPrintings }) })
 
     it('catalog: the first owned one, and still offers all and the standard image', async () => {
-      const { items, selected, choose, image } = await mountImage(owning({ setCode: 'LOB-005', rarity: 'ur' }, { setCode: 'SDY-006', rarity: 'ur' }))
+      const { items, selected, image } = await mountImage(owning({ setCode: 'LOB-005', rarity: 'ur' }, { setCode: 'SDY-006', rarity: 'ur' }))
 
       expect(selected()).toBe('LOB-005 (UR)')
       expect(image()).toEqual({ src: 'blob:drawing-1', alt: 'Dunkler Magier, Printing LOB-005' })
       expect(items()).toHaveLength(4)
-
-      await choose('Standardbild')
-      expect(image().src).toBe(STANDARD)
+      // Not the standard image first.
+      expect(renderPrintingCard).toHaveBeenCalledOnce()
     })
 
     it.each([
@@ -297,7 +406,8 @@ describe('CardPrintingImage', () => {
     })
 
     it('starts with the only one, once the rows are there, and keeps it while they are edited', async () => {
-      const { wrapper, selected } = await mountImage({ variant: 'inventory' })
+      const { wrapper, selected } = await mountImage({ variant: 'inventory', ownedPrintings: null })
+      expect(renderPrintingCard).not.toHaveBeenCalled()
       await wrapper.setProps({ ownedPrintings: [SDY] })
       expect(selected()).toBe('SDY-006 (UR)')
 
@@ -344,7 +454,28 @@ describe('CardPrintingImage', () => {
     const pressed = (wrapper: { findAll: (selector: string) => DOMWrapper<Element>[] }) =>
       thumbs(wrapper).filter(button => button.attributes('aria-pressed') === 'true').map(button => button.attributes('aria-label'))
 
-    it('catalog: the picker changes the standard image and the drawn printing', async () => {
+    it('catalog, German: stays German with every artwork, and back on the standard image', async () => {
+      const { wrapper, choose, image } = await mountImage(several([{ setCode: 'LOB-005', rarity: 'ur', artworkId: null }]))
+      expect(drawn()).toMatchObject({ cardNumber: 'LOB-005', artwork: '/api/catalog/artwork/46986414' })
+
+      await thumbs(wrapper)[1]!.trigger('click')
+      await flushPromises()
+      expect(drawn()).toMatchObject({ name: 'Dunkler Magier', cardNumber: 'LOB-005', artwork: `/api/catalog/artwork/${ALT}` })
+      await choose('Standardbild')
+      expect(drawn()).toMatchObject({ name: 'Dunkler Magier', cardNumber: '', artwork: `/api/catalog/artwork/${ALT}` })
+      await thumbs(wrapper)[2]!.trigger('click')
+      await flushPromises()
+      expect(drawn()).toMatchObject({ name: 'Dunkler Magier', cardNumber: '', artwork: `/api/catalog/artwork/${ALT_2}` })
+      expect(image()).toEqual({ src: 'blob:drawing-4', alt: 'Dunkler Magier' })
+      // Each its own entry in the browser cache.
+      const { detail } = several()
+      const key = (artworkId: number, setCode: string) =>
+        renderCacheKey(46986414, toPrintingCardData(detail, { setCode, artworkId, locale: 'de', label: () => null })!)
+      expect(new Set([key(ALT, ''), key(ALT_2, ''), key(ALT, 'LOB-005')]).size).toBe(3)
+    })
+
+    it('catalog, English: the picker changes the scan and the drawn printing', async () => {
+      inEnglish()
       const { wrapper, choose, image, items } = await mountImage(several())
       expect(thumbs(wrapper).map(button => button.attributes('aria-label'))).toEqual(['Standard-Artwork', 'Artwork 2', 'Artwork 3'])
       expect(pressed(wrapper)).toEqual(['Standard-Artwork'])
@@ -390,9 +521,9 @@ describe('CardPrintingImage', () => {
 
     it('has no picker for one artwork, in the deck editor and in the inventory', async () => {
       for (const props of [{}, { ...several([{ setCode: null, rarity: null, artworkId: ALT }]), variant: 'deck' }, { ...several(), variant: 'inventory' }]) {
-        const { wrapper, image } = await mountImage(props)
+        const { wrapper } = await mountImage(props)
         expect(thumbs(wrapper)).toEqual([])
-        expect(image().src).toBe(STANDARD)
+        expect(drawn().artwork).toBe('/api/catalog/artwork/46986414')
       }
     })
 
@@ -413,10 +544,42 @@ describe('CardPrintingImage', () => {
       expect(drawn().artwork).toBe(`/api/catalog/artwork/${ALT}`)
 
       await choose('Artwork 3')
-      expect(image()).toEqual({ src: scan(ALT_2), alt: 'Dunkler Magier' })
+      expect(image()).toEqual({ src: 'blob:drawing-2', alt: 'Dunkler Magier' })
+      expect(drawn()).toMatchObject({ cardNumber: '', artwork: `/api/catalog/artwork/${ALT_2}` })
+    })
+
+    // Fabian's report: only the artwork changed, and "Standardbild" was chosen.
+    it.each([
+      ['another entry has the printing with neither set code nor artwork', { ...SDY, artworkId: ALT }, PLAIN, null],
+      ['another entry is known only by its artwork', { ...SDY, artworkId: null }, { ...PLAIN, artworkId: ALT }, ALT_2],
+      ['the entry it was opened from has no printing', { ...SDY, artworkId: null }, { ...PLAIN, focused: true }, ALT],
+    ])('inventory: keeps showing the printing whose artwork changes, when %s', async (_name, printing, other, artworkId) => {
+      const { focused: _focused, ...owned } = printing
+      const { focused: _otherFocused, ...ownedOther } = other
+      // As the server lists them: copies without both only count next to a picked artwork.
+      const ownedPrintings = printing.artworkId === null && other.artworkId === null ? [owned] : [owned, ownedOther]
+      const { wrapper, selected } = await mountImage({ ...several(ownedPrintings), variant: 'inventory', ownedPrintings: [other, printing] })
+      expect(selected()).toBe('SDY-006 (UR)')
+
+      await wrapper.setProps({ ownedPrintings: [other, { ...printing, artworkId }] })
+      await flushPromises()
+      expect(selected()).toBe('SDY-006 (UR)')
+      expect(drawn()).toMatchObject({ cardNumber: 'SDY-006', artwork: `/api/catalog/artwork/${artworkId ?? 46986414}` })
+    })
+
+    it('inventory: keeps showing the printing when its new artwork is another entry\'s', async () => {
+      const alt = { ...SDY, artworkId: ALT }
+      const { wrapper, choose, selected, items } = await mountImage(inventory({ ...PLAIN, focused: true }, SDY, alt))
+      await choose('SDY-006 (UR)')
+      await wrapper.setProps({ ownedPrintings: [{ ...PLAIN, focused: true }, alt] })
+      await flushPromises()
+      expect(items()).toHaveLength(2)
+      expect(selected()).toBe('SDY-006 (UR)')
+      expect(drawn().artwork).toBe(`/api/catalog/artwork/${ALT}`)
     })
 
     it('inventory: an entry without a printing shows its own artwork, also the standard one next to a picked one', async () => {
+      inEnglish()
       const standard = await mountImage(inventory({ ...PLAIN, focused: true }, { ...SDY, artworkId: ALT }))
       expect(standard.image().src).toBe(STANDARD)
       expect(renderPrintingCard).not.toHaveBeenCalled()
@@ -426,6 +589,7 @@ describe('CardPrintingImage', () => {
     })
 
     it('inventory: follows the opened entry when its artwork changes, not another one', async () => {
+      inEnglish()
       const { wrapper, image } = await mountImage(inventory({ ...PLAIN, focused: true }))
       expect(image().src).toBe(STANDARD)
 
@@ -438,13 +602,20 @@ describe('CardPrintingImage', () => {
     })
 
     it('inventory: keeps the image it was opened with until the entries are there', async () => {
-      const { image } = await mountImage({ ...inventory(), src: scan(ALT) })
+      const { image, wrapper } = await mountImage({ ...inventory(), ownedPrintings: null, src: scan(ALT), artworkId: ALT })
       expect(image().src).toBe(scan(ALT))
+      expect(renderPrintingCard).not.toHaveBeenCalled()
+
+      // The last copy is gone.
+      await wrapper.setProps({ ownedPrintings: [] })
+      await flushPromises()
+      expect(drawn()).toMatchObject({ cardNumber: '', artwork: `/api/catalog/artwork/${ALT}` })
     })
 
     it('shows the standard image for an artwork the catalog no longer lists', async () => {
       const { image, select } = await mountImage(inventory({ ...PLAIN, artworkId: 1, focused: true }))
-      expect(image().src).toBe(STANDARD)
+      expect(image().src).toBe('blob:drawing-1')
+      expect(drawn().artwork).toBe('/api/catalog/artwork/46986414')
       expect(select().exists()).toBe(false)
     })
   })
@@ -452,9 +623,23 @@ describe('CardPrintingImage', () => {
   it.each([
     ['in the deck editor', { variant: 'deck' }],
     ['in the inventory without a known set code', { variant: 'inventory' }],
+    ['for a card without printings', { detail: cardDetail({}, { printings: [] }) }],
+  ])('has no choice %s, and draws the card without a set code', async (_name, props) => {
+    const { select, image } = await mountImage(props)
+
+    expect(select().exists()).toBe(false)
+    expect(image()).toEqual({ src: 'blob:drawing-1', alt: 'Dunkler Magier' })
+    expect(drawn()).toMatchObject({ name: 'Dunkler Magier', cardNumber: '' })
+
+    inEnglish()
+    await flushPromises()
+    expect(image().src).toBe(STANDARD)
+    expect(renderPrintingCard).toHaveBeenCalledOnce()
+  })
+
+  it.each([
     ['for a monster without a type line', { detail: cardDetail({ typeLine: null }) }],
     ['for a Skill Card', { detail: cardDetail({ type: 'Skill Card', frameType: 'skill' }) }],
-    ['for a card without printings', { detail: cardDetail({}, { printings: [] }) }],
     ['while the card loads', { detail: null }],
   ])('has no choice %s', async (_name, props) => {
     const { select, image } = await mountImage(props)

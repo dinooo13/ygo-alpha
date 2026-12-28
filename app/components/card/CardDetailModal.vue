@@ -35,8 +35,11 @@ const props = withDefaults(defineProps<{
   cardId: number | null
   variant?: CardDetailVariant
   preview?: CardDetailPreview | null
-  /** `inventory`: the printings to choose the image from. Elsewhere only a focused one counts, as the first choice. */
-  ownedPrintings?: OwnedPrinting[]
+  /**
+   * `inventory`: the printings to choose the image from, null while they load.
+   * Elsewhere only a focused one counts, as the first choice.
+   */
+  ownedPrintings?: OwnedPrinting[] | null
 }>(), {
   variant: 'catalog',
   preview: null,
@@ -175,6 +178,8 @@ const hasDates = computed(() => Boolean(detail.value?.card.tcgDate || detail.val
           <CardPrintingImage
             v-if="shown"
             :src="imageSrc"
+            :src-de="preview?.imageDe"
+            :artwork-id="preview?.artworkId"
             :alt="cardName(shown)"
             :frame="frame?.frame"
             :pendulum="frame?.pendulum"

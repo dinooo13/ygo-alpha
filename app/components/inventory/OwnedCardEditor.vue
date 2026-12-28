@@ -77,8 +77,8 @@ const props = defineProps<{
   afterWrite?: (catalogCardId: number) => void
 }>()
 
-/** The printings and artworks of the rows, for the overlay's image. */
-const emit = defineEmits<{ printings: [printings: OwnedPrinting[]] }>()
+/** The printings and artworks of the rows, for the overlay's image; null while they load. */
+const emit = defineEmits<{ printings: [printings: OwnedPrinting[] | null] }>()
 
 const NONE = '__no_collection__'
 
@@ -104,6 +104,9 @@ const total = computed(() => rows.value.reduce((sum, row) => sum + row.quantity,
 
 // Each printing and artwork once, whatever collections it is in.
 const ownedPrintings = computed(() => {
+  if (loadState.value === 'loading') {
+    return null
+  }
   const printings = new Map<string, OwnedPrinting>()
   for (const { id, setCode, rarity, artworkId } of rows.value) {
     const key = `${setCode}|${rarity}|${artworkId}`

@@ -72,6 +72,22 @@ test.describe('German list images (ADR 0042)', () => {
     await page.goto('/inventory?view=list')
     await expect(page.locator('main li img').first()).toHaveAttribute('src', drawn(ALTERNATE))
 
+    // The card detail shows it until its own drawing is there, not the scan.
+    const answers: Array<() => void> = []
+    await page.route('**/api/catalog/artwork/**', async (route) => {
+      await new Promise<void>(resolve => answers.push(resolve))
+      await route.continue()
+    })
+    await page.goto(`/catalog?card=${DARK_MAGICIAN}`)
+    const dialog = page.getByRole('dialog', { name: CARD.darkMagician })
+    const large = dialog.getByRole('img', { name: CARD.darkMagician, exact: true })
+    await expect(dialog.getByText('Karte wird gezeichnet…')).toBeVisible()
+    await expect(large).toHaveAttribute('src', drawn(ALTERNATE))
+    await expect.poll(() => answers.length).toBeGreaterThan(0)
+    answers.forEach(answer => answer())
+    await expect(large).toHaveAttribute('src', /^blob:/)
+    await page.unroute('**/api/catalog/artwork/**')
+
     // An outdated and a missing one are drawn again, and nothing else.
     const { [DARK_MAGICIAN]: key } = Object.fromEntries(await storedImages(request))
     const body = await (await request.get(`${IMAGES}/${DARK_MAGICIAN}`)).body()

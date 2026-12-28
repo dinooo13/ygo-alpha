@@ -49,6 +49,7 @@ const selectedPreview = computed<CardDetailPreview | null>(() => selected.value
       type: selected.value.type,
       frameType: selected.value.frameType,
       imageSmall: selected.value.imageSmall,
+      imageDe: selected.value.imageDe,
       attribute: null,
       level: null,
       atk: null,

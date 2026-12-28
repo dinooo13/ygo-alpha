@@ -45,6 +45,8 @@ export interface CatalogCardDetail {
     imageUrl: string
     imageUrlSmall: string | null
     imageUrlCropped: string | null
+    /** Our drawn German image (ADR 0042), null where there is none; older fixtures may lack it. */
+    imageDe?: string | null
   }>
   /**
    * What the user owns (`listOwnedPrintings`), the one the image starts with
@@ -71,6 +73,8 @@ export interface CardDetailPreview {
   def: number | null
   imageSmall?: string | null
   imageLarge?: string | null
+  /** The drawn German image of the same artwork (ADR 0042). */
+  imageDe?: string | null
   /** The picked artwork the images show (ADR 0041); null or left out = the standard one. */
   artworkId?: number | null
 }

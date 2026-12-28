@@ -15,13 +15,14 @@ async function add(page: Page, data: Record<string, unknown> = {}) {
   expect(response.ok()).toBe(true)
 }
 
-const rows = (page: Page) => page.locator('main li').filter({ has: page.getByRole('button', { name: CARD.darkMagician, exact: true }) })
+const rows = (page: Page, name: string = CARD.darkMagician) =>
+  page.locator('main li').filter({ has: page.getByRole('button', { name, exact: true }) })
 
 /** The artworks the list's rows show, by the id in the image's URL. */
-async function expectRowImages(page: Page, ids: number[]) {
-  await expect(rows(page)).toHaveCount(ids.length)
+async function expectRowImages(page: Page, ids: number[], name: string) {
+  await expect(rows(page, name)).toHaveCount(ids.length)
   for (const [index, id] of ids.entries()) {
-    await expect(rows(page).nth(index).locator('img')).toHaveAttribute('src', new RegExp(`cards_small/${id}\\.jpg$`))
+    await expect(rows(page, name).nth(index).locator('img')).toHaveAttribute('src', new RegExp(`cards_small/${id}\\.jpg$`))
   }
 }
 
@@ -51,13 +52,17 @@ test.describe('artwork of owned copies (ADR 0041)', () => {
   })
 
   test('"Add card" and the panel pick it; two entries stay apart after a reload and merge again', async ({ page }) => {
+    // English cards: the panel shows an entry without a printing as the scan,
+    // whose URL says which artwork it is.
+    const name = CARD_EN.darkMagician
     await registerAndLogin(page)
+    await page.request.patch('/api/profile', { data: { cardLocale: 'en' } })
     await add(page)
 
     // Through the catalog's "Add card".
     await page.goto(`/catalog?card=${DARK_MAGICIAN}`)
     await waitForHydration(page)
-    await page.getByRole('dialog', { name: CARD.darkMagician }).getByRole('button', { name: 'Zum Inventar' }).click()
+    await page.getByRole('dialog', { name: name }).getByRole('button', { name: 'Zum Inventar' }).click()
     const form = page.getByRole('dialog', { name: 'Karte hinzufügen' })
     const picker = form.getByRole('group', { name: 'Artwork' })
     await expect(picker.getByRole('button', { name: 'Standard-Artwork' })).toHaveAttribute('aria-pressed', 'true')
@@ -67,21 +72,21 @@ test.describe('artwork of owned copies (ADR 0041)', () => {
 
     await page.goto('/inventory?view=list&sort=name')
     await waitForHydration(page)
-    await expectRowImages(page, [DARK_MAGICIAN, ALTERNATE])
-    await expect(rows(page).nth(0)).not.toContainText('Artwork')
-    await expect(rows(page).nth(1)).toContainText('Artwork 2')
+    await expectRowImages(page, [DARK_MAGICIAN, ALTERNATE], name)
+    await expect(rows(page, name).nth(0)).not.toContainText('Artwork')
+    await expect(rows(page, name).nth(1)).toContainText('Artwork 2')
     await page.reload()
-    await expectRowImages(page, [DARK_MAGICIAN, ALTERNATE])
+    await expectRowImages(page, [DARK_MAGICIAN, ALTERNATE], name)
     await waitForHydration(page)
 
     // The enlarged image is the entry's own, for the standard one too.
-    const panel = page.getByRole('dialog', { name: CARD.darkMagician })
-    const large = panel.getByRole('img', { name: CARD.darkMagician, exact: true })
-    await rows(page).nth(0).getByRole('button', { name: CARD.darkMagician, exact: true }).click()
+    const panel = page.getByRole('dialog', { name: name })
+    const large = panel.getByRole('img', { name: name, exact: true })
+    await rows(page, name).nth(0).getByRole('button', { name: name, exact: true }).click()
     await expect(panel.locator('[data-focused] [data-artwork-select]')).toHaveText('Standard-Artwork')
     await expect(large).toHaveAttribute('src', new RegExp(`${DARK_MAGICIAN}\\.jpg$`))
     await page.keyboard.press('Escape')
-    await rows(page).nth(1).getByRole('button', { name: CARD.darkMagician, exact: true }).click()
+    await rows(page, name).nth(1).getByRole('button', { name: name, exact: true }).click()
     await expect(panel.locator('[data-focused] [data-artwork-select]')).toHaveText('Artwork 2')
     await expect(large).toHaveAttribute('src', new RegExp(`${ALTERNATE}\\.jpg$`))
 
@@ -93,7 +98,31 @@ test.describe('artwork of owned copies (ADR 0041)', () => {
     await expect(panel.getByRole('spinbutton', { name: 'Anzahl in Ohne Sammlung' })).toHaveValue('2')
     await expect(large).toHaveAttribute('src', new RegExp(`${DARK_MAGICIAN}\\.jpg$`))
     await page.keyboard.press('Escape')
-    await expect(rows(page)).toHaveCount(1)
+    await expect(rows(page, name)).toHaveCount(1)
+  })
+
+  test('German: the panel stays German when only the artwork of the shown entry changes', async ({ page }) => {
+    await registerAndLogin(page)
+    // Next to copies of which nothing is known, the image used to jump to those.
+    await add(page)
+    await add(page, { set_code: 'SDY-006', rarity: 'ur', artwork_id: ALTERNATE, quantity: 2 })
+    await page.goto(`/inventory?card=${DARK_MAGICIAN}`)
+    await waitForHydration(page)
+    const panel = page.getByRole('dialog', { name: CARD.darkMagician })
+    const printing = panel.getByRole('img', { name: `${CARD.darkMagician}, Printing SDY-006`, exact: true })
+    await expect(printing).toHaveAttribute('src', /^blob:/)
+    const before = await printing.getAttribute('src')
+
+    await panel.locator('[data-artwork-select]').filter({ hasText: 'Artwork 2' }).click()
+    await page.getByRole('group', { name: /^Artwork: / }).getByRole('button', { name: 'Standard-Artwork' }).click()
+    await expect(panel.locator('[data-artwork-select]').filter({ hasText: 'Artwork 2' })).toHaveCount(0)
+    await expect(page.getByTestId('card-printing')).toHaveText('SDY-006 (UR)')
+    await expect(printing).not.toHaveAttribute('src', before!)
+    await expect(printing).toHaveAttribute('src', /^blob:/)
+
+    await page.getByTestId('card-printing').click()
+    await page.getByRole('option', { name: 'Standardbild' }).click()
+    await expect(panel.getByRole('img', { name: CARD.darkMagician, exact: true })).toHaveAttribute('src', /^blob:/)
   })
 
   test('a drawn printing has the entry\'s artwork, in German and in English', async ({ page }) => {
@@ -173,12 +202,16 @@ test.describe('artwork of owned copies (ADR 0041)', () => {
     await page.goto(`/catalog?card=${DARK_MAGICIAN}`)
     await waitForHydration(page)
     const dialog = page.getByRole('dialog', { name: CARD.darkMagician })
-    await dialog.getByRole('group', { name: 'Artwork anzeigen' }).getByRole('button', { name: 'Artwork 2' }).click()
-    await expect(dialog.getByRole('img', { name: CARD.darkMagician, exact: true })).toHaveAttribute('src', new RegExp(`${ALTERNATE}\\.jpg$`))
+    const artworks = dialog.getByRole('group', { name: 'Artwork anzeigen' })
+    const drawn = await drawnArtworks(page, async () => {
+      await artworks.getByRole('button', { name: 'Artwork 2' }).click()
+      await expect(dialog.locator('[aria-busy="true"]')).toHaveCount(0)
+    }, CARD.darkMagician)
+    expect(drawn).toContain(ALTERNATE)
 
     const { total } = await (await page.request.get('/api/inventory')).json() as { total: number }
     expect(total).toBe(0)
     await page.reload()
-    await expect(dialog.getByRole('img', { name: CARD.darkMagician, exact: true })).toHaveAttribute('src', new RegExp(`${DARK_MAGICIAN}\\.jpg$`))
+    await expect(artworks.getByRole('button', { name: 'Standard-Artwork' })).toHaveAttribute('aria-pressed', 'true')
   })
 })

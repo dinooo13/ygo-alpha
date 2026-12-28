@@ -7,7 +7,7 @@ import { RARITIES } from '../../shared/rarity'
 import type { AppLocale } from '../../shared/locale'
 import { activeCatalogCard } from './card-name-search'
 import { resolveCatalogCardId } from './card-passcode'
-import { primaryImageFirst, primaryImageUrlSql } from './card-image-sql'
+import { imageUrlSql, primaryImageFirst, primaryImageUrlSql } from './card-image-sql'
 import { cardDescDeSql, cardNameDeSql, cardSortKey } from './card-translation-sql'
 import { buildCardListWhere, type CardListQuery } from './catalog-query'
 
@@ -193,6 +193,7 @@ export async function getCatalogCardDetail(db: Db, id: number) {
       imageUrl: catalogCardImage.imageUrl,
       imageUrlSmall: catalogCardImage.imageUrlSmall,
       imageUrlCropped: catalogCardImage.imageUrlCropped,
+      imageDe: imageUrlSql('imageDe'),
     })
     .from(catalogCardImage)
     .where(eq(catalogCardImage.cardId, cardId))

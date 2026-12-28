@@ -213,8 +213,8 @@ the inventory stores the printing again, optionally.
       no source has one per set, so the card detail in the catalog and the
       inventory draws the chosen printing in the card language, from the
       card's data and its artwork. It has the card's primary artwork, or the
-      one you picked (#226), and the English set code; Skill Cards and
-      Tokens keep the standard image.
+      one you picked (#226), and the English set code. With German cards the
+      standard image is drawn too; Skill Cards and Tokens keep the scan.
 - [ ] Prices per printing. Links can't help here: Cardmarket's per-printing
       URLs can't be derived from set code and rarity (#185).
 

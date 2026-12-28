@@ -13,7 +13,6 @@ import { cryptoRandomInt, dealHand, drawOne, HAND_SIZE } from '~/utils/test-hand
 import type { HandState, RandomInt, TurnOrder } from '~/utils/test-hand'
 
 interface TestHandCard extends CardDetailPreview {
-  imageDe?: string | null
   catalogCardId: number
   quantity: number
 }

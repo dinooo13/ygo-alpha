@@ -117,6 +117,7 @@ function openCardOverlay(item: WishlistItemView) {
       nameDe: item.nameDe,
       type: item.type,
       imageSmall: item.imageSmall,
+      imageDe: item.imageDe,
       attribute: null,
       level: null,
       atk: null,
