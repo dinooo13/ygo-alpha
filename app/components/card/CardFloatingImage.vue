@@ -3,13 +3,16 @@
  * A single card scan, floating (ADR 0016: motion is a reward): it tilts
  * towards the pointer (`useCardTilt`) and a foil sheen sweeps across it on
  * hover. Both only run for hovering pointers that don't ask for reduced
- * motion — elsewhere the card stays still.
+ * motion — elsewhere the card stays still. On a drawn printing whose rarity has
+ * a look of its own, that look takes the place of the sheen (ADR 0045,
+ * app/assets/css/card-effect.css); its light follows the pointer.
  *
  * The width comes from the caller's class (e.g. `w-48 md:w-full`); the card
  * keeps its 59:86 ratio. Without a scan, or when it fails to load, it shows
  * the arcane card back with the frame stripe, like `CardThumb`.
  */
 import type { CardFrame } from '~~/shared/card-frame'
+import type { CardEffect } from '~/utils/card-effect/pictures'
 
 const props = withDefaults(defineProps<{
   alt: string
@@ -18,11 +21,14 @@ const props = withDefaults(defineProps<{
   /** The card's frame (`cardFrame()`), for the placeholder's color stripe. */
   frame?: CardFrame | null
   pendulum?: boolean
+  /** The look of the rarity; only for a drawn card, whose layout it needs. */
+  effect?: CardEffect | null
 }>(), {
   src: null,
   noImageLabel: undefined,
   frame: null,
   pendulum: false,
+  effect: null,
 })
 
 /** The image didn't load. A caller with another one can pass that. */
@@ -43,19 +49,29 @@ function onImageError() {
   emit('error')
 }
 
-const { style: tiltStyle, onMove: onTiltMove, onLeave: onTiltLeave } = useCardTilt()
+const { style: tiltStyle, light, onMove: onTiltMove, onLeave: onTiltLeave } = useCardTilt()
+
+const effectStyle = computed(() => props.effect && {
+  ...props.effect.pictures,
+  ...light.value && { '--fx-x': light.value.x, '--fx-y': light.value.y, '--fx-hover': 1 },
+})
 </script>
 
 <template>
   <div
-    class="group rounded-[4.5%/3.1%] shadow-glow-primary transition-transform duration-300 ease-out-expo will-change-transform"
+    class="group rounded-[4.5%/3.1%] shadow-glow-primary transition-transform duration-300 ease-out-expo pointer-fine:will-change-transform"
     :style="tiltStyle"
     @pointermove="onTiltMove"
     @pointerleave="onTiltLeave"
   >
     <div
       v-if="showImage"
-      class="foil relative overflow-hidden rounded-[4.5%/3.1%]"
+      class="relative overflow-hidden rounded-[4.5%/3.1%]"
+      :class="effect ? 'card-effect' : 'foil'"
+      :data-foil="effect?.foil"
+      :data-name="effect?.name"
+      :data-pendulum="effect?.pendulum ? '' : undefined"
+      :style="effectStyle"
     >
       <img
         :src="src ?? undefined"
@@ -64,6 +80,11 @@ const { style: tiltStyle, onMove: onTiltMove, onLeave: onTiltLeave } = useCardTi
         class="block aspect-[59/86] h-auto w-full object-contain"
         @error="onImageError"
       >
+      <CardEffectLayers
+        v-if="effect"
+        :foil="effect.foil"
+        :name="effect.name"
+      />
     </div>
     <div
       v-else

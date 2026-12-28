@@ -131,34 +131,46 @@ function shrink(canvas: HTMLCanvasElement, { width, height, quality }: SmallPict
   return toBlob(small, 'image/webp', quality)
 }
 
-/**
- * The drawn card as an image (697×1016), or in the size `small` asks for (the
- * list images, ADR 0042). Rejects when an asset or the artwork doesn't load in
- * time, or when `signal` aborts.
- */
-export async function renderPrintingCard(data: PrintingCardData, signal: AbortSignal, small?: SmallPicture): Promise<Blob> {
+/** The size of the library's card. */
+const CARD_WIDTH = 1394
+const CARD_HEIGHT = 2031
+/** Sharp on every screen: the card detail shows the card at most 256 px wide. */
+const NAME_WIDTH = 1040
+/** The part of the card's height that has the name. */
+const NAME_HEIGHT = 0.12
+
+/** Only the name, white on nothing, where it is on the card. Needs no picture. */
+class PrintingCardName extends LibraryCard {
+  override initLeafer() {
+    // Not own fields: the base constructor already draws. The canvas starts in
+    // this size; that of a whole card would take 60 ms to create.
+    this.cardHeight = CARD_HEIGHT * NAME_HEIGHT
+    super.initLeafer()
+  }
+
+  override draw() {
+    this.drawName()
+    this.applyCardScale()
+  }
+}
+
+/** Draws a card and hands its canvas to `use`. */
+async function drawCard<T>(Card: typeof LibraryCard, data: Partial<LibraryCardData>, signal: AbortSignal, use: (canvas: HTMLCanvasElement) => Promise<T>): Promise<T> {
   signal.throwIfAborted()
   const canvas = document.createElement('canvas')
-  const card = new PrintingCard({
+  const card = new Card({
     view: canvas,
     resourcePath: CARD_ASSET_BASE,
     readyTimeout: TIMEOUT_MS,
-    data: data as Partial<LibraryCardData>,
+    data,
   })
   const destroy = () => card.leafer.destroy()
   signal.addEventListener('abort', destroy)
   try {
     await card.ready
-    let blob = await (small ? shrink(canvas, small) : toBlob(canvas, 'image/webp'))
-    if (!small && blob?.type !== 'image/webp') {
-      // Safari has no WebP encoder and answers with a PNG of about 1 MB.
-      blob = await toBlob(canvas, 'image/jpeg')
-    }
+    const result = await use(canvas)
     signal.throwIfAborted()
-    if (!blob) {
-      throw new Error('The drawn card could not be exported')
-    }
-    return blob
+    return result
   }
   finally {
     signal.removeEventListener('abort', destroy)
@@ -166,4 +178,33 @@ export async function renderPrintingCard(data: PrintingCardData, signal: AbortSi
       destroy()
     }
   }
+}
+
+/**
+ * The drawn card as an image (697×1016), or in the size `small` asks for (the
+ * list images, ADR 0042). Rejects when an asset or the artwork doesn't load in
+ * time, or when `signal` aborts.
+ */
+export function renderPrintingCard(data: PrintingCardData, signal: AbortSignal, small?: SmallPicture): Promise<Blob> {
+  return drawCard(PrintingCard, data as Partial<LibraryCardData>, signal, async (canvas) => {
+    let blob = await (small ? shrink(canvas, small) : toBlob(canvas, 'image/webp'))
+    if (!small && blob?.type !== 'image/webp') {
+      // Safari has no WebP encoder and answers with a PNG of about 1 MB.
+      blob = await toBlob(canvas, 'image/jpeg')
+    }
+    if (!blob) {
+      throw new Error('The drawn card could not be exported')
+    }
+    return blob
+  })
+}
+
+/**
+ * The letters of the card's name for the rarity effects (ADR 0045): the top 12 %
+ * of the card, without anything but the letters. Rejects like `renderPrintingCard`.
+ */
+export function renderCardName(data: PrintingCardData, signal: AbortSignal): Promise<ImageData> {
+  const name = { ...data, nameColor: 'white', renderScale: NAME_WIDTH / CARD_WIDTH }
+  return drawCard(PrintingCardName, name as Partial<LibraryCardData>, signal, async canvas =>
+    canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height))
 }

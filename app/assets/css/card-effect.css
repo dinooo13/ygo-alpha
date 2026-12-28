@@ -1,0 +1,359 @@
+/* The look of a rarity on a drawn card (ADR 0045), approved by the owner on a
+   test page: compare any change with real cards. `CardFloatingImage` puts
+   `.card-effect` around the image and `CardEffectLayers` on top of it. The
+   pictures (`--fx-…: url(blob:…)`) come from app/utils/card-effect/pictures.ts.
+
+   Sizes are in `cqw`: 1 is a hundredth of the card's width. A list like
+   `:is(…)::before` can't have the pseudo-element inside the parentheses: browsers
+   then drop the whole rule. */
+
+/* Fades the effect in. Registered, or it would jump. */
+@property --fx-in {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
+/* 1 while the pointer holds the light. */
+@property --fx-hover {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@keyframes card-effect-in {
+  from { --fx-in: 0; }
+}
+
+.card-effect {
+  /* Where the light falls. The component moves it with the pointer. */
+  --fx-x: 50%;
+  --fx-y: 35%;
+  /* How strong it is: 0.55 at rest, 1 under the pointer. */
+  --fx-strength: calc(0.55 + 0.45 * var(--fx-hover));
+
+  /* A band of light across the card, and less of it on the figure in the middle. */
+  --fx-band: linear-gradient(115deg, rgb(0 0 0 / 0.3) 22%, #000 43% 57%, rgb(0 0 0 / 0.3) 78%) var(--fx-x) var(--fx-y) / 240% 240%;
+  --fx-calm: radial-gradient(38% 30% at 50% 44%, rgb(0 0 0 / 0.38) 30%, #000);
+
+  /* The artwork window (`ARTWORK_WINDOW` in geometry.ts), and the card without its text box. */
+  --fx-left: 12.2%;
+  --fx-top: 18.46%;
+  --fx-width: 75.6%;
+  --fx-height: 51.9%;
+  --fx-no-text: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 6.3% 74.4%, 6.3% 94.6%, 93.7% 94.6%, 93.7% 74.4%, 6.3% 74.4%);
+
+  --fx-artwork-only: inset(var(--fx-top) calc(100% - var(--fx-left) - var(--fx-width)) calc(100% - var(--fx-top) - var(--fx-height)) var(--fx-left));
+
+  container-type: inline-size;
+  isolation: isolate;
+  animation: card-effect-in 300ms ease-out;
+  transition: --fx-hover 250ms;
+}
+
+.card-effect[data-pendulum] {
+  --fx-left: 6.75%;
+  --fx-top: 17.95%;
+  --fx-width: 86.4%;
+  --fx-height: 44.4%;
+  --fx-no-text: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 6.3% 62.6%, 6.3% 94.6%, 93.7% 94.6%, 93.7% 62.6%, 6.3% 62.6%);
+}
+
+.card-effect > span {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.card-effect > .fx-artwork {
+  inset: var(--fx-top) auto auto var(--fx-left);
+  width: var(--fx-width);
+  height: var(--fx-height);
+  overflow: hidden;
+}
+
+:is(.fx-artwork, .fx-card)::before,
+:is(.fx-artwork, .fx-card)::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, #a5dccd, #ecedaa, #f8cb98, #f5b1ca, #c0bbf3, #a6cdf4, #a5dccd) var(--fx-x) var(--fx-y) / 170% 170%;
+}
+
+/* The name. Only the letters are coloured; nothing is drawn behind them. */
+
+.card-effect > :is(.fx-name, .fx-stamp) {
+  bottom: auto;
+  height: 12%;
+}
+
+.fx-name {
+  opacity: var(--fx-in);
+  background: linear-gradient(100deg, var(--fx-metal)) var(--fx-x) 0 / 150% 100%;
+  -webkit-mask: var(--fx-letters) 0 0 / 100% 100%;
+  mask: var(--fx-letters) 0 0 / 100% 100%;
+}
+
+.fx-name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: calc(0.35 + 0.65 * var(--fx-strength));
+  background: linear-gradient(105deg, transparent 40%, rgb(255 255 255 / 0.95) 49% 51%, transparent 60%) var(--fx-x) 0 / 300% 100%;
+}
+
+.fx-stamp {
+  opacity: var(--fx-in);
+  background: var(--fx-stamp) 0 0 / 100% 100%;
+}
+
+.card-effect[data-name="silver"] {
+  --fx-metal: #8e99a6, #fff 14%, #c9d2dc 24%, #8995a3 36%, #fff 50%, #dfe6ee 60%, #929eab 72%, #fff 86%, #8e99a6;
+}
+
+.card-effect[data-name="gold"] {
+  --fx-metal: #c98a12, #fff2a8 14%, #ffcf3a 24%, #c4850f 36%, #fffbe0 50%, #ffdc58 60%, #c98a12 72%, #fff6c2 86%, #c98a12;
+}
+
+.card-effect[data-name="rainbow"] {
+  --fx-metal: #fff, #a98dff 14%, #62c8ff 28%, #fff 40%, #74ffc6 52%, #fff27a 66%, #ff9fd4 80%, #fff;
+}
+
+/* Super, Ultra, Collector's and Gold: a smooth foil on the artwork. */
+
+:is([data-foil="smooth"], [data-foil="collector"], [data-foil="gold"]) > .fx-artwork {
+  --fx-figure: radial-gradient(46% 58% at 50% 58%, rgb(0 0 0 / 0.2) 40%, #000);
+}
+
+:is([data-foil="smooth"], [data-foil="collector"], [data-foil="gold"]) > .fx-artwork::before {
+  content: "";
+  opacity: calc((0.3 + 0.5 * var(--fx-strength)) * var(--fx-in));
+  mix-blend-mode: overlay;
+  background: linear-gradient(115deg, #2f6dff, #19c9ee, #2fe59a, #d9f04a, #35dfb0, #2ea2ff, #8a5cff, #ff5fae, #2f6dff) var(--fx-x) var(--fx-y) / 200% 200%;
+  -webkit-mask: var(--fx-figure);
+  mask: var(--fx-figure);
+}
+
+:is([data-foil="smooth"], [data-foil="collector"], [data-foil="gold"]) > .fx-artwork::after {
+  content: "";
+  opacity: calc((0.2 + 0.45 * var(--fx-strength)) * var(--fx-in));
+  mix-blend-mode: multiply;
+  background: linear-gradient(115deg, #9dbfff, #98ecf2, #aef3cb, #f4f6ae, #a8f0dc, #a5d2ff, #cbb5ff, #ffb6d6, #9dbfff) var(--fx-x) var(--fx-y) / 200% 200%;
+  -webkit-mask: var(--fx-figure);
+  mask: var(--fx-figure);
+}
+
+:is([data-foil="smooth"], [data-foil="collector"], [data-foil="gold"]) > .fx-card::after {
+  content: "";
+  opacity: calc((0.35 + 0.65 * var(--fx-strength)) * var(--fx-in));
+  mix-blend-mode: color-dodge;
+  clip-path: var(--fx-artwork-only);
+  background: linear-gradient(115deg, #143f99, #0d8aa0, #189a68, #8f951f, #129077, #155fae, #5a35a8, #a02f6a, #143f99) var(--fx-x) var(--fx-y) / 200% 200%;
+  -webkit-mask: var(--fx-band), radial-gradient(35% 30% at 50% 49%, rgb(0 0 0 / 0.25) 40%, #000);
+  -webkit-mask-composite: source-in;
+  mask: var(--fx-band), radial-gradient(35% 30% at 50% 49%, rgb(0 0 0 / 0.25) 40%, #000);
+  mask-composite: intersect;
+}
+
+/* Collector's: a fine grain on frame and border. */
+[data-foil="collector"] > .fx-card::before {
+  content: "";
+  opacity: calc((0.08 + 0.3 * var(--fx-strength)) * var(--fx-in));
+  mix-blend-mode: hard-light;
+  clip-path: var(--fx-no-text);
+  -webkit-mask: var(--fx-pattern) 0 0 / 40cqw;
+  mask: var(--fx-pattern) 0 0 / 40cqw;
+}
+
+/* Gold: the whole border, fading into the card, and the frame of the artwork.
+   The text box keeps its own. */
+
+.fx-frame,
+.fx-border {
+  background: linear-gradient(115deg, #8a670f, #e0b92f 18%, #fff3a6 32%, #c99c1f 47%, #ffe873 62%, #a37b14 80%, #e6c13a) var(--fx-x) var(--fx-y) / 240% 240%;
+}
+
+.fx-frame {
+  opacity: calc(0.95 * var(--fx-in));
+  -webkit-mask: var(--fx-frame) 0 0 / 100% 100%;
+  mask: var(--fx-frame) 0 0 / 100% 100%;
+}
+
+.fx-border {
+  --fx-edges: #000 2.5cqw, rgb(0 0 0 / 0.55) 3.2cqw, transparent 3.7cqw, transparent calc(100% - 3.7cqw), rgb(0 0 0 / 0.55) calc(100% - 3.2cqw), #000 calc(100% - 2.5cqw);
+
+  opacity: var(--fx-in);
+  -webkit-mask: linear-gradient(90deg, var(--fx-edges)), linear-gradient(var(--fx-edges));
+  mask: linear-gradient(90deg, var(--fx-edges)), linear-gradient(var(--fx-edges));
+}
+
+/* The Secret family: 64 × 64 dots of 0.65 cqw. On the artwork in diagonal rows
+   (Secret, Platinum) or level ones (Prismatic), or level over the whole card
+   but the text box (Quarter Century, Starlight). */
+
+:is([data-foil="secret"], [data-foil="platinum"], [data-foil="prismatic"]) > .fx-artwork::before,
+:is([data-foil="quarter"], [data-foil="starlight"]) > .fx-card::before {
+  content: "";
+  opacity: calc((0.3 + 0.7 * var(--fx-strength)) * var(--fx-in));
+  mix-blend-mode: overlay;
+  background-image: linear-gradient(115deg, #3df0c0, #fff, #ffd83d, #fff, #ff6fb8, #fff, #6f86ff, #fff, #3df0c0);
+  -webkit-mask: var(--fx-dots) 0 0 / 41.6cqw, var(--fx-band), var(--fx-calm);
+  -webkit-mask-composite: source-in;
+  mask: var(--fx-dots) 0 0 / 41.6cqw, var(--fx-band), var(--fx-calm);
+  mask-composite: intersect;
+}
+
+:is([data-foil="secret"], [data-foil="platinum"], [data-foil="prismatic"]) > .fx-artwork::after,
+:is([data-foil="quarter"], [data-foil="starlight"]) > .fx-card::after {
+  content: "";
+  opacity: calc((0.2 + 0.4 * var(--fx-strength)) * var(--fx-in));
+  mix-blend-mode: multiply;
+  background-image: linear-gradient(115deg, #6f93aa, #a38e66, #9c7089, #7880b4, #6f93aa);
+  -webkit-mask: var(--fx-dots-dark) 0 0 / 41.6cqw, var(--fx-calm);
+  -webkit-mask-composite: source-in;
+  mask: var(--fx-dots-dark) 0 0 / 41.6cqw, var(--fx-calm);
+  mask-composite: intersect;
+}
+
+:is([data-foil="secret"], [data-foil="platinum"]) > .fx-artwork::before,
+:is([data-foil="secret"], [data-foil="platinum"]) > .fx-artwork::after {
+  inset: -25%;
+  transform: rotate(45deg);
+}
+
+:is([data-foil="quarter"], [data-foil="starlight"]) > .fx-card::before,
+:is([data-foil="quarter"], [data-foil="starlight"]) > .fx-card::after {
+  clip-path: var(--fx-no-text);
+}
+
+[data-foil="quarter"] > .fx-card::before {
+  background-image: linear-gradient(115deg, #ffe2a0, #fff, #ffcf7a, #fff, #ffd9b8, #fff, #ffe2a0);
+}
+
+.fx-sparks {
+  opacity: calc((0.6 + 0.4 * var(--fx-strength)) * var(--fx-in));
+  mix-blend-mode: color-dodge;
+  clip-path: var(--fx-artwork-only);
+  background: linear-gradient(115deg, #ff5d6c, #ffb03a, #f4ff5c, #46f59a, #3fc8ff, #8d6bff, #ff5dc8, #ff5d6c) var(--fx-x) var(--fx-y) / 130% 130%;
+  -webkit-mask: var(--fx-sparks) 0 0 / 41.6cqw, var(--fx-band);
+  -webkit-mask-composite: source-in;
+  mask: var(--fx-sparks) 0 0 / 41.6cqw, var(--fx-band);
+  mask-composite: intersect;
+}
+
+:is([data-foil="quarter"], [data-foil="starlight"]) > .fx-sparks {
+  clip-path: var(--fx-no-text);
+}
+
+/* Platinum and Prismatic: the dots also on the frames, the stars and the attribute. */
+
+.fx-sparkle {
+  overflow: hidden;
+  opacity: calc((0.45 + 0.55 * var(--fx-strength)) * var(--fx-in));
+  mix-blend-mode: color-dodge;
+  -webkit-mask: var(--fx-sparkle) 0 0 / 100% 100%;
+  mask: var(--fx-sparkle) 0 0 / 100% 100%;
+}
+
+.fx-sparkle::before,
+.fx-sparkle::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.fx-sparkle::before {
+  opacity: 0.8;
+  background: linear-gradient(115deg, #7f8bb0, #a89a74, #a8808f, #7f9cb0, #a3a3a3, #7f8bb0) var(--fx-x) var(--fx-y) / 120% 120%;
+  -webkit-mask: var(--fx-dots) 0 0 / 41.6cqw;
+  mask: var(--fx-dots) 0 0 / 41.6cqw;
+}
+
+.fx-sparkle::after {
+  background: linear-gradient(115deg, #ff7a86, #ffd15c, #7df5a8, #63d0ff, #a48bff, #ff7a86) var(--fx-x) var(--fx-y) / 120% 120%;
+  -webkit-mask: var(--fx-sparks) 9cqw 5cqw / 41.6cqw;
+  mask: var(--fx-sparks) 9cqw 5cqw / 41.6cqw;
+}
+
+[data-foil="platinum"] > .fx-sparkle::before,
+[data-foil="platinum"] > .fx-sparkle::after {
+  inset: -25% -50%;
+  transform: rotate(45deg);
+}
+
+/* Ultimate: engraved. The relief and where it catches the light are computed
+   from the card. */
+
+.fx-relief {
+  opacity: calc((0.8 + 0.2 * var(--fx-strength)) * var(--fx-in));
+  mix-blend-mode: hard-light;
+  background: var(--fx-relief) 0 0 / 100% 100%;
+}
+
+.fx-glint {
+  opacity: calc((0.3 + 0.7 * var(--fx-strength)) * var(--fx-in));
+  mix-blend-mode: screen;
+  background: linear-gradient(115deg, #d9c27a, #fff, #cfe6d8, #fff, #f0c9c0, #fff, #d9c27a) var(--fx-x) var(--fx-y) / 170% 170%;
+  -webkit-mask: var(--fx-glint) 0 0 / 100% 100%, var(--fx-band);
+  -webkit-mask-composite: source-in;
+  mask: var(--fx-glint) 0 0 / 100% 100%, var(--fx-band);
+  mask-composite: intersect;
+}
+
+/* Ghost: pale colours, a cold shine. */
+
+[data-foil="ghost"] > img {
+  filter: saturate(calc(1 - 0.75 * var(--fx-in))) brightness(calc(1 - 0.04 * var(--fx-in)));
+}
+
+[data-foil="ghost"] > .fx-artwork::before {
+  content: "";
+  opacity: calc((0.45 + 0.4 * var(--fx-strength)) * var(--fx-in));
+  mix-blend-mode: multiply;
+  background-image: linear-gradient(115deg, #5fa6c4, #e8f7fb, #8fc4e2, #fff, #6cc3cf, #e4ecff, #5fa6c4);
+}
+
+[data-foil="ghost"] > .fx-artwork::after {
+  content: "";
+  opacity: calc((0.1 + 0.45 * var(--fx-strength)) * var(--fx-in));
+  mix-blend-mode: soft-light;
+  background-image: linear-gradient(115deg, transparent 30%, #fff 50%, transparent 70%);
+}
+
+/* Starfoil, Shatterfoil, Mosaic and Duel Terminal: a faint coat over the whole
+   card, fainter on the text. */
+
+[data-foil="starfoil"] { --fx-tile: 34cqw; }
+[data-foil="shatterfoil"] { --fx-tile: 38cqw; }
+[data-foil="mosaic"] { --fx-tile: 58cqw; }
+[data-foil="duelTerminal"] { --fx-tile: 40cqw; }
+
+:is([data-foil="starfoil"], [data-foil="shatterfoil"], [data-foil="mosaic"], [data-foil="duelTerminal"]) > .fx-card::before {
+  --fx-fade: linear-gradient(#000 72%, rgb(0 0 0 / 0.35) 75% 93%, #000 95.5%);
+
+  content: "";
+  opacity: calc((0.2 + 0.6 * var(--fx-strength)) * var(--fx-in));
+  mix-blend-mode: hard-light;
+  background-image: linear-gradient(115deg, #7d93b8, #efe9cf, #86a8c4, #e9cfe0, #8c8fc0, #f3edd8, #7d93b8);
+  -webkit-mask: var(--fx-pattern) 0 0 / var(--fx-tile), var(--fx-fade);
+  -webkit-mask-composite: source-in;
+  mask: var(--fx-pattern) 0 0 / var(--fx-tile), var(--fx-fade);
+  mask-composite: intersect;
+}
+
+/* The light follows the pointer only where the card tilts (`useCardTilt`). */
+@media (hover: none), (prefers-reduced-motion: reduce) {
+  .card-effect {
+    animation: none;
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .card-effect > span {
+    display: none;
+  }
+
+  [data-foil="ghost"] > img {
+    filter: none;
+  }
+}

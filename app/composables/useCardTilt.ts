@@ -6,10 +6,11 @@ const MAX_TILT_DEG = 8
  * A card that tilts towards the pointer (ADR 0016: motion is a reward). Up
  * to ±8°, updated once per animation frame, and only on devices with a
  * hovering pointer that don't ask for reduced motion — elsewhere `style`
- * stays empty and the handlers do nothing.
+ * stays empty and the handlers do nothing. `light` is where the pointer is, in
+ * percent of the card, for what shines on it (ADR 0045); null without one.
  */
 export function useCardTilt() {
-  const rotation = ref<{ x: number, y: number } | null>(null)
+  const pointer = ref<{ x: number, y: number } | null>(null)
   let frame = 0
 
   function enabled(): boolean {
@@ -26,22 +27,30 @@ export function useCardTilt() {
     cancelAnimationFrame(frame)
     frame = requestAnimationFrame(() => {
       const box = target.getBoundingClientRect()
-      const px = (clientX - box.left) / box.width - 0.5
-      const py = (clientY - box.top) / box.height - 0.5
-      rotation.value = { x: -py * 2 * MAX_TILT_DEG, y: px * 2 * MAX_TILT_DEG }
+      pointer.value = { x: (clientX - box.left) / box.width, y: (clientY - box.top) / box.height }
     })
   }
 
   function onLeave() {
     cancelAnimationFrame(frame)
-    rotation.value = null
+    pointer.value = null
   }
 
   onBeforeUnmount(() => cancelAnimationFrame(frame))
 
-  const style = computed<CSSProperties>(() => rotation.value
-    ? { transform: `perspective(900px) rotateX(${rotation.value.x.toFixed(2)}deg) rotateY(${rotation.value.y.toFixed(2)}deg)` }
-    : {})
+  const style = computed<CSSProperties>(() => {
+    if (!pointer.value) {
+      return {}
+    }
+    const { x, y } = pointer.value
+    const degrees = (value: number) => (value * 2 * MAX_TILT_DEG).toFixed(2)
+    return { transform: `perspective(900px) rotateX(${degrees(0.5 - y)}deg) rotateY(${degrees(x - 0.5)}deg)` }
+  })
 
-  return { style, onMove, onLeave }
+  const light = computed(() => pointer.value && {
+    x: `${(pointer.value.x * 100).toFixed(1)}%`,
+    y: `${(pointer.value.y * 100).toFixed(1)}%`,
+  })
+
+  return { style, light, onMove, onLeave }
 }

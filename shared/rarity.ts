@@ -20,7 +20,7 @@ export interface Rarity {
   group: RarityGroup
 }
 
-export const RARITIES: readonly Rarity[] = [
+const TABLE = [
   { key: "c", abbr: "C", name: "Common", group: 'nonFoil' },
   { key: "nr", abbr: "NR", name: "Normal Rare", group: 'nonFoil' },
   { key: "sp", abbr: "SP", name: "Short Print", group: 'nonFoil' },
@@ -88,7 +88,12 @@ export const RARITIES: readonly Rarity[] = [
   { key: "shr", abbr: "SHR", name: "Shatterfoil Rare", group: 'other' },
   { key: "cr", abbr: "CR", name: "Collector's Rare", group: 'other' },
   { key: "urpr", abbr: "URPR", name: "Ultra Rare (Pharaoh's Rare)", group: 'other' },
-]
+] as const satisfies readonly Rarity[]
+
+/** The key of a known rarity, for tables that have to cover every one. */
+export type RarityKey = typeof TABLE[number]['key']
+
+export const RARITIES: readonly Rarity[] = TABLE
 
 export const RARITY_GROUPS: readonly RarityGroup[] = [
   'nonFoil', 'foil', 'secret', 'precious', 'millennium', 'parallel',
@@ -109,7 +114,7 @@ export function rarityLabel(key: string | null | undefined): string | null {
 }
 
 /** Whether `key` is one of `RARITIES`. */
-export function isRarityKey(key: unknown): key is string {
+export function isRarityKey(key: unknown): key is RarityKey {
   return typeof key === 'string' && BY_KEY.has(key)
 }
 
