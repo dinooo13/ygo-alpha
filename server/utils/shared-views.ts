@@ -50,6 +50,7 @@ function loadSharedDeckCardRows(db: Db, deckId: string): SharedDeckCardRow[] {
       def: catalogCard.def,
       // The primary artwork (ADR 0025), both sizes from the same image.
       imageSmall: primaryImageUrlSql('imageUrlSmall'),
+      imageDe: primaryImageUrlSql('imageDe'),
       imageLarge: primaryImageUrlSql('imageUrl'),
       retiredAt: catalogCard.retiredAt,
     })
@@ -226,6 +227,7 @@ function listAggregatedCards(db: Db, where: SQL, options: SharedCardListOptions)
           atk: catalogCard.atk,
           def: catalogCard.def,
           imageSmall: primaryImageUrlSql('imageUrlSmall'),
+          imageDe: primaryImageUrlSql('imageDe'),
           imageLarge: primaryImageUrlSql('imageUrl'),
           retiredAt: catalogCard.retiredAt,
         })
@@ -256,6 +258,7 @@ function listAggregatedCards(db: Db, where: SQL, options: SharedCardListOptions)
       def: display?.def ?? null,
       artworkId: artwork?.id ?? null,
       imageSmall: (artwork ?? display)?.imageSmall ?? null,
+      imageDe: (artwork ?? display)?.imageDe ?? null,
       imageLarge: (artwork ?? display)?.imageLarge ?? null,
       quantity: row.quantity,
       retired: display ? display.retiredAt !== null : false,

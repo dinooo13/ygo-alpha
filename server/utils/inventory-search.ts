@@ -4,7 +4,7 @@ import type { useDb } from '../db'
 import { catalogCard, catalogCardImage, catalogPrinting, catalogSet, ownedCard } from '../db/schema'
 import { cardKindClause, parseCardKinds } from './card-kind-sql'
 import { cardNameMatches, cardTextMatches } from './card-name-search'
-import { ownedArtworkIdSql, primaryImageUrlSql } from './card-image-sql'
+import { imageUrlSql, ownedArtworkIdSql, primaryImageUrlSql } from './card-image-sql'
 import { cardNameDeSql } from './card-translation-sql'
 import { parseQueryFlag } from './query-flag'
 import { inventoryGallerySort, UNASSIGNED_COLLECTION_ID } from '../../shared/inventory'
@@ -336,6 +336,8 @@ export interface InventoryCardDisplay {
   atk: number | null
   def: number | null
   imageSmall: string | null
+  /** Our drawn German image of the same artwork (ADR 0042); null when there is none. */
+  imageDe: string | null
   imageLarge: string | null
   /** YGOPRODeck no longer lists the card (ADR 0019); it stays in the inventory. */
   retired: boolean
@@ -366,6 +368,7 @@ export function loadInventoryCardDisplay(db: Db, catalogCardIds: number[]): Map<
       atk: catalogCard.atk,
       def: catalogCard.def,
       imageSmall: primaryImageUrlSql('imageUrlSmall'),
+      imageDe: primaryImageUrlSql('imageDe'),
       imageLarge: primaryImageUrlSql('imageUrl'),
       retiredAt: catalogCard.retiredAt,
     })
@@ -388,6 +391,8 @@ export function loadInventoryCardDisplay(db: Db, catalogCardIds: number[]): Map<
 export interface OwnedArtworkDisplay {
   id: number
   imageSmall: string | null
+  /** Our drawn German image of the same artwork (ADR 0042); null when there is none. */
+  imageDe: string | null
   imageLarge: string | null
 }
 
@@ -431,10 +436,11 @@ export function loadMostOwnedArtworks(db: Db, where: SQL, catalogCardIds: number
       id: catalogCardImage.id,
       cardId: catalogCardImage.cardId,
       imageSmall: catalogCardImage.imageUrlSmall,
+      imageDe: imageUrlSql('imageDe'),
       imageLarge: catalogCardImage.imageUrl,
     })
     .from(catalogCardImage)
     .where(inArray(catalogCardImage.id, winners))
     .all()
-  return new Map(images.map(({ cardId, id, imageSmall, imageLarge }) => [cardId, { id, imageSmall: imageSmall ?? imageLarge, imageLarge }]))
+  return new Map(images.map(({ cardId, imageSmall, ...image }) => [cardId, { ...image, imageSmall: imageSmall ?? image.imageLarge }]))
 }

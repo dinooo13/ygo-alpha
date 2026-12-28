@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper } from '@vue/test-utils'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import CardThumb from '~/components/card/CardThumb.vue'
+import { CARD_LOCALE_CHOICE_STATE } from '~/utils/ui-locale'
 
 const SMALL = 'https://images.example/cards_small/46986414.jpg'
 const LARGE = 'https://images.example/cards/46986414.jpg'
@@ -62,6 +63,36 @@ describe('CardThumb', () => {
     expect(image.attributes('srcset')).toBe(`${SMALL} 168w, ${LARGE} 421w`)
     expect(image.attributes('sizes')).toBe('50vw')
     expect(image.attributes('loading')).toBe('eager')
+  })
+
+  it('shows the drawn German image instead of the scans, only in the German card language', async () => {
+    const GERMAN = '/api/catalog/german-images/46986414?v=1-abc'
+    const choice = useState<'de' | 'en' | null>(CARD_LOCALE_CHOICE_STATE)
+    choice.value = 'de'
+    const component = await mountSuspended(CardThumb, {
+      props: { alt: 'Dunkler Magier', src: SMALL, srcLarge: LARGE, srcDe: GERMAN, size: 'full', enlargeable: true },
+    })
+    const image = () => component.find('img')
+    expect(image().attributes('src')).toBe(GERMAN)
+    expect(image().attributes('srcset')).toBeUndefined()
+    await component.find('button').trigger('click')
+    await vi.waitFor(() => expect(body().find('[role=dialog] img').attributes('src')).toBe(GERMAN))
+
+    choice.value = 'en'
+    await nextTick()
+    expect(image().attributes('src')).toBe(LARGE)
+
+    // An image that is gone: the scan, then the placeholder when that fails too.
+    choice.value = 'de'
+    await nextTick()
+    await image().trigger('error')
+    expect(image().attributes('src')).toBe(LARGE)
+    await image().trigger('error')
+    expect(image().exists()).toBe(false)
+
+    await component.setProps({ srcDe: `${GERMAN}d` })
+    expect(image().attributes('src')).toBe(`${GERMAN}d`)
+    choice.value = null
   })
 
   it('falls back to whichever scan exists', async () => {

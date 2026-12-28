@@ -33,6 +33,7 @@ interface DeckCardRow {
   atk: number | null
   def: number | null
   imageSmall: string | null
+  imageDe?: string | null
   section: DeckSection
   quantity: number
   owned: number
@@ -84,6 +85,7 @@ interface SourceCard {
   level: number | null
   linkval: number | null
   imageSmall: string | null
+  imageDe?: string | null
   owned: number
 }
 
@@ -97,6 +99,7 @@ interface InventorySearchItem {
   level: number | null
   linkval?: number | null
   imageSmall: string | null
+  imageDe?: string | null
   totalQuantity: number
 }
 
@@ -111,6 +114,7 @@ interface CatalogSearchItem {
   level: number | null
   linkval: number | null
   imageSmall: string | null
+  imageDe?: string | null
 }
 
 interface SearchFacets {
@@ -457,6 +461,7 @@ const sourceCards = computed<SourceCard[]>(() => sourceItems.value.map((item) =>
     level: item.level ?? null,
     linkval: item.linkval ?? null,
     imageSmall: item.imageSmall ?? null,
+    imageDe: item.imageDe ?? null,
     owned: inventoryItem.totalQuantity
       ?? ownedQuantities.value?.[String(catalogCardId)]
       ?? extraOwned.value[String(catalogCardId)]
@@ -625,6 +630,7 @@ function optimisticRow(card: OptimisticCard, section: DeckSection, quantity: num
     atk: card.atk ?? null,
     def: card.def ?? null,
     imageSmall: card.imageSmall ?? null,
+    imageDe: card.imageDe ?? null,
     section,
     quantity,
     owned: known?.owned ?? card.owned ?? 0,
@@ -1437,6 +1443,7 @@ const loadErrorDescription = computed(() => (error.value ? apiError(error.value,
                 />
                 <CardThumb
                   :src="row.imageSmall"
+                  :src-de="row.imageDe"
                   :alt="cardName(row)"
                   size="sm"
                   class="row-span-2 self-start @lg:row-span-1 @lg:self-center"
@@ -1711,6 +1718,7 @@ const loadErrorDescription = computed(() => (error.value ? apiError(error.value,
                   >
                     <CardThumb
                       :src="card.imageSmall"
+                      :src-de="card.imageDe"
                       :alt="cardName(card)"
                       size="md"
                     />

@@ -19,6 +19,7 @@ interface PickedCatalogCard {
   nameDe: string | null
   type: string
   imageUrlSmall: string | null
+  imageDe?: string | null
 }
 
 const props = defineProps<{
@@ -148,6 +149,7 @@ function onPicked(card: PickedCatalogCard) {
     type: card.type,
     frameType: null,
     imageSmall: card.imageUrlSmall ?? null,
+    imageDe: card.imageDe ?? null,
     score: 1,
     matchedBy: 'exact',
     ...(known?.printing ? { printing: known.printing } : {}),
@@ -170,6 +172,7 @@ function onPicked(card: PickedCatalogCard) {
     <div class="flex items-start gap-3">
       <CardThumb
         :src="selected?.imageSmall"
+        :src-de="selected?.imageDe"
         :alt="selected ? cardName(selected) : row.query"
         size="sm"
       />

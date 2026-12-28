@@ -14,6 +14,10 @@
  *   nested interactive elements are invalid and swallow the click. Those
  *   callers wrap a plain thumbnail in their own button instead.
  *
+ * In the German card language, `srcDe` (our drawn German image, ADR 0042) takes
+ * the place of both scans, also when enlarged. A card without one, and one whose
+ * image fails to load, shows the scan.
+ *
  * The visible strings default to the interface language (`card.noImage`,
  * `card.enlarge`); callers may override them.
  *
@@ -30,6 +34,7 @@ const props = withDefaults(defineProps<{
   alt: string
   src?: string | null
   srcLarge?: string | null
+  srcDe?: string | null
   size?: CardThumbSize
   sizes?: string
   enlargeable?: boolean
@@ -43,6 +48,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   src: null,
   srcLarge: null,
+  srcDe: null,
   size: 'sm',
   sizes: undefined,
   enlargeable: false,
@@ -55,6 +61,7 @@ const props = withDefaults(defineProps<{
 })
 
 const { t } = useI18n()
+const { cardLocale } = useCardLocale()
 
 const WIDTH_CLASSES: Record<CardThumbSize, string> = {
   xs: 'w-8',
@@ -66,13 +73,19 @@ const WIDTH_CLASSES: Record<CardThumbSize, string> = {
 
 const isFull = computed(() => props.size === 'full')
 
-const imageSrc = computed(() => (isFull.value
+const germanFailed = ref(false)
+watch(() => props.srcDe, () => {
+  germanFailed.value = false
+})
+const germanSrc = computed(() => (cardLocale.value === 'de' && !germanFailed.value ? props.srcDe : null))
+
+const imageSrc = computed(() => germanSrc.value ?? (isFull.value
   ? props.srcLarge ?? props.src
   : props.src ?? props.srcLarge))
 
 // Small (168px) and full (421px) scans of the same artwork — only worth it
 // when the thumbnail scales with its container.
-const imageSrcset = computed(() => (isFull.value && props.src && props.srcLarge
+const imageSrcset = computed(() => (!germanSrc.value && isFull.value && props.src && props.srcLarge
   ? `${props.src} 168w, ${props.srcLarge} 421w`
   : undefined))
 
@@ -80,6 +93,15 @@ const failed = ref(false)
 watch(imageSrc, () => {
   failed.value = false
 })
+
+function onImageError() {
+  if (germanSrc.value) {
+    germanFailed.value = true
+  }
+  else {
+    failed.value = true
+  }
+}
 
 const showImage = computed(() => Boolean(imageSrc.value) && !failed.value)
 const canEnlarge = computed(() => props.enlargeable && showImage.value)
@@ -130,7 +152,7 @@ function onClick() {
         :loading="loading"
         decoding="async"
         class="h-full w-full object-contain"
-        @error="failed = true"
+        @error="onImageError"
       >
       <div
         v-else
@@ -162,7 +184,7 @@ function onClick() {
       v-if="everOpened"
       v-model:open="isOpen"
       :title="alt"
-      :src="srcLarge ?? src"
+      :src="germanSrc ?? srcLarge ?? src"
       :no-image-label="resolvedNoImageLabel"
     />
   </div>

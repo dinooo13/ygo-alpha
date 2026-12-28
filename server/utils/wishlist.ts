@@ -137,6 +137,7 @@ function buildWishlistItemView(
       nameDe: cardNameDeSql(),
       type: catalogCard.type,
       imageSmall: primaryImageUrlSql('imageUrlSmall'),
+      imageDe: primaryImageUrlSql('imageDe'),
       retiredAt: catalogCard.retiredAt,
     })
     .from(catalogCard)
@@ -150,6 +151,7 @@ function buildWishlistItemView(
     nameDe: card.nameDe,
     type: card.type,
     imageSmall: card.imageSmall,
+    imageDe: card.imageDe,
     retired: card.retiredAt !== null,
     quantity: row.quantity,
     note: row.note,
@@ -266,6 +268,7 @@ function wishlistCardRowsQuery(db: Db, where: SQL, page: number, pageSize: numbe
       nameDe: cardNameDeSql(),
       type: catalogCard.type,
       imageSmall: primaryImageUrlSql('imageUrlSmall'),
+      imageDe: primaryImageUrlSql('imageDe'),
       retiredAt: catalogCard.retiredAt,
     })
     .from(wishlistItem)
@@ -310,6 +313,7 @@ export function listWishlist(db: Db, userId: string, options: WishlistListOption
       nameDe: row.nameDe,
       type: row.type,
       imageSmall: row.imageSmall,
+      imageDe: row.imageDe,
       retired: row.retiredAt !== null,
       quantity: row.quantity,
       note: row.note,
@@ -344,6 +348,7 @@ export function listPublicWishlist(
       nameDe: row.nameDe,
       type: row.type,
       imageSmall: row.imageSmall,
+      imageDe: row.imageDe,
       retired: row.retiredAt !== null,
       quantity: row.quantity,
       note: row.note,

@@ -108,6 +108,7 @@ async function remove() {
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
       <CardThumb
         :src="item.imageSmall"
+        :src-de="item.imageDe"
         :alt="cardName(item)"
         size="md"
       />

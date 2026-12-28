@@ -154,6 +154,7 @@ const isEmpty = computed(() => {
                   size="lg"
                   class="fan-cover"
                   :src="deck.cover?.imageSmall"
+                  :src-de="deck.cover?.imageDe"
                   :src-large="deck.cover?.imageLarge"
                   :alt="deck.cover ? cardName(deck.cover) : deck.name"
                   :no-image-label="deck.cover ? t('card.noImage') : t('players.profile.emptyDeckCover')"

@@ -245,6 +245,10 @@ edits many cards at once.
       each entry in the detail panel; list, gallery, drawn printing and
       shared collections show the picked one. In the catalog's card detail
       it only changes the picture.
+- [x] German images in the lists (#227, [ADR 0042](adr/0042-german-list-images.md)):
+      a script draws them ahead of time with the code of the card detail.
+      Catalog, inventory, decks, wishlist and shared pages show them in the
+      German card language; cards without one keep the English scan.
 
 ### Phase 2: Faster Card Entry
 

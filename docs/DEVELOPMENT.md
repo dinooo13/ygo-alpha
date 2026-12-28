@@ -132,7 +132,8 @@ included. See [`docs/adr/0015-german-card-data.md`](adr/0015-german-card-data.md
   plus the German `nameDe` (and `descDe` in the card detail); the client picks.
   Card types, attributes and races follow the card language too ("FINSTERNIS",
   "Hexer", "Schnell"; `card.value.*` in the i18n catalogues), while filter values
-  stay English. Card images, rarities and set names stay English.
+  stay English. Rarities and set names stay English, and so do the card images in
+  the lists until the [German ones](#german-list-images) are drawn.
 
 German card texts: [ygoresources.com](https://db.ygoresources.com/) — card-history
 repo. The texts are Konami's; the repo has no licence. Turning the sync off
@@ -169,7 +170,9 @@ and the [artwork](#card-artwork).
 When drawn cards look different after a change (the library, an asset,
 `renderer.ts`), raise `PRINTING_CARD_VERSION`, or browsers keep showing the old
 drawings. `tests/nuxt/printing-card-deps.test.ts` fails as a reminder. A changed
-card text needs nothing: it is part of the cache key.
+card text needs nothing: it is part of the cache key. The [German list
+images](#german-list-images) use the same code and version, so they have to be drawn
+again too.
 
 ### Card assets
 
@@ -232,6 +235,57 @@ and prints the reason. `--help` lists the other options.
 To fetch an artwork again, delete its file; browsers keep the old one for up to
 30 days. The E2E catalog fixture comes with a placeholder for each of its
 artworks, so E2E runs and `pnpm dev:agent` never contact YGOPRODeck.
+
+### German list images
+
+No source has German card scans, so the lists show English ones. A script can draw
+a small German image of every card ahead of time ([ADR 0042](adr/0042-german-list-images.md)).
+With German as the card language, catalog, inventory, decks, wishlist and shared
+pages then show those. Without a run nothing changes. The English scan stays for
+Skill Cards, Tokens, cards without German data and cards not drawn yet.
+
+The server draws nothing. The script runs from a checkout, on any machine that
+reaches the server, and needs the server's `NUXT_ADMIN_TOKEN`:
+
+```bash
+pnpm exec playwright install chromium                    # once
+export NUXT_ADMIN_TOKEN=...
+pnpm images:german --url https://your-host                # 5 images, to try it
+pnpm images:german --url https://your-host --all          # everything, asks first
+```
+
+Update the card catalog first: the German texts and the type lines of monsters come
+with it.
+
+**A full run** draws about 14,200 images, one per artwork (catalog of December 2026).
+Projected from a sample of 251 cards, on a 4-core machine next to the server:
+
+| | Artworks already on the server | Server fetches them on the way |
+| --- | --- | --- |
+| Time | about 45 min (0.18 s each) | about 70 min (0.29 s each) |
+| Space on the server | about 400 MB (28 KB each) | the same, plus up to 3 GB of [artworks](#card-artwork) |
+
+Over the internet it also has to download every artwork from your server, up to
+3 GB in a full run. The browser takes about 1 GB of memory. `--all` measures on your
+machine: it draws 50, then says how long the rest takes and how much space it needs,
+and asks.
+
+**After a catalog update or a new version of the app,** run it
+again: it draws only new and changed cards. When nothing changed it ends within
+seconds. Stop it and start it again as you like. It ends by itself when five cards in
+a row fail; `--help` lists the options.
+
+The images are in `card-images-de/` next to the database (`data/card-images-de/` by
+default). To draw one again, for example after replacing its artwork, delete its file
+and run the script. To go back to the English scans, delete the folder and run
+`UPDATE catalog_card_image SET german_image_key = NULL` on the database.
+
+- `app/utils/printing-card/german-image.ts` says what an image shows and makes its
+  key, a hash of everything on it. The renderer is the card detail's.
+- `server/utils/german-images.ts` checks and stores the uploads and lists the cards
+  for the script. `primaryImageUrlSql('imageDe')` and `ownedImageUrlSql('imageDe')`
+  give a list the image's URL; pass it to `CardThumb` as `src-de`.
+- `e2e/german-images.spec.ts` runs the script against the E2E server.
 
 ## Schnellerfassung
 
@@ -750,7 +804,7 @@ Once the app is up, load the catalog with `docker compose exec app sync-catalog`
 | `NUXT_BETTER_AUTH_SECRET` | none, required | Signs the login sessions. Without it, `docker compose` stops with "Set NUXT_BETTER_AUTH_SECRET in .env". |
 | `NUXT_PUBLIC_BETTER_AUTH_URL` | `http://localhost:<YGO_ALPHA_PORT>` | The URL people open (see the URL rule above). |
 | `YGO_ALPHA_PORT` | `3000` | The port on the host. |
-| `YGO_ALPHA_DATA_DIR` | `./data` | The host folder for the database (`app.db`) and the card artworks. Start it with `./` or `/`: anything else is read as the name of a Docker volume, and `compose.yaml` declares none. |
+| `YGO_ALPHA_DATA_DIR` | `./data` | The host folder for the database (`app.db`), the card artworks and the drawn German images. Start it with `./` or `/`: anything else is read as the name of a Docker volume, and `compose.yaml` declares none. |
 | `YGO_ALPHA_USER` | the image's `nuxt` user (`1001:1001`) | The `uid:gid` the app runs as. |
 | `YGO_ALPHA_IMAGE` | `ghcr.io/dinooo13/ygo-alpha:latest` | The image to run, for example `ghcr.io/dinooo13/ygo-alpha:sha-1a2b3c4` to stay on one build. A build from source ignores it. |
 
@@ -823,7 +877,7 @@ Production runs on a Plesk host through its Node.js support (Passenger); see [AD
 - **Rollback:** Actions → Deploy → Run workflow with "Roll back", or `scripts/deploy-plesk.sh --rollback` from a checkout. It swaps `.output` and `.output.prev` (a second rollback rolls forward again); migrations stay applied. Database backups from before each deploy are in `data/backups/` (last 5).
 - **The receive script:** the server side of a deploy is `deploy/plesk/receive.sh`, installed by hand as `$DEPLOY_PATH/deploy-receive.sh`, and the deploy key can run only that ([ADR 0033](adr/0033-deploy-key-forced-command.md)). A deploy stops before building when the installed copy differs from the repository's, so after changing it, install it again with an unrestricted key: `scp deploy/plesk/receive.sh user@host:/example.com/deploy-receive.sh && ssh user@host chmod 700 /example.com/deploy-receive.sh`.
 - **Startup errors:** `tmp/startup.log` on the server.
-- **Card artworks:** in `data/card-artwork/`. Deploys and the database backups leave them alone; they count towards the subscription's disk quota ([up to about 3 GB](#card-artwork)).
+- **Card artworks:** in `data/card-artwork/`. Deploys and the database backups leave them alone; they count towards the subscription's disk quota ([up to about 3 GB](#card-artwork)). The same goes for the [German list images](#german-list-images) in `data/card-images-de/` (about 400 MB).
 - **Security headers:** the production build sends a hash-based Content Security Policy, HSTS and the usual hardening headers ([ADR 0029](adr/0029-security-headers.md)). A new external source (image host, script, embed) has to be added to `server/utils/security-headers.ts`.
 
 On a public host, also set `NUXT_INVITE_CODE` (otherwise anyone can register) and, if you want to run the catalog syncs there, `NUXT_ADMIN_TOKEN` (for example `openssl rand -hex 32`); see [ADR 0027](adr/0027-invite-code-and-admin-token.md).
@@ -848,4 +902,4 @@ compose.build.yaml    # Compose override that builds the image from the checkout
 
 ## Outlook
 
-A local copy of the card images in the lists and the card detail is possible follow-up work; they are hotlinked from YGOPRODeck. Only the artworks for [drawn printings](#drawn-printings) come from our own copy.
+A local copy of the English card images in the lists and the card detail is possible follow-up work; they are hotlinked from YGOPRODeck. Only the artworks for [drawn printings](#drawn-printings) and the [German list images](#german-list-images) come from our own server.

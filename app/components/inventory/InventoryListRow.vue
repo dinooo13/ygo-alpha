@@ -35,6 +35,8 @@ interface InventoryListItem {
   /** YGOPRODeck no longer lists the card (ADR 0019). */
   cardRetired?: boolean
   imageUrlSmall: string | null
+  /** Our drawn German image of the same artwork (ADR 0042). */
+  imageDe?: string | null
   /** The stack's set code and rarity key (ADR 0034); `null` = unknown. */
   setCode?: string | null
   rarity?: string | null
@@ -95,6 +97,7 @@ const excerpt = computed(() => {
 
     <CardThumb
       :src="item.imageUrlSmall"
+      :src-de="item.imageDe"
       :alt="displayName"
       size="lg"
       class="sm:w-12"

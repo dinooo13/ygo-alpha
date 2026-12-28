@@ -107,6 +107,8 @@ export interface SharedDeckCardRow {
   atk: number | null
   def: number | null
   imageSmall: string | null
+  /** Our drawn German image of the same artwork (ADR 0042); null when there is none. */
+  imageDe: string | null
   /** Full-size scan for click-to-enlarge. */
   imageLarge: string | null
   section: DeckSection
@@ -146,6 +148,8 @@ export interface SharedCardListItem {
   /** The artwork most of these copies have, when the owner picked one (ADR 0041); null = the standard one. The images show it. */
   artworkId: number | null
   imageSmall: string | null
+  /** Our drawn German image of the same artwork (ADR 0042); null when there is none. */
+  imageDe: string | null
   /** Full-size scan for click-to-enlarge. */
   imageLarge: string | null
   /** Copies the owner holds in this source. */
@@ -182,6 +186,8 @@ export interface WishlistItemView {
   nameDe: string | null
   type: string
   imageSmall: string | null
+  /** Our drawn German image of the same artwork (ADR 0042); null when there is none. */
+  imageDe: string | null
   /** YGOPRODeck no longer lists the card (ADR 0019); the item still resolves. */
   retired: boolean
   quantity: number

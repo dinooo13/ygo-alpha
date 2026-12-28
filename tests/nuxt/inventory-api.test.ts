@@ -462,7 +462,7 @@ describe('inventory persistence helpers', () => {
 
     it('returns picker cards without printings (#75)', () => {
       const [card] = searchCatalogCards(db, 'Dark Magician')
-      expect(Object.keys(card!).sort()).toEqual(['id', 'imageUrlSmall', 'name', 'nameDe', 'type'])
+      expect(Object.keys(card!).sort()).toEqual(['id', 'imageDe', 'imageUrlSmall', 'name', 'nameDe', 'type'])
     })
 
     it('leaves retired cards out of the picker, but a retired passcode finds its replacement (ADR 0019, #110)', () => {

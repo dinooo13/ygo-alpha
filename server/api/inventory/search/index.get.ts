@@ -146,6 +146,7 @@ export default defineEventHandler(async (event) => {
       atk: display?.atk ?? null,
       def: display?.def ?? null,
       imageSmall: display?.imageSmall ?? null,
+      imageDe: display?.imageDe ?? null,
       imageLarge: display?.imageLarge ?? null,
       // The picked artwork most copies have, `null` = the standard one (ADR
       // 0041). Next to the standard image, which the deck editor's list shows.

@@ -8,6 +8,11 @@ export function bearerToken(header: string | null | undefined): string | null {
   return match?.[1] ?? null
 }
 
+/** Whether the request carries the configured admin token. */
+export function hasAdminToken(event: H3Event, adminToken = useRuntimeConfig(event).adminToken): boolean {
+  return Boolean(adminToken) && secretMatches(bearerToken(getRequestHeader(event, 'authorization')), adminToken)
+}
+
 /**
  * Gate for the `/api/admin/**` endpoints (ADR 0027): they need
  * `Authorization: Bearer <NUXT_ADMIN_TOKEN>`. A signed-in session isn't
@@ -17,7 +22,7 @@ export function requireAdminToken(event: H3Event, adminToken = useRuntimeConfig(
   if (!adminToken) {
     throw createError({ statusCode: 403, statusMessage: 'Admin endpoints are disabled' })
   }
-  if (!secretMatches(bearerToken(getRequestHeader(event, 'authorization')), adminToken)) {
+  if (!hasAdminToken(event, adminToken)) {
     throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })
   }
 }

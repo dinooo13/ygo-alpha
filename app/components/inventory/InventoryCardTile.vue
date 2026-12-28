@@ -42,6 +42,7 @@ const printingLine = computed(() => (props.item.printingBreakdown ?? [])
     <!-- Plain thumbnail, not `enlargeable`: the tile already opens the card. -->
     <CardThumb
       :src="(item.artwork ?? item).imageSmall"
+      :src-de="(item.artwork ?? item).imageDe"
       :src-large="(item.artwork ?? item).imageLarge"
       :alt="cardName(item)"
       :frame="frame?.frame"

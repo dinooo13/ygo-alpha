@@ -110,6 +110,8 @@ export interface DeckCardRow {
   def: number | null
   /** The primary artwork (ADR 0025). */
   imageSmall: string | null
+  /** Our drawn German image of the same artwork (ADR 0042); null when there is none. */
+  imageDe: string | null
   section: DeckSection
   quantity: number
   /** Copies the user owns in total, across all collections. */
@@ -667,6 +669,7 @@ function loadDeckCardRows(db: Db, userId: string, deckRow: typeof deck.$inferSel
       atk: catalogCard.atk,
       def: catalogCard.def,
       imageSmall: primaryImageUrlSql('imageUrlSmall'),
+      imageDe: primaryImageUrlSql('imageDe'),
       retiredAt: catalogCard.retiredAt,
     })
     .from(deckCard)
@@ -1361,6 +1364,7 @@ function toDeckCover(candidate: DeckCoverCandidate): DeckCover {
     name: candidate.name,
     nameDe: candidate.nameDe,
     imageSmall: candidate.imageSmall,
+    imageDe: candidate.imageDe,
     imageLarge: candidate.imageLarge,
   }
 }
@@ -1373,6 +1377,7 @@ function loadCoverCard(db: Db, catalogCardId: number): DeckCover | null {
       name: catalogCard.name,
       nameDe: cardNameDeSql(),
       imageSmall: primaryImageUrlSql('imageUrlSmall'),
+      imageDe: primaryImageUrlSql('imageDe'),
       imageLarge: primaryImageUrlSql('imageUrl'),
     })
     .from(catalogCard)
@@ -1404,6 +1409,7 @@ export function loadDeckCovers(db: Db, deckIds: string[]): Map<string, DeckCover
       nameDe: cardNameDeSql(),
       type: catalogCard.type,
       imageSmall: primaryImageUrlSql('imageUrlSmall'),
+      imageDe: primaryImageUrlSql('imageDe'),
       imageLarge: primaryImageUrlSql('imageUrl'),
     })
     .from(deckCard)

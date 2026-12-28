@@ -14,6 +14,8 @@ export interface EntryCandidate {
   type: string
   frameType: string | null
   imageSmall: string | null
+  /** Our drawn German image of the same artwork (ADR 0042). */
+  imageDe?: string | null
   score: number
   matchedBy: EntryMatchedBy
   /**

@@ -5,6 +5,7 @@ interface CatalogCard {
   nameDe: string | null
   type: string
   imageUrlSmall: string | null
+  imageDe?: string | null
 }
 
 const emit = defineEmits<{
@@ -61,6 +62,7 @@ const { data, pending } = await useFetch<{ items: CatalogCard[] }>('/api/invento
       >
         <CardThumb
           :src="card.imageUrlSmall"
+          :src-de="card.imageDe"
           :alt="cardName(card)"
           size="sm"
         />
