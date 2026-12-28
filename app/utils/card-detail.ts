@@ -93,6 +93,8 @@ export interface OwnedPrinting {
   rarity: string | null
   /** The picked artwork; `null` = the standard one, left out = not known. */
   artworkId?: number | null
+  /** The inventory rows with these copies, so the image follows one that is edited. */
+  rowIds?: string[]
   /** The overlay was opened from a row with these copies: the image starts with them. */
   focused: boolean
 }

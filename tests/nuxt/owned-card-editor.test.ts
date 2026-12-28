@@ -52,13 +52,14 @@ const collections = [
 
 /**
  * A tiny in-memory `/api/inventory`. `hold` makes writes wait until
- * `release()`, to see the queue at work; `fail` rejects the next write.
+ * `release()`, to see the queue at work; `fail` rejects the next write,
+ * `failLoad` every load of the rows while it is set.
  */
 function fakeServer(initial: Row[], artworks: number[] = [CARD_ID]) {
   let rows = initial.map(row => ({ ...row }))
   const calls: Call[] = []
   const held: Array<() => void> = []
-  const state = { hold: false, fail: null as unknown, mergeInto: null as string | null }
+  const state = { hold: false, fail: null as unknown, failLoad: false, mergeInto: null as string | null }
 
   const fetch = vi.fn(async (url: string, options: { method?: string, body?: Record<string, unknown>, query?: unknown } = {}) => {
     const method = options.method ?? 'GET'
@@ -66,6 +67,9 @@ function fakeServer(initial: Row[], artworks: number[] = [CARD_ID]) {
       return { items: setCodes, artworks: artworks.map(id => ({ id, imageUrlSmall: `https://img.example/${id}.jpg` })) }
     }
     if (method === 'GET') {
+      if (state.failLoad) {
+        throw new Error('offline')
+      }
       return {
         items: rows.map(row => ({
           ...row,
@@ -240,14 +244,15 @@ describe('InventoryOwnedCardEditor', () => {
     const printings = () => emitted.at(-1)![0]
 
     const others = [
-      { ...SDY, artworkId: null, focused: false },
-      { ...UNKNOWN, artworkId: null, focused: false },
-      { ...UNKNOWN, artworkId: 2, focused: false },
+      { ...SDY, artworkId: null, rowIds: ['r-binder'], focused: false },
+      { ...UNKNOWN, artworkId: null, rowIds: ['r-deckbox'], focused: false },
+      { ...UNKNOWN, artworkId: 2, rowIds: ['r-alt'], focused: false },
     ]
-    expect(printings()).toEqual([{ ...LOB, artworkId: null, focused: true }, ...others])
+    const lob = { ...LOB, artworkId: null, rowIds: ['r-none', 'r-box'] }
+    expect(printings()).toEqual([{ ...lob, focused: true }, ...others])
 
     await component.setProps({ focusRowId: null })
-    expect(printings()).toEqual([{ ...LOB, artworkId: null, focused: false }, ...others])
+    expect(printings()).toEqual([{ ...lob, focused: false }, ...others])
   })
 
   it('+ saves the new quantity at once, and a quick "+ +" sends 3, then 4, one after another', async () => {
@@ -429,6 +434,23 @@ describe('InventoryOwnedCardEditor', () => {
     expect(loads()).toBe(2)
     // Back to what the server has.
     expect(component.find<HTMLInputElement>('input[aria-label="Anzahl in Binder"]').element.value).toBe('3')
+  })
+
+  it('a retry after a failed reload doesn\'t take the overlay\'s printings away', async () => {
+    const { component, server } = await mountEditor([{ id: 'r-box', collectionId: 'col-1', quantity: 1, note: null }])
+    server.state.fail = new Error('offline')
+    server.state.failLoad = true
+    await typeQuantity('Anzahl in Box 1', '4')
+    await flushPromises()
+
+    server.state.failLoad = false
+    await component.findAll('button').find(found => found.text() === 'Erneut versuchen')!.trigger('click')
+    await flushPromises()
+    expect(component.find<HTMLInputElement>('input[aria-label="Anzahl in Box 1"]').element.value).toBe('1')
+    const emitted = component.findComponent(OwnedCardEditor).emitted('printings')!
+    // Only before the first load.
+    expect(emitted.map(([printings]) => printings === null)).toEqual([true, ...emitted.slice(1).map(() => false)])
+    expect(emitted.length).toBeGreaterThan(1)
   })
 
   // The queue is the shared `useQueuedWrites` (#148): a failed write reloads

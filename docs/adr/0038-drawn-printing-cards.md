@@ -122,7 +122,7 @@ What we checked before deciding:
   licence and the open question.
 - Monsters can't be drawn until a catalog sync has run after the deploy. A
   monster that was retired ([0019](0019-retired-catalog-cards.md)) before that
-  sync gets no type line and keeps the standard image.
+  sync gets no type line and keeps the scan.
 - A drawn card is as correct as the catalog. YGOPRODeck leaves a word out of a
   few type lines (Scapeghost lacks "Flip") and has a wrong Pendulum Scale for
   D/D/D Vice King Requiem. We don't keep a list of corrections.
