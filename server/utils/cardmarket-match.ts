@@ -1,6 +1,6 @@
 import { foldCardName } from '../../shared/card-name-fold'
 import { cardPriceRarity } from '../../shared/card-price'
-import { EXPANSION_OVERRIDES, RUN_OVERRIDES, SINGLE_PRINT_EXPANSIONS, type RunOverride } from './cardmarket-overrides'
+import { EXPANSION_OVERRIDES, RARITY_COLLECTION_ORDER, RUN_OVERRIDES, SINGLE_PRINT_EXPANSIONS, type RunOverride } from './cardmarket-overrides'
 import { createPace } from './pace'
 
 // Finds the Cardmarket products of our printings (ADR 0043). Cardmarket's
@@ -418,16 +418,28 @@ export function assignByPrice(ids: number[], rarities: string[], priceOf: (id: n
 
 // "Rarity Collection" sets: every card in the same seven rarities, and seven
 // products each, always in this order of ids (ADR 0043 has the evidence).
-// Ultimate and Collector's Rare cost about the same and nothing tells which
-// comes first, so the two stay a range of two products.
+// Ultimate and Collector's Rare cost about the same, so prices don't tell which
+// comes first. It differs per set and was looked up by hand; in a set that
+// nobody has looked up, the two stay a range of two products.
 const LAYOUT: string[][] = [['sr'], ['ur'], ['scr'], ['plscr'], ['qcscr', 'str'], ['utr', 'cr'], ['utr', 'cr']]
 const LAYOUT_TOP = 4
 
-function layoutFor(rarities: Set<string>): string[][] | undefined {
-  const layout = LAYOUT.map(slot => slot.filter(rarity => rarities.has(rarity)))
+function layoutFor(rarities: Set<string>, expansionId: number): string[][] | undefined {
+  const lastTwo = RARITY_COLLECTION_ORDER[expansionId]?.lastTwo.map(rarity => [rarity])
+  const layout = (lastTwo ? [...LAYOUT.slice(0, LAYOUT_TOP + 1), ...lastTwo] : LAYOUT)
+    .map(slot => slot.filter(rarity => rarities.has(rarity)))
   const complete = layout.every((slot, index) => index === LAYOUT_TOP ? slot.length <= 1 : slot.length > 0)
   const slots = layout.filter(slot => slot.length > 0)
   return complete && slots.length === rarities.size && new Set(slots.flat()).size === rarities.size ? slots : undefined
+}
+
+/**
+ * The rarity on top costs the most. A card where one of the two after it is
+ * dearer was entered in another order: RA01-EN015 has 2.81, 16.71 and 2.67 €.
+ */
+function topMisplaced(ids: number[], priceOf: (id: number) => number | null): boolean {
+  const [top, ...lastTwo] = ids.slice(LAYOUT_TOP).map(priceOf)
+  return ids.length === LAYOUT.length && top != null && lastTwo.some(price => price != null && price > top)
 }
 
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0
@@ -554,7 +566,7 @@ function candidatesOf(expansion: Expansion, cards: Map<string, CardInExpansion>,
       if (pair) {
         pairs.set(slot, pair)
       }
-      if (slot.ids.length === LAYOUT.length && layoutFor(slot.rarities)) {
+      if (slot.ids.length === LAYOUT.length && layoutFor(slot.rarities, expansion.id)) {
         columns.push(slot.ids.map(id => priceOf(id) ?? 0))
       }
     }
@@ -589,11 +601,19 @@ function candidatesOf(expansion: Expansion, cards: Map<string, CardInExpansion>,
       rarities.forEach(rarity => add(rarity, ids, 'range'))
     }
     else {
-      const layout = useLayout ? layoutFor(slot.rarities) : undefined
+      const layout = useLayout ? layoutFor(slot.rarities, expansion.id) : undefined
       const pair = pairs.get(slot)
       if (layout) {
-        layout.forEach((slotRarities, index) => slotRarities.forEach(rarity =>
-          add(rarity, [ids[index]!], slotRarities.length === 1 ? 'layout' : 'range')))
+        const open = topMisplaced(ids, priceOf) ? ids.slice(LAYOUT_TOP) : []
+        layout.forEach((slotRarities, index) => slotRarities.forEach((rarity) => {
+          const id = ids[index]!
+          if (open.includes(id)) {
+            add(rarity, open, 'range')
+          }
+          else {
+            add(rarity, [id], slotRarities.length === 1 ? 'layout' : 'range')
+          }
+        }))
         continue
       }
       let assigned = pair?.byPrice ?? assignByPrice(ids, rarities, priceOf)

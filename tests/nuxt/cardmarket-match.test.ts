@@ -237,14 +237,37 @@ describe('which product a printing is', () => {
 describe('Rarity Collections', () => {
   const cards = names('Card', 24)
   const rarities = ['sr', 'ur', 'scr', 'plscr', 'qcscr', 'utr', 'cr']
-  const collection = (prices: number[]) => expansion(1, 1000, cards.flatMap(card => prices.map(price => [card, price] as [string, number])))
+  const collection = (prices: number[], expansionId = 1) => expansion(expansionId, 1000, cards.flatMap(card => prices.map(price => [card, price] as [string, number])))
   const sealed = [{ name: 'Rarity Collection Booster', expansionId: 1 }]
 
-  it('go by the fixed order of the seven products; Ultimate and Collector\'s Rare stay a range of two', async () => {
+  it('go by the fixed order of the seven products; Ultimate and Collector\'s Rare stay a range of two in a set nobody has looked up', async () => {
     const { ids } = await match(ourSet('Rarity Collection', 'RA01-EN', cards, rarities), collection([0.2, 0.25, 0.5, 1.2, 4.5, 0.8, 0.9]), sealed)
     expect(['sr', 'ur', 'scr', 'plscr', 'qcscr'].map(rarity => ids('RA01-EN002', rarity))).toEqual([[1007], [1008], [1009], [1010], [1011]])
     expect(ids('RA01-EN002', 'utr')).toEqual([1012, 1013])
     expect(ids('RA01-EN002', 'cr')).toEqual([1012, 1013])
+  })
+
+  it.each([
+    ['RA01', 5404, { cr: [1012], utr: [1013] }],
+    ['RA02', 5604, { cr: [1012], utr: [1013] }],
+    ['RA03', 5848, { cr: [1012], utr: [1013] }],
+    ['RA04', 5989, { cr: [1012], utr: [1013] }],
+    ['RA05', 6424, { utr: [1012], cr: [1013] }],
+  ])('know the order of Ultimate and Collector\'s Rare in %s', async (code, expansionId, expected) => {
+    const { ids } = await match(ourSet('Rarity Collection', `${code}-EN`, cards, rarities), collection([0.2, 0.25, 0.5, 1.2, 4.5, 0.8, 0.9], expansionId), [{ name: 'Rarity Collection Booster', expansionId }])
+    expect({ cr: ids(`${code}-EN002`, 'cr'), utr: ids(`${code}-EN002`, 'utr') }).toEqual(expected)
+    expect(ids(`${code}-EN002`, 'qcscr')).toEqual([1011])
+  })
+
+  it('leave the last three open where the fifth product of a card isn\'t dearer than the two after it', async () => {
+    const products = collection([0.2, 0.25, 0.5, 1.2, 4.5, 0.8, 0.9], 5404)
+    const priced = products.map(product => ({ ...product, price: { 1011: 2.81, 1012: 16.71, 1013: 2.67 }[product.id] ?? product.price }))
+    const { ids } = await match(ourSet('Rarity Collection', 'RA01-EN', cards, rarities), priced, [{ name: 'Rarity Collection Booster', expansionId: 5404 }])
+    for (const rarity of ['qcscr', 'cr', 'utr']) {
+      expect(ids('RA01-EN002', rarity)).toEqual([1011, 1012, 1013])
+    }
+    expect(ids('RA01-EN002', 'plscr')).toEqual([1010])
+    expect(ids('RA01-EN003', 'cr')).toEqual([1019])
   })
 
   it('leave a card alone that has only one of Ultimate and Collector\'s Rare', async () => {

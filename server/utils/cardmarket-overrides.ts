@@ -115,3 +115,22 @@ export const RUN_OVERRIDES: Record<number, RunOverride[]> = {
 export const SINGLE_PRINT_EXPANSIONS: Record<number, string> = {
   2074: 'The Lost Art Promotion: one print per card; YGOPRODeck lists each under two set names, as Common and as Ultra Rare',
 }
+
+export interface RarityCollectionOrder {
+  /** The rarities of a card's sixth and seventh product, by id. */
+  lastTwo: ['cr', 'utr'] | ['utr', 'cr']
+  reason: string
+}
+
+/**
+ * Cardmarket's files don't show whether Collector's or Ultimate Rare comes
+ * first in a Rarity Collection. One card per set was looked up by hand on
+ * Cardmarket, on 2026-12-28; ADR 0043 says why it holds for the whole set.
+ */
+export const RARITY_COLLECTION_ORDER: Record<number, RarityCollectionOrder> = {
+  5404: { lastTwo: ['cr', 'utr'], reason: 'RA01: 741207, the sixth Ash Blossom & Joyous Spring, is the Collector\'s Rare' },
+  5604: { lastTwo: ['cr', 'utr'], reason: 'RA02: 770110, the sixth Red-Eyes Dark Dragoon, is the Collector\'s Rare' },
+  5848: { lastTwo: ['cr', 'utr'], reason: 'RA03: 798239, the sixth Triple Tactics Thrust, is the Collector\'s Rare' },
+  5989: { lastTwo: ['cr', 'utr'], reason: 'RA04: 820818, the sixth Ash Blossom & Joyous Spring, is the Collector\'s Rare' },
+  6424: { lastTwo: ['utr', 'cr'], reason: 'RA05: 880877, the sixth Primite Dragon Ether Beryl, is the Ultimate Rare' },
+}
