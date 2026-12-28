@@ -48,6 +48,7 @@ mark the old as superseded.
 | [0038](0038-drawn-printing-cards.md) | Drawn printing cards in the card language | Accepted (artwork of a drawn printing: [0041](0041-artwork-of-owned-copies.md)) |
 | [0039](0039-assistant-usage-budget.md) | One assistant model and a usage budget per user | Accepted |
 | [0040](0040-automatic-catalog-update.md) | A daily catalog update and one update at a time | Accepted |
-| [0041](0041-artwork-of-owned-copies.md) | The artwork of owned copies | Accepted |
+| [0041](0041-artwork-of-owned-copies.md) | The artwork of owned copies | Accepted (Cardmarket product added to the identity by [0044](0044-picked-cardmarket-product.md)) |
 | [0042](0042-german-list-images.md) | Drawn German images in the lists | Accepted |
-| [0043](0043-cardmarket-prices.md) | Cardmarket prices for owned printings | Accepted |
+| [0043](0043-cardmarket-prices.md) | Cardmarket prices for owned printings | Accepted (picking the exact product: [0044](0044-picked-cardmarket-product.md)) |
+| [0044](0044-picked-cardmarket-product.md) | The Cardmarket product of owned copies | Accepted |

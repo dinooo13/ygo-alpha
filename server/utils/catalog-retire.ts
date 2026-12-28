@@ -20,8 +20,8 @@
 //
 // Then `pruneUnlistedCatalogRows` deletes the printings and images the
 // response no longer lists (ADR 0023). Owned stacks keep their set code and
-// rarity as text (ADR 0034) and their artwork as a plain id (ADR 0041), so
-// pruning never touches them.
+// rarity as text (ADR 0034) and their artwork and Cardmarket product as plain
+// ids (ADR 0041, ADR 0044), so pruning never touches them.
 
 import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import type { useDb } from '../db'
@@ -30,7 +30,7 @@ import type { Rule, RuleSet } from '../../shared/rule-formats'
 import { primaryImageFirst } from './card-image-sql'
 import { chunkRows } from './catalog-sync'
 import { MAX_DECK_CARD_QUANTITY } from './decks'
-import { joinNotes, sameTupleWhere } from './inventory'
+import { joinNotes, sameTupleWhere, type OwnedCardTuple } from './inventory'
 
 type Db = ReturnType<typeof useDb>
 
@@ -274,13 +274,13 @@ type OwnedCardRow = typeof ownedCard.$inferSelect
 
 /**
  * Moves an owned row to another card, set code and artwork. When the user
- * already has a stack with that tuple (ADR 0034, ADR 0041: user, card,
- * collection, set code, rarity, artwork), the row merges into it like two
+ * already has a stack with that tuple (ADR 0034, ADR 0041, ADR 0044: user, card,
+ * collection, set code, rarity, artwork, product), the row merges into it like two
  * rows that end up with the same tuple elsewhere (ADR 0017, migration 0014):
  * quantities add up (no cap), the distinct notes are joined. Unlike a user
  * edit, the sync keeps the later `updated_at` instead of bumping it.
  */
-function moveOwnedRow(db: Db, row: OwnedCardRow, to: { catalogCardId: number, setCode: string | null, artworkId: number | null }) {
+function moveOwnedRow(db: Db, row: OwnedCardRow, to: Pick<OwnedCardTuple, 'catalogCardId' | 'setCode' | 'artworkId' | 'productId'>) {
   const target = db
     .select()
     .from(ownedCard)
@@ -301,7 +301,7 @@ function moveOwnedRow(db: Db, row: OwnedCardRow, to: { catalogCardId: number, se
   else {
     db.update(ownedCard)
       // The legacy `printing_id` (ADR 0017) is cleared, as before ADR 0034.
-      .set({ catalogCardId: to.catalogCardId, setCode: to.setCode, artworkId: to.artworkId, printingId: null })
+      .set({ catalogCardId: to.catalogCardId, setCode: to.setCode, artworkId: to.artworkId, productId: to.productId, printingId: null })
       .where(eq(ownedCard.id, row.id))
       .run()
   }
@@ -357,7 +357,10 @@ function remapOwnedCards(db: Db, replacements: Map<number, number>): number {
       else if (artworkId === standard) {
         artworkId = null
       }
-      moveOwnedRow(db, row, { catalogCardId: newId, setCode, artworkId })
+      // Without the set code no product fits. With it the pick stays: the next
+      // price update finds the products of the new card (ADR 0044).
+      const productId = setCode === null ? null : row.productId
+      moveOwnedRow(db, row, { catalogCardId: newId, setCode, artworkId, productId })
       count += 1
     }
   }

@@ -50,8 +50,16 @@ export interface PriceCandidate {
   rule: MatchRule
 }
 
+/** With what tells the products of a range apart (ADR 0044). */
+export interface MatchedCandidate extends PriceCandidate {
+  /** `YYYY-MM-DD` */
+  addedOn: string
+  /** From one of the 25th Anniversary reprints. */
+  anniversary: boolean
+}
+
 export interface MatchResult {
-  candidates: PriceCandidate[]
+  candidates: MatchedCandidate[]
   /** Our set name → Cardmarket expansion. */
   expansions: Map<string, number>
 }
@@ -687,9 +695,8 @@ export async function matchCardmarketProducts(
     }
   }
 
-  const prices = new Map(products.map(product => [product.id, product.price]))
-  const priceOf = (id: number) => prices.get(id) ?? null
-  const expansionOf = new Map(products.map(product => [product.id, product.expansionId]))
+  const productOf = new Map(products.map(product => [product.id, product]))
+  const priceOf = (id: number) => productOf.get(id)?.price ?? null
   const candidates = new Map<string, PriceCandidate>()
   const keep = (candidate: PriceCandidate) => {
     const id = `${candidate.cardId}|${candidate.setCode}|${candidate.rarity}|${candidate.productId}`
@@ -742,11 +749,19 @@ export async function matchCardmarketProducts(
     const byExpansionId = unexplained.get(`${cardId}|${setCode}`)
     if (rarity !== '' && byExpansionId && byExpansionId.size > 1) {
       for (const [expansionId, open] of byExpansionId) {
-        if (expansionOf.get(productId) !== expansionId) {
+        if (productOf.get(productId)?.expansionId !== expansionId) {
           open.forEach(other => keep({ ...other, rarity, rule: 'range' }))
         }
       }
     }
   }
-  return { candidates: [...candidates.values()], expansions: matched }
+
+  const anniversary = new Set(reprints.values())
+  return {
+    candidates: [...candidates.values()].map((candidate) => {
+      const { addedOn, expansionId } = productOf.get(candidate.productId)!
+      return { ...candidate, addedOn: addedOn.slice(0, 10), anniversary: anniversary.has(expansionId) }
+    }),
+    expansions: matched,
+  }
 }

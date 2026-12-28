@@ -37,6 +37,8 @@ interface InventoryItem {
   artworkNumber?: number | null
   /** What one copy costs (ADR 0043); null = no price. */
   price?: CardPrice | null
+  /** The Cardmarket product picked for the copies (ADR 0044). */
+  productId?: number | null
 }
 
 interface CatalogCard {
@@ -86,6 +88,7 @@ usePageTitle('inventory.title')
 
 const { t, n } = useI18n()
 const { cardName } = useCardText()
+const { priceText } = useCardPrice()
 const count = useCount()
 
 const route = useRoute()
@@ -615,12 +618,13 @@ const moveEntries = ref<MoveEntry[]>([])
 function moveEntryFor(item: InventoryItem): MoveEntry {
   return {
     ownedCardId: item.id,
-    // Two printings or artworks of one card in one collection are two stacks:
-    // the name tells them apart in the move dialog (ADR 0034, ADR 0041).
+    // Two printings, artworks or products of one card in one collection are two
+    // stacks: the name tells them apart in the move dialog (ADR 0034, 0041, 0044).
     name: [
       cardName({ name: item.cardName, nameDe: item.cardNameDe }),
       printingLabel({ setCode: item.setCode ?? null, rarity: item.rarity ?? null }),
       item.artworkNumber ? t('card.artwork.number', { number: n(item.artworkNumber, 'integer') }) : null,
+      item.productId && item.price ? priceText(item.price) : null,
     ].filter(Boolean).join(' · '),
     quantity: item.quantity,
     collectionId: item.collectionId,

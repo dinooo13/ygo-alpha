@@ -43,6 +43,7 @@ async function match(printings: MatchPrinting[], products: MatchProduct[], seale
   const { candidates, expansions } = await matchCardmarketProducts(printings, products, sealed)
   return {
     expansions,
+    candidates,
     ids: (setCode: string, rarity: string) => candidates
       .filter(candidate => candidate.setCode === setCode && candidate.rarity === rarity)
       .map(candidate => candidate.productId)
@@ -305,7 +306,7 @@ describe('reprints and regional prints under old set codes', () => {
       ...ourSet('Metal Raiders', 'MRD-EN', cards, ['ur']),
       ...ourSet('Metal Raiders (25th Anniversary Edition)', 'MRD-EN', cards.slice(0, 5), ['ur']),
     ]
-    const { expansions, ids } = await match(ours, [
+    const { candidates, expansions, ids } = await match(ours, [
       ...expansion(1, 100, cards),
       ...expansion(2, 500, cards, '2023-04-18 00:00:00'),
     ], [
@@ -314,6 +315,11 @@ describe('reprints and regional prints under old set codes', () => {
     ])
     expect(expansions.get('Metal Raiders (25th Anniversary Edition)')).toBe(2)
     expect(ids('MRD-EN001', 'ur')).toEqual([100, 500])
+    // The reprint is told apart, for the user to pick one (ADR 0044).
+    expect(candidates.filter(({ setCode, rarity }) => setCode === 'MRD-EN001' && rarity === 'ur')).toEqual([
+      expect.objectContaining({ productId: 100, addedOn: '2019-01-01', anniversary: false }),
+      expect.objectContaining({ productId: 500, addedOn: '2023-04-18', anniversary: true }),
+    ])
     // Also where our catalog doesn't list the reprint.
     expect(ids('MRD-EN020', 'ur')).toEqual([119, 519])
     // The North American code is the original only.

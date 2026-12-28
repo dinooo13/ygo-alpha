@@ -298,8 +298,9 @@ The inventory shows Cardmarket's trend prices, matched to our printings ([ADR 00
 
 - `server/utils/cardmarket-download.ts` reads the three files, `cardmarket-match.ts` finds the products of our printings, `cardmarket-overrides.ts` has the exceptions with a reason each, `card-price-refresh.ts` checks the download and stores the result.
 - `server/utils/card-prices.ts` turns that into the price of a stack and the value of a collection.
+- Where several products fit, the price in the detail panel opens them to pick from (`InventoryProductSelect`, [ADR 0044](adr/0044-picked-cardmarket-product.md)). The pick is part of the stack's identity (`owned_card.cardmarket_product_id`), and new copies don't take it over. Only `GET /api/inventory` returns it, so a new endpoint should use `toOwnedCardView`, which leaves it out.
 - In the Docker image, `sync-prices` updates them by hand (see [Docker](#docker)). `pnpm dev` has no command for it: the download runs at the set time.
-- The E2E server and `pnpm dev:agent` never download. They get made-up prices for some cards of the E2E catalog (`seedPriceFixture` in `server/db/fixtures/catalog-fixture.ts`).
+- The E2E server and `pnpm dev:agent` never download. They get made-up prices for some cards of the E2E catalog (`seedPriceFixture` in `server/db/fixtures/catalog-fixture.ts`): LDS2-EN018 has four products, LOB-001 three with different days. The product ids are made up too, so their Cardmarket links lead nowhere useful.
 
 ## Schnellerfassung
 

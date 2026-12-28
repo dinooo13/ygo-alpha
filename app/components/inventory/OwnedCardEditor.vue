@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * "Im Inventar": the user's copies of one card, one row per collection,
- * printing and artwork (ADR 0017, ADR 0034, ADR 0041), edited in place. The inventory's section of the card detail
+ * printing, artwork and picked Cardmarket product (ADR 0017, ADR 0034, ADR
+ * 0041, ADR 0044), edited in place. The inventory's section of the card detail
  * overlay (`CardDetailModal`, #88/#135), the same from "Galerie" and "Liste".
  *
  * - Per row: the collection (a select; picking one that already holds the
@@ -9,12 +10,13 @@
  *   (− / input / +; 0 asks to remove the row), a remove button, the printing
  *   (set code and rarity, each optional; picking a printing the collection
  *   already holds merges too), the artwork of a card with several (the same
- *   way), the price of one copy (ADR 0043) and the note (explicit save).
+ *   way), the price of one copy (ADR 0043), which opens the products to pick
+ *   from where several fit (ADR 0044), and the note (explicit save).
  * - "Zu Sammlung hinzufügen" adds one copy to a collection the card isn't in
  *   yet; it stays when the last row is gone, so the card can come back.
  * - The rows come from `GET /api/inventory?catalogCardId=`. They are sorted
- *   here (no collection first, then by name, printing and artwork) so they don't
- *   jump around after an edit; the API orders by `updatedAt`.
+ *   here (no collection first, then by name, printing, artwork and product) so
+ *   they don't jump around after an edit; the API orders by `updatedAt`.
  * - Every change is saved at once and optimistically. All writes run one
  *   after another through one queue, so a quick "+ + +" sends 2, 3, 4 in
  *   order and the last value wins. A failed write shows the translated error
@@ -23,7 +25,7 @@
  *   `LayoutSaveStatus` in the heading shows "Speichert…", then "Gespeichert"
  *   for a moment (#197).
  */
-import type { CardPrice } from '~~/shared/card-price'
+import type { CardPrice, CardProduct } from '~~/shared/card-price'
 import { printingLabel } from '~~/shared/printing'
 import type { StackPrinting } from '~~/shared/printing'
 import type { OwnedPrinting } from '~/utils/card-detail'
@@ -42,6 +44,10 @@ interface OwnedRow {
   note: string | null
   /** What one copy costs (ADR 0043); null = no price. */
   price: CardPrice | null
+  /** The picked Cardmarket product, `null` = not picked (ADR 0044). */
+  productId: number | null
+  /** The products to pick from; empty when there is nothing to choose. */
+  products: CardProduct[]
 }
 
 interface OwnedRowResponse {
@@ -54,6 +60,8 @@ interface OwnedRowResponse {
   quantity: number
   note: string | null
   price?: CardPrice | null
+  productId?: number | null
+  products?: CardProduct[]
 }
 
 interface CollectionOption {
@@ -130,9 +138,10 @@ function collectionName(collectionId: string | null): string {
 const { setCodes, artworks, loading: printingsLoading } = useCardPrintings(() => props.catalogCardId)
 const { pickedArtworkName } = useArtworkName(artworks)
 
-// The printing and the picked artwork, or null when neither is known.
+// The printing, the picked artwork and the picked product's price, or null when none is known.
 function copiesLabel(row: OwnedRow): string | null {
-  return [printingLabel(row), pickedArtworkName(row.artworkId)].filter(Boolean).join(' · ') || null
+  const productPrice = row.productId !== null && row.price ? priceText(row.price) : null
+  return [printingLabel(row), pickedArtworkName(row.artworkId), productPrice].filter(Boolean).join(' · ') || null
 }
 
 // The row in the controls' labels: its collection and, when known, its
@@ -152,6 +161,8 @@ function toOwnedRow(item: OwnedRowResponse): OwnedRow {
     quantity: item.quantity,
     note: item.note,
     price: item.price ?? null,
+    productId: item.productId ?? null,
+    products: item.products ?? [],
   }
 }
 
@@ -185,11 +196,13 @@ function compareCollections(a: string | null, b: string | null): number {
 
 function sortRows(list: OwnedRow[]): OwnedRow[] {
   // No collection first, then by collection name; within a collection
-  // "printing unknown" first, then by printing and artwork (standard first).
+  // "printing unknown" first, then by printing, artwork (standard first) and
+  // product (not picked first).
   return [...list].sort((a, b) =>
     compareCollections(a.collectionId, b.collectionId)
     || (printingLabel(a) ?? '').localeCompare(printingLabel(b) ?? '')
-    || (a.artworkId ?? 0) - (b.artworkId ?? 0))
+    || (a.artworkId ?? 0) - (b.artworkId ?? 0)
+    || (a.productId ?? 0) - (b.productId ?? 0))
 }
 
 let latest = 0
@@ -227,13 +240,14 @@ const ROW_CONTROLS = {
   collection: '[data-collection-select]',
   printing: '[data-printing-select] button, [data-printing-select] input',
   artwork: '[data-artwork-select]',
+  product: '[data-product-select]',
   note: '[data-note-button]',
 }
 
 async function focusRowControl(id: string, control: keyof typeof ROW_CONTROLS = 'collection') {
   await nextTick()
   const row = rowElement(id)
-  // The artwork's select goes away with a dropped pick (`artworkDropped`).
+  // The artwork's select goes away with a dropped pick (`artworkDropped`), the product's with a range.
   const target = row?.querySelector<HTMLElement>(ROW_CONTROLS[control]) ?? row?.querySelector<HTMLElement>(ROW_CONTROLS.collection)
   target?.focus()
 }
@@ -315,6 +329,8 @@ function setPrinting(row: OwnedRow, printing: StackPrinting) {
   row.rarity = printing.rarity
   // The old printing's; the new one's comes with the saved row.
   row.price = null
+  row.productId = null
+  row.products = []
   savePart(row, { setCode: printing.setCode, rarity: printing.rarity }, 'printing')
 }
 
@@ -327,14 +343,25 @@ function setArtwork(row: OwnedRow, artworkId: number | null) {
   savePart(row, { artworkId }, 'artwork')
 }
 
-// The printing and the artwork are part of what a row is: the change can merge
-// it into another row of its collection.
-function savePart(row: OwnedRow, body: Partial<OwnedRow>, control: 'printing' | 'artwork') {
+function setProduct(row: OwnedRow, productId: number | null, copies: number) {
+  if (copies >= row.quantity) {
+    const cents = row.products.find(product => product.id === productId)?.cents ?? null
+    const lowest = row.products[0]?.cents ?? null
+    row.productId = productId
+    row.price = cents !== null ? { cents, from: false } : lowest !== null ? { cents: lowest, from: true } : null
+  }
+  savePart(row, copies < row.quantity ? { productId, copies } : { productId }, 'product')
+}
+
+// The printing, the artwork and the product are part of what a row is: the
+// change can merge it into another row of its collection.
+function savePart(row: OwnedRow, body: Partial<OwnedRow> & { copies?: number }, control: 'printing' | 'artwork' | 'product') {
   const { id } = row
   const target = collectionName(row.collectionId)
   enqueue(async () => {
     const saved = await $fetch<{ id: string }>(`/api/inventory/${id}`, { method: 'PATCH', body })
-    if (saved.id !== id) {
+    // Some of the copies can also become a row of their own.
+    if (saved.id !== id && rows.value.some(other => other.id === saved.id)) {
       toast.add({ title: t('inventory.editor.merged', { collection: target }), color: 'success', icon: 'i-lucide-merge' })
     }
     await loadRows()
@@ -577,12 +604,24 @@ function retry() {
           </div>
 
           <p
-            v-if="row.price"
+            v-if="row.price || row.productId !== null"
             class="mt-2 text-xs text-muted"
             data-testid="stack-price"
           >
             {{ t('inventory.price.perCard') }}:
-            <span class="font-numeric text-sm font-semibold text-highlighted tabular-nums">{{ priceText(row.price) }}</span>
+            <InventoryProductSelect
+              v-if="row.products.length > 0 || row.productId !== null"
+              :model-value="row.productId"
+              :products="row.products"
+              :price="row.price"
+              :quantity="row.quantity"
+              :label="collectionLabel(row)"
+              @pick="(productId: number | null, copies: number) => setProduct(row, productId, copies)"
+            />
+            <span
+              v-else-if="row.price"
+              class="font-numeric text-sm font-semibold text-highlighted tabular-nums"
+            >{{ priceText(row.price) }}</span>
           </p>
 
           <InventoryArtworkSelect

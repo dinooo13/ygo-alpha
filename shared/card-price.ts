@@ -18,6 +18,24 @@ export interface CardPrice {
   from: boolean
 }
 
+/** One of the Cardmarket products a stack's copies may be (ADR 0044). */
+export interface CardProduct {
+  /** Cardmarket's product id. */
+  id: number
+  /** Its trend price in euro cents; null = none today. */
+  cents: number | null
+  /** The day Cardmarket added it (`YYYY-MM-DD`); null = not known. */
+  addedOn: string | null
+  /** From one of the 25th Anniversary reprints of 2023. */
+  anniversary: boolean
+}
+
+/**
+ * What Cardmarket's list says for every product from before 2015-01-22, when it
+ * began to keep the day.
+ */
+export const PRODUCT_DAY_UNKNOWN = '2007-01-01'
+
 /** What a group of copies is worth. */
 export interface CopiesValue {
   /** Euro cents; a range counts with its lowest price. */
@@ -31,4 +49,9 @@ export interface CopiesValue {
 /** Cardmarket's Yu-Gi-Oh! page, the source named next to the prices. */
 export function cardmarketHomeUrl(locale: AppLocale): string {
   return `https://www.cardmarket.com/${locale}/YuGiOh`
+}
+
+/** A product's page on Cardmarket; it redirects from the id to the product. */
+export function cardmarketProductUrl(productId: number, locale: AppLocale): string {
+  return `${cardmarketHomeUrl(locale)}/Products?idProduct=${productId}`
 }

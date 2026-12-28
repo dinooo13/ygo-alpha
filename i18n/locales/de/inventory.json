@@ -52,7 +52,26 @@
       "value": "Wert",
       "unpriced": "{count} Karte ohne Preis | {count} Karten ohne Preis",
       "source": "Trendpreise von {cardmarket}, {date}",
-      "sourceLink": "Cardmarket, öffnet in neuem Tab"
+      "sourceLink": "Cardmarket, öffnet in neuem Tab",
+      "product": {
+        "pick": "Cardmarket-Produkt wählen: {label}",
+        "title": "Welches Produkt hast du?",
+        "hint": "Hier passen mehrere Produkte. Cardmarkets Preisliste nennt weder Seltenheit noch Artwork, der Link zeigt dir das Produkt.",
+        "none": "Nicht festgelegt",
+        "noPrice": "Kein Preis",
+        "anniversary": "25th Anniversary",
+        "added": "Seit {date} bei Cardmarket",
+        "addedEarly": "Seit 2015 oder früher bei Cardmarket",
+        "number": "Nr. {id}",
+        "open": "{product} auf Cardmarket ansehen, öffnet in neuem Tab",
+        "copies": "Gilt für",
+        "copiesOf": "von {count} Kopie | von {count} Kopien",
+        "copiesInput": "Kopien, für die das Produkt gilt",
+        "copiesLess": "Für eine Kopie weniger",
+        "copiesMore": "Für eine Kopie mehr",
+        "gone": "Dein Produkt (Nr. {id}) passt laut Preisliste gerade nicht zu diesem Printing. Sobald es wieder passt, gilt sein Preis wieder.",
+        "unpriced": "Dein Produkt (Nr. {id}) hat gerade keinen Preis. Sobald es wieder einen hat, gilt er wieder."
+      }
     },
     "breakdown": {
       "toggle": "Aufschlüsselung",

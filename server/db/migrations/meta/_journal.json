@@ -183,6 +183,13 @@
       "when": 1798458841443,
       "tag": "0025_card_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1798488101497,
+      "tag": "0026_picked_product",
+      "breakpoints": true
     }
   ]
 }
