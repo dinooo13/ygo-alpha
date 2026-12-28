@@ -9,7 +9,8 @@ import {
   type MatchSealedProduct,
 } from '../../server/utils/cardmarket-match'
 
-const names = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => `${prefix} ${String.fromCharCode(65 + i)}`)
+const names = (prefix: string, count: number) => Array.from({ length: count }, (_, i) =>
+  `${prefix} ${i >= 26 ? 'Z' : ''}${String.fromCharCode(65 + i % 26)}`)
 
 /** One set of ours: every card once per rarity, numbered in order. */
 function ourSet(setName: string, prefix: string, cards: string[], rarities: Array<string | null> = ['c']): MatchPrinting[] {
@@ -165,6 +166,38 @@ describe('which product a printing is', () => {
     expect(ids('TEST-EN002', 'ur')).toEqual([102])
   })
 
+  it('learns the order for each two rarities on their own (Battle Pack 2)', async () => {
+    const commons = names('Common', 12)
+    const rares = names('Rare', 12)
+    const ours = [...ourSet('Test Set', 'TEST-EN0', commons, ['c', 'msr']), ...ourSet('Test Set', 'TEST-EN1', rares, ['r', 'msr'])]
+    const { ids } = await match(ours, [
+      ...expansion(1, 100, commons.flatMap((card): Entry[] => [[card, 0.1], [card, 0.5]])),
+      // Mosaic first; the first card's prices don't show it.
+      ...expansion(1, 200, rares.flatMap((card, i): Entry[] => [[card, i === 0 ? 0.3 : 0.9], [card, 0.2]])),
+    ], sealed)
+    expect(ids('TEST-EN0001', 'msr')).toEqual([101])
+    expect(ids('TEST-EN1001', 'msr')).toEqual([200])
+    expect(ids('TEST-EN1001', 'r')).toEqual([201])
+  })
+
+  it('gives one product to one of two set codes in different rarities, the one written like the rest', async () => {
+    const stray = { ...ourSet('Test Set', 'TEST-EN', ['Card A'])[0]!, setCode: 'TEST46' }
+    const { ids } = await match([...ourSet('Test Set', 'TEST-EN', cards, ['ur']), stray], expansion(1, 100, cards), sealed)
+    expect(ids('TEST-EN001', 'ur')).toEqual([100])
+    expect(ids('TEST46', 'c')).toEqual([])
+  })
+
+  it('tells two numbers of one card apart by their neighbours, unless the two disagree', async () => {
+    // Card A is number 1 and 13, between B and L of the first round.
+    const numbered = [...cards, 'Card A', 'Card M']
+    const { ids } = await match(ourSet('Test Set', 'TEST-EN', numbered), expansion(1, 100, numbered), sealed)
+    expect(ids('TEST-EN001', 'c')).toEqual([100])
+    expect(ids('TEST-EN013', 'c')).toEqual([112])
+    // A second round begins right after number 12: is Card A 13 or 1 again?
+    const twice = await match(ourSet('Test Set', 'TEST-EN', numbered, ['c', 'ur']), expansion(1, 100, [...cards, ...cards]), sealed)
+    expect(twice.ids('TEST-EN013', 'c')).not.toEqual([112])
+  })
+
   it('has nothing for a card with fewer products than rarities', async () => {
     const { ids } = await match(ourSet('Test Set', 'TEST-EN', cards, ['ur', 'str']), expansion(1, 100, cards), sealed)
     expect(ids('TEST-EN001', 'ur')).toEqual([])
@@ -193,6 +226,16 @@ describe('Rarity Collections', () => {
     expect(['sr', 'ur', 'scr', 'plscr', 'qcscr'].map(rarity => ids('RA01-EN002', rarity))).toEqual([[1007], [1008], [1009], [1010], [1011]])
     expect(ids('RA01-EN002', 'utr')).toEqual([1012, 1013])
     expect(ids('RA01-EN002', 'cr')).toEqual([1012, 1013])
+  })
+
+  it('leave a card alone that has only one of Ultimate and Collector\'s Rare', async () => {
+    const six = rarities.filter(rarity => rarity !== 'cr')
+    const ours = [...ourSet('Rarity Collection', 'RA01-EN', cards, rarities), ...ourSet('Rarity Collection', 'RA01-EN1', ['Other'], six)]
+    const { ids } = await match(ours, [
+      ...collection([0.2, 0.25, 0.5, 1.2, 4.5, 0.8, 0.9]),
+      ...expansion(1, 9000, six.map((_, i): Entry => ['Other', i + 1])),
+    ], sealed)
+    expect(ids('RA01-EN1001', 'utr').every(id => id >= 9000 && id <= 9005)).toBe(true)
   })
 
   it('don\'t when the prices of the set show another order', async () => {

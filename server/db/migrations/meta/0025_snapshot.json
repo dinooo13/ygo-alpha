@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "ab194b25-a335-4fa7-8ab6-e8d5ae87a58f",
+  "id": "992f699d-58e6-4412-8af6-24efbe534054",
   "prevId": "e0651971-94f9-42ab-9182-08eb6f02d97a",
   "tables": {
     "account": {
@@ -592,8 +592,22 @@
           "notNull": false,
           "autoincrement": false
         },
-        "product_count": {
-          "name": "product_count",
+        "single_count": {
+          "name": "single_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "priced_count": {
+          "name": "priced_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sealed_count": {
+          "name": "sealed_count",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,

@@ -22,9 +22,9 @@ const cards = Array.from({ length: CARDS }, (_, i) => ({
   card_sets: [{ set_name: 'Smoke Set', set_code: `SMK-EN00${i + 1}`, set_rarity: 'Common', set_rarity_code: '(C)', set_price: '0' }],
 }))
 
-// The price update refuses fewer than 50,000 singles or 1000 sealed products.
-const SINGLES = 50_000
-const SEALED = 1000
+// The price update refuses fewer than 75,000 singles or 2000 sealed products.
+const SINGLES = 75_000
+const SEALED = 2000
 
 function cardmarket(file) {
   const createdAt = '2026-12-28T02:45:00+0100'

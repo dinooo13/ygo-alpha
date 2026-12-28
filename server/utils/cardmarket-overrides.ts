@@ -17,8 +17,8 @@ const JUMP = 'expansion 1066 collects the Shonen Jump and Jump Pack promos and h
 export const EXPANSION_OVERRIDES: Record<string, ExpansionOverride> = {
   'War of the Giants: Round 2': { expansionId: 1472, reason: 'sealed as "Battle Pack 2: War of the Giants - Round 2"; all 103 cards. 1473 (Reinforcements) has the same list plus one' },
   'Winner\'s Pack 2026-2027': { expansionId: 6668, reason: 'sealed as "Winner\'s Pack 2026-2027 Judge …"; exactly the 40 cards' },
-  'Dark Legion Starter Deck': { expansionId: 1651, reason: 'both decks of 2015 are in the 2-player starter deck expansion of 2015; 4687 fits the list better but is Japanese' },
-  'Saber Force Starter Deck': { expansionId: 1651, reason: 'as Dark Legion Starter Deck' },
+  'Dark Legion Starter Deck': { expansionId: null, reason: 'Cardmarket has it only sealed, in 1651, whose cards are the 2-player starter deck in other rarities; 4687 has the list but is Japanese' },
+  'Saber Force Starter Deck': { expansionId: null, reason: 'as Dark Legion Starter Deck' },
   'Speed Duel Demo Deck 2020': { expansionId: 4402, reason: 'exactly the 21 cards; added in October 2021, so the rules take it for a possible regional one' },
   'Yu-Gi-Oh! Championship Series 2025 prize cards': { expansionId: 6165, reason: 'all 13 cards, added in the summer of 2025; the later products are the 2026 prizes' },
   'Mattel Action Figure promotional cards: Series 1': { expansionId: 1117, reason: 'exactly the one card; 1108 is series 2, 1102 series 3' },

@@ -272,8 +272,11 @@ export const cardPriceUpdate = sqliteTable('card_price_update', {
   status: text('status').notNull().$type<'running' | 'success' | 'error'>(),
   // The day Cardmarket made the price list (`YYYY-MM-DD`).
   priceDate: text('price_date'),
-  // Products in the download, to notice one that is cut short.
-  productCount: integer('product_count'),
+  // What the download held, to notice a later one that is cut short: single
+  // cards, those of them with a price, and sealed products.
+  singleCount: integer('single_count'),
+  pricedCount: integer('priced_count'),
+  sealedCount: integer('sealed_count'),
   error: text('error'),
 })
 

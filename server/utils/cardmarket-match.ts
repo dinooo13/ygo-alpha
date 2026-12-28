@@ -116,7 +116,7 @@ interface Expansion {
   /** Card → product ids, ascending. */
   cards: Map<string, number[]>
   names: Set<string>
-  /** Added in the Western era or named like one of our sets, and not marked as regional. */
+  /** The name of one of its sealed products marks it as Japanese, Korean, … */
   regional: boolean
   addedOn: string
 }
@@ -332,10 +332,10 @@ function productRegions(expansion: Expansion, cards: Map<string, CardInExpansion
  * next to number 19 is 20.
  */
 function productCodes(expansion: Expansion, cards: Map<string, CardInExpansion>): Map<number, string> {
-  const single = (product: MatchProduct | undefined) => {
-    const codes = product && cards.get(cardKey(product.name))?.codes
-    return codes?.size === 1 ? codes.values().next().value!.code : undefined
-  }
+  const codesOf = (product: MatchProduct | undefined) =>
+    [...(product && cards.get(cardKey(product.name))?.codes.values()) ?? []].map(({ code }) => code)
+  const isNext = (code: Code, next: Code) =>
+    code.prefix === next.prefix && code.region === next.region && code.number + 1 === next.number
   const found = new Map<number, string>()
   expansion.products.forEach((product, index, products) => {
     const codes = cards.get(cardKey(product.name))?.codes
@@ -343,11 +343,20 @@ function productCodes(expansion: Expansion, cards: Map<string, CardInExpansion>)
     if (!codes || codes.size < 2 || expansion.cards.get(cardKey(product.name))!.length < codes.size) {
       return
     }
-    const before = single(products[index - 1])
-    const after = single(products[index + 1])
-    const fitting = [...codes].filter(([, { code }]) =>
-      (before && before.prefix === code.prefix && before.region === code.region && before.number === code.number - 1)
-      || (after && after.prefix === code.prefix && after.region === code.region && after.number === code.number + 1))
+    // The regions of an early set repeat the numbers: productRegions has them.
+    if (new Set([...codes.values()].map(({ code }) => code.region).filter(region => PRINT_REGIONS.includes(region))).size > 1) {
+      return
+    }
+    // Where one rarity ends and the next begins, 105 stands next to 1: one
+    // neighbour says 106, the other 1, and neither counts.
+    const before = codesOf(products[index - 1])
+    const after = codesOf(products[index + 1])
+    const entries = [...codes]
+    const [some = [], others = some] = [
+      entries.filter(([, { code }]) => before.some(other => isNext(other, code))),
+      entries.filter(([, { code }]) => after.some(other => isNext(code, other))),
+    ].filter(fits => fits.length > 0)
+    const fitting = some.filter(entry => others.includes(entry))
     if (fitting.length === 1) {
       found.set(product.id, fitting[0]![0])
     }
@@ -358,8 +367,11 @@ function productCodes(expansion: Expansion, cards: Map<string, CardInExpansion>)
 // How dear a rarity is next to the others of the same card in the same set.
 // Only pairs for which the measurements in ADR 0043 hold are compared:
 // Super, Ultra and Secret Rares are not told apart by price.
+// The foil versions of a battle pack (Starfoil, Mosaic, …) are dearer than the
+// Common or Rare they are a version of, and cost less than some Super Rares.
+const FOIL = 2
 const LEVELS: Record<string, number> = {
-  c: 0, sfr: 1, msr: 1, shr: 1, dnpr: 1, r: 2, sr: 3, ur: 3, scr: 3, pscr: 3, gur: 3,
+  c: 0, r: 1, sfr: FOIL, msr: FOIL, shr: FOIL, dnpr: FOIL, sr: 3, ur: 3, scr: 3, pscr: 3, gur: 3,
   utr: 5, cr: 5, plscr: 5, gr: 6, str: 6, qcscr: 6, gmr: 7,
 }
 
@@ -367,8 +379,7 @@ const LEVELS: Record<string, number> = {
 function dearer(a: string, b: string): boolean {
   const low = LEVELS[a]
   const high = LEVELS[b]
-  // Foil versions of commons (Starfoil, Mosaic, …) cost about as much as rares.
-  return low !== undefined && high !== undefined && high > low && !(low === 1 || (low === 2 && high === 1))
+  return low !== undefined && high !== undefined && high > low && low !== FOIL
 }
 
 type Assigned = Map<number, string>
@@ -412,7 +423,7 @@ function layoutFor(rarities: Set<string>): string[][] | undefined {
   const layout = LAYOUT.map(slot => slot.filter(rarity => rarities.has(rarity)))
   const complete = layout.every((slot, index) => index === LAYOUT_TOP ? slot.length <= 1 : slot.length > 0)
   const slots = layout.filter(slot => slot.length > 0)
-  return complete && new Set(slots.flat()).size === rarities.size ? slots : undefined
+  return complete && slots.length === rarities.size && new Set(slots.flat()).size === rarities.size ? slots : undefined
 }
 
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0
@@ -434,24 +445,27 @@ interface Pair { ids: number[], low: string, special: string, byPrice: Assigned 
 const MIN_ORDER_VOTES = 8
 const ORDER_AGREEMENT = 0.95
 
+const pairKey = ({ low, special }: Pair) => `${low}|${special}`
+
 /**
- * Per special rarity: whether its products come before or after the others in
- * this expansion, when the prices of its cards agree on it. Then it holds for
- * the cards whose prices don't show it, too.
+ * Per two rarities: whether the special one comes first or last in this
+ * expansion, when the prices of its cards agree on it. Then it holds for the
+ * cards whose prices don't show it, too. Battle Pack 2 has the Mosaic Rare
+ * after a Common, but before a Rare.
  */
 function idOrder(pairs: Pair[]): Map<string, 'first' | 'last'> {
   const votes = new Map<string, { first: number, last: number }>()
-  for (const { ids, special, byPrice } of pairs) {
-    if (byPrice.size === 2) {
-      const count = votes.get(special) ?? { first: 0, last: 0 }
-      count[byPrice.get(ids[0]!) === special ? 'first' : 'last'] += 1
-      votes.set(special, count)
+  for (const pair of pairs) {
+    if (pair.byPrice.size === 2) {
+      const count = votes.get(pairKey(pair)) ?? { first: 0, last: 0 }
+      count[pair.byPrice.get(pair.ids[0]!) === pair.special ? 'first' : 'last'] += 1
+      votes.set(pairKey(pair), count)
     }
   }
   const order = new Map<string, 'first' | 'last'>()
-  for (const [special, { first, last }] of votes) {
+  for (const [key, { first, last }] of votes) {
     if (first + last >= MIN_ORDER_VOTES && Math.max(first, last) / (first + last) >= ORDER_AGREEMENT) {
-      order.set(special, first > last ? 'first' : 'last')
+      order.set(key, first > last ? 'first' : 'last')
     }
   }
   return order
@@ -462,7 +476,7 @@ function asPair(ids: number[], rarities: string[], priceOf: (id: number) => numb
   if (ids.length !== 2 || rarities.length !== 2) {
     return undefined
   }
-  const isSpecial = (rarity: string) => LEVELS[rarity] === 1 || (LEVELS[rarity] ?? 0) >= 5
+  const isSpecial = (rarity: string) => LEVELS[rarity] === FOIL || (LEVELS[rarity] ?? 0) >= 5
   const [low, special] = [...rarities].sort((a, b) => Number(isSpecial(a)) - Number(isSpecial(b)))
   return !isSpecial(low!) && isSpecial(special!)
     ? { ids, low: low!, special: special!, byPrice: assignByPrice(ids, rarities, priceOf) }
@@ -475,23 +489,48 @@ interface Slot { cardId: number, setCode: string, rarities: Set<string>, unknown
 function slotsOf(expansion: Expansion, cards: Map<string, CardInExpansion>): Slot[] {
   const regionOf = productRegions(expansion, cards)
   const codeOf = productCodes(expansion, cards)
+  const formats = new Map<string, number>()
+  for (const { codes } of cards.values()) {
+    for (const setCode of codes.keys()) {
+      formats.set(formatOf(setCode), (formats.get(formatOf(setCode)) ?? 0) + 1)
+    }
+  }
+  const usualFormat = [...formats].sort((a, b) => b[1] - a[1])[0]?.[0]
   const slots: Slot[] = []
   for (const [key, { codes }] of cards) {
     const ids = expansion.cards.get(key) ?? []
-    const wanted = [...codes.values()].reduce((sum, { rarities }) => sum + rarities.size, 0)
+    // How many products a set code has when Cardmarket has all of them.
+    const printsOf = (rarities: Set<string>) => expansion.id in SINGLE_PRINT_EXPANSIONS ? 1 : rarities.size
+    const wanted = [...codes.values()].reduce((sum, { rarities }) => sum + printsOf(rarities), 0)
+    const ofCard: Slot[] = []
     for (const [setCode, { cardId, code, rarities, unknownRarity }] of codes) {
       const ofRegion = ids.filter(id => regionOf.get(id) === code.region)
       const own = ids.filter(id => codeOf.get(id) === setCode)
       let left = ofRegion.length > 0
         ? ofRegion
         : ids.filter(id => (regionOf.get(id) ?? code.region) === code.region && (codeOf.get(id) ?? setCode) === setCode)
-      if (ids.length === wanted && own.length === rarities.size) {
+      if (ids.length === wanted && own.length === printsOf(rarities)) {
         left = own
       }
-      slots.push({ cardId, setCode, rarities, unknownRarity, ids: left })
+      ofCard.push({ cardId, setCode, rarities, unknownRarity, ids: left })
     }
+    slots.push(...expansion.id in SINGLE_PRINT_EXPANSIONS ? ofCard : withoutConflicts(ofCard, usualFormat))
   }
   return slots
+}
+
+const formatOf = (setCode: string) => setCode.replace(/\d+$/, digits => '#'.repeat(digits.length))
+
+/**
+ * One product for "DB1-EN083" in Super and "DB46" in Common would show the
+ * price of one for the other. The code written like the others of the set
+ * keeps it; if that doesn't settle it, none does.
+ */
+function withoutConflicts(slots: Slot[], usualFormat: string | undefined): Slot[] {
+  const conflicts = ({ ids }: Slot, among: Slot[]) =>
+    new Set(among.filter(other => other.ids.every(id => ids.includes(id))).flatMap(({ rarities }) => [...rarities])).size > ids.length
+  const usual = slots.filter(({ setCode }) => formatOf(setCode) === usualFormat)
+  return slots.filter(slot => !conflicts(slot, slots) || (usual.includes(slot) && !conflicts(slot, usual)))
 }
 
 function candidatesOf(expansion: Expansion, cards: Map<string, CardInExpansion>, priceOf: (id: number) => number | null, runs: RunOverride[]): PriceCandidate[] {
@@ -526,8 +565,8 @@ function candidatesOf(expansion: Expansion, cards: Map<string, CardInExpansion>,
       rarities.forEach(rarity => add(rarity, own, own.length === 1 && rarities.length === 1 ? 'order' : 'range'))
       continue
     }
-    if (ids.length === 1 && expansion.id in SINGLE_PRINT_EXPANSIONS) {
-      rarities.forEach(rarity => add(rarity, ids, 'only'))
+    if (expansion.id in SINGLE_PRINT_EXPANSIONS) {
+      rarities.forEach(rarity => add(rarity, ids, ids.length === 1 ? 'only' : 'range'))
       continue
     }
     // Fewer products than rarities: one of them would show another's price.
@@ -550,7 +589,7 @@ function candidatesOf(expansion: Expansion, cards: Map<string, CardInExpansion>,
       }
       let assigned = pair?.byPrice ?? assignByPrice(ids, rarities, priceOf)
       let rule: MatchRule = 'price'
-      const place = pair && order.get(pair.special)
+      const place = pair && order.get(pairKey(pair))
       if (pair && place) {
         const byOrder: Assigned = new Map(place === 'last'
           ? [[ids[0]!, pair.low], [ids[1]!, pair.special]]

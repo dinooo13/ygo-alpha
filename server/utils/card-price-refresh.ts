@@ -16,17 +16,17 @@ const READ_CHUNK_SIZE = 2000
 export interface PriceLimits {
   singles: number
   sealed: number
-  /** Share of the products that have a price. */
+  /** Share of the singles that have a price. */
   priced: number
-  /** Share of the last download's products there have to be again. */
+  /** Share of what the last download held that has to be there again. */
   ofLast: number
 }
 
 /**
  * What a download must at least hold; in December 2026 it is 88,482 singles,
- * 2,439 sealed products and a price for 97 % of the singles.
+ * 2,439 sealed products and a price for 89 % of the singles.
  */
-export const PRICE_LIMITS: PriceLimits = { singles: 50_000, sealed: 1000, priced: 0.5, ofLast: 0.9 }
+export const PRICE_LIMITS: PriceLimits = { singles: 75_000, sealed: 2000, priced: 0.8, ofLast: 0.9 }
 
 export interface CardPriceRefreshOptions {
   fetchFile?: FetchFile
@@ -61,9 +61,9 @@ async function loggedRefresh(db: Db, options: CardPriceRefreshOptions): Promise<
     db.update(cardPriceUpdate).set({ ...values, finishedAt: new Date() }).where(eq(cardPriceUpdate.id, run.id)).run()
   try {
     const data = await downloadCardmarket(options.fetchFile)
-    assertPlausible(data, options.limits ?? PRICE_LIMITS, lastSuccess(db))
+    const counts = assertPlausible(data, options.limits ?? PRICE_LIMITS, lastSuccess(db))
     const result = await matchAndStore(db, data)
-    finish({ status: 'success', priceDate: data.priceDate, productCount: data.products.length })
+    finish({ status: 'success', priceDate: data.priceDate, ...counts })
     return result
   }
   catch (error) {
@@ -86,29 +86,34 @@ function assertPlausible(
   const refuse = (reason: string) => {
     throw new Error(`The download looks wrong, the old prices stay: ${reason}`)
   }
-  if (products.length < Math.max(limits.singles, limits.ofLast * (last?.productCount ?? 0))) {
-    refuse(`only ${products.length} singles${last?.productCount ? `, ${last.productCount} last time` : ''}`)
+  const atLeast = (count: number, limit: number, before: number | null | undefined, what: string) => {
+    if (count < Math.max(limit, limits.ofLast * (before ?? 0))) {
+      refuse(`only ${count} ${what}${before ? `, ${before} last time` : ''}`)
+    }
   }
-  if (sealed.length < limits.sealed) {
-    refuse(`only ${sealed.length} sealed products`)
-  }
-  const priced = products.filter(({ id }) => trendCents.has(id)).length
-  if (priced < limits.priced * products.length) {
-    refuse(`only ${priced} of ${products.length} singles have a price`)
-  }
+  const pricedCount = products.filter(({ id }) => trendCents.has(id)).length
+  atLeast(products.length, limits.singles, last?.singleCount, 'singles')
+  atLeast(pricedCount, limits.priced * products.length, last?.pricedCount, `of ${products.length} singles have a price`)
+  atLeast(sealed.length, limits.sealed, last?.sealedCount, 'sealed products')
   if (!/^\d{4}-\d{2}-\d{2}$/.test(priceDate)) {
     refuse(`"${priceDate}" is not a date`)
   }
   if (last?.priceDate && priceDate < last.priceDate) {
     refuse(`the prices are from ${priceDate}, older than the ones from ${last.priceDate}`)
   }
+  return { singleCount: products.length, pricedCount, sealedCount: sealed.length }
 }
 
 async function matchAndStore(db: Db, data: CardmarketData): Promise<CardPriceRefreshResult> {
   const { candidates } = await matchCardmarketProducts(await loadPrintings(db), data.products, data.sealed)
-  const prices = await storePrices(db, candidates, data.trendCents)
+  // The old candidates need the old prices until the new ones are in.
+  const { count, gone } = await storePrices(db, candidates, data.trendCents)
   await storeCandidates(db, candidates)
-  return { priceDate: data.priceDate, prices, setCodes: new Set(candidates.map(({ setCode }) => setCode)).size }
+  for (const chunk of chunkRows(gone, CHUNK_SIZE)) {
+    db.delete(cardmarketPrice).where(inArray(cardmarketPrice.productId, chunk)).run()
+    await setImmediate()
+  }
+  return { priceDate: data.priceDate, prices: count, setCodes: new Set(candidates.map(({ setCode }) => setCode)).size }
 }
 
 async function loadPrintings(db: Db): Promise<MatchPrinting[]> {
@@ -139,8 +144,8 @@ async function loadPrintings(db: Db): Promise<MatchPrinting[]> {
   }
 }
 
-/** Writes the prices that changed and drops the ones that are gone. Returns how many there are. */
-async function storePrices(db: Db, candidates: PriceCandidate[], trendCents: Map<number, number>): Promise<number> {
+/** Writes the prices that changed. Returns how many there are, and the products that have none any more. */
+async function storePrices(db: Db, candidates: PriceCandidate[], trendCents: Map<number, number>) {
   const current = new Map<number, number>()
   for (const { productId } of candidates) {
     const cents = trendCents.get(productId)
@@ -170,11 +175,7 @@ async function storePrices(db: Db, candidates: PriceCandidate[], trendCents: Map
     }).run()
     await setImmediate()
   }
-  for (const chunk of chunkRows([...stored.keys()].filter(id => !current.has(id)), CHUNK_SIZE)) {
-    db.delete(cardmarketPrice).where(inArray(cardmarketPrice.productId, chunk)).run()
-    await setImmediate()
-  }
-  return current.size
+  return { count: current.size, gone: [...stored.keys()].filter(id => !current.has(id)) }
 }
 
 /**
