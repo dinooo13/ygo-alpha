@@ -549,11 +549,11 @@ describe('CardPrintingImage', () => {
     })
 
     // Fabian's report: only the artwork changed, and "Standardbild" was chosen.
-    // Each entry is [set code, artwork]; the first one is shown, then edited.
+    // Each entry is [set code, artwork]; one on show is edited.
     describe('inventory: keeps showing the entry that is edited', () => {
       type Entry = [setCode: string | null, artworkId: number | null]
       const standard = 46986414
-      it.each<[string, Entry[], Entry]>([
+      it.each<[string, Entry[], Entry, index?: number]>([
         ['its artwork, next to copies of which nothing is known', [['SDY-006', ALT], [null, null]], ['SDY-006', null]],
         ['its artwork, next to copies known only by theirs', [['SDY-006', null], [null, ALT]], ['SDY-006', ALT_2]],
         ['its artwork, to one another entry has', [['SDY-006', ALT], ['SDY-006', null], ['SDY-006', ALT_2]], ['SDY-006', ALT_2]],
@@ -561,9 +561,12 @@ describe('CardPrintingImage', () => {
         ['its artwork, back to the standard one', [[null, ALT], ['SDY-006', null]], [null, null]],
         ['its artwork, without a printing', [[null, ALT], ['SDY-006', null], [null, ALT_2]], [null, ALT_2]],
         ['its printing, to none', [['LOB-005', null], ['SDY-006', null]], [null, null]],
-      ])('%s', async (_name, entries, edited) => {
-        const owned = (list: Entry[], opened: boolean) => list.map(([setCode, artworkId], index) =>
-          ({ setCode, rarity: setCode && 'ur', artworkId, rowIds: [`row-${index}`], focused: opened && index === 0 }))
+        ['its first printing, next to another one of which nothing is known', [[null, null], [null, null]], ['SDY-006', null], 1],
+        ['its first artwork, next to another one of which nothing is known', [[null, null], [null, null]], [null, ALT], 1],
+        ['its printing, to none, next to another one with that printing', [['LOB-005', null], ['LOB-005', null]], [null, null], 1],
+      ])('%s', async (_name, entries, edited, index = 0) => {
+        const owned = (list: Entry[], opened: boolean) => list.map(([setCode, artworkId], row) =>
+          ({ setCode, rarity: setCode && 'ur', artworkId, rowIds: [`row-${row}`], focused: opened && row === index }))
         // Opened from the entry's row, and from the gallery, where the server
         // lists it first.
         for (const opened of [true, false]) {
@@ -575,13 +578,23 @@ describe('CardPrintingImage', () => {
           })
           const shows = ([setCode, artworkId]: Entry) => expect(drawn())
             .toMatchObject({ cardNumber: setCode ?? '', artwork: `/api/catalog/artwork/${artworkId ?? standard}` })
-          shows(entries[0]!)
+          shows(entries[index]!)
 
-          await wrapper.setProps({ ownedPrintings: owned([edited, ...entries.slice(1)], opened) })
+          await wrapper.setProps({ ownedPrintings: owned(entries.map((entry, row) => row === index ? edited : entry), opened) })
           await flushPromises()
           shows(edited)
           wrapper.unmount()
         }
+      })
+
+      it('also after the user chose the standard image', async () => {
+        const plain = { ...PLAIN, rowIds: ['plain'] }
+        const sdy = { ...SDY, rowIds: ['sdy'], focused: true }
+        const { wrapper, choose } = await mountImage(inventory(sdy, plain))
+        await choose('Standardbild')
+        await wrapper.setProps({ ownedPrintings: [sdy, { ...plain, artworkId: ALT }] })
+        await flushPromises()
+        expect(drawn()).toMatchObject({ cardNumber: '', artwork: `/api/catalog/artwork/${ALT}` })
       })
     })
 
@@ -597,14 +610,16 @@ describe('CardPrintingImage', () => {
 
     it('inventory: follows the opened entry when its artwork changes, not another one', async () => {
       inEnglish()
-      const { wrapper, image } = await mountImage(inventory({ ...PLAIN, focused: true }))
+      const opened = { ...PLAIN, rowIds: ['opened'], focused: true }
+      const other = { ...PLAIN, rowIds: ['other'], artworkId: ALT_2 }
+      const { wrapper, image } = await mountImage(inventory(opened))
       expect(image().src).toBe(STANDARD)
 
-      await wrapper.setProps({ ownedPrintings: [{ ...PLAIN, artworkId: ALT, focused: true }] })
+      await wrapper.setProps({ ownedPrintings: [{ ...opened, artworkId: ALT }] })
       expect(image().src).toBe(scan(ALT))
-      await wrapper.setProps({ ownedPrintings: [{ ...PLAIN, focused: true }, { ...PLAIN, artworkId: ALT_2 }] })
+      await wrapper.setProps({ ownedPrintings: [opened, other] })
       expect(image().src).toBe(STANDARD)
-      await wrapper.setProps({ ownedPrintings: [{ ...PLAIN, artworkId: ALT, focused: true }, { ...PLAIN, artworkId: ALT_2 }] })
+      await wrapper.setProps({ ownedPrintings: [{ ...opened, artworkId: ALT }, other] })
       expect(image().src).toBe(scan(ALT))
     })
 

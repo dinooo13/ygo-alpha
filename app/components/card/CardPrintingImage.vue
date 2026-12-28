@@ -118,10 +118,9 @@ const printings = computed<PrintingItem[]>(() => {
   return [...byValue.values()]
 })
 
-// The preselection counts once per card, when its printings are there. Later
-// edits of the inventory rows keep the selection, unless it was the opened
-// row's or its option is gone: then it follows the row's new printing or
-// artwork.
+// The preselection counts once per card, when its printings are there. When an
+// inventory row on show is edited, the selection goes with it to its new
+// printing or artwork; other edits keep it, unless its option is gone.
 const selection = ref(STANDARD)
 const viewedArtwork = ref<number | null>(null)
 
@@ -137,19 +136,18 @@ function firstArtwork(first: Owned): number | null {
 // The option of each inventory row, by the row's id.
 const rowValues = computed(() => new Map(callerPrintings.value.flatMap(owned =>
   (owned.rowIds ?? []).map(id => [id, itemValue(owned)] as const))))
-const focusedValue = computed(() => focused.value[0] ? itemValue(focused.value[0]) : null)
 
-watch([() => props.detail, printings, focusedValue, rowValues], ([detail, list, row, rows], [oldDetail, oldList, oldRow, oldRows]) => {
+watch([() => props.detail, printings, rowValues], ([detail, list, rows], [oldDetail, oldList, oldRows]) => {
   const values = new Set([STANDARD, ...list.map(item => item.value)])
-  const followsRow = row !== null && oldRow === selection.value && row !== oldRow
-  if (detail !== oldDetail || !oldList?.length || !values.has(selection.value) || followsRow) {
-    // The first of the shown rows that is still there. Not for the opened one,
-    // which comes first anyway.
-    const shownRow = detail === oldDetail && !followsRow
-      ? [...oldRows ?? []].find(([id, value]) => value === selection.value && rows.has(id))
-      : undefined
+  const edited = detail === oldDetail
+    ? [...rows].find(([id, value]) => oldRows?.get(id) === selection.value && value !== selection.value)
+    : undefined
+  if (edited) {
+    selection.value = edited[1]
+  }
+  else if (detail !== oldDetail || !oldList?.length || !values.has(selection.value)) {
     const first = props.variant === 'deck' ? undefined : preferred.value.find(owned => values.has(itemValue(owned)))
-    selection.value = shownRow ? rows.get(shownRow[0])! : first ? itemValue(first) : STANDARD
+    selection.value = first ? itemValue(first) : STANDARD
     if (detail !== oldDetail) {
       viewedArtwork.value = first ? firstArtwork(first) : null
     }
