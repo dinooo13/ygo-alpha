@@ -332,15 +332,19 @@ function productRegions(expansion: Expansion, cards: Map<string, CardInExpansion
  * next to number 19 is 20.
  */
 function productCodes(expansion: Expansion, cards: Map<string, CardInExpansion>): Map<number, string> {
-  const codesOf = (product: MatchProduct | undefined) =>
-    [...(product && cards.get(cardKey(product.name))?.codes.values()) ?? []].map(({ code }) => code)
+  // Another product of the same card says nothing about which is which.
+  const codesOf = (product: MatchProduct | undefined, ofCard: string) => {
+    const key = product && cardKey(product.name)
+    return key === undefined || key === ofCard ? [] : [...cards.get(key)?.codes.values() ?? []].map(({ code }) => code)
+  }
   const isNext = (code: Code, next: Code) =>
     code.prefix === next.prefix && code.region === next.region && code.number + 1 === next.number
   const found = new Map<number, string>()
   expansion.products.forEach((product, index, products) => {
-    const codes = cards.get(cardKey(product.name))?.codes
+    const key = cardKey(product.name)
+    const codes = cards.get(key)?.codes
     // One product for two numbers: Cardmarket doesn't tell them apart.
-    if (!codes || codes.size < 2 || expansion.cards.get(cardKey(product.name))!.length < codes.size) {
+    if (!codes || codes.size < 2 || expansion.cards.get(key)!.length < codes.size) {
       return
     }
     // The regions of an early set repeat the numbers: productRegions has them.
@@ -349,8 +353,8 @@ function productCodes(expansion: Expansion, cards: Map<string, CardInExpansion>)
     }
     // Where one rarity ends and the next begins, 105 stands next to 1: one
     // neighbour says 106, the other 1, and neither counts.
-    const before = codesOf(products[index - 1])
-    const after = codesOf(products[index + 1])
+    const before = codesOf(products[index - 1], key)
+    const after = codesOf(products[index + 1], key)
     const entries = [...codes]
     const [some = [], others = some] = [
       entries.filter(([, { code }]) => before.some(other => isNext(other, code))),
@@ -453,22 +457,27 @@ const pairKey = ({ low, special }: Pair) => `${low}|${special}`
  * cards whose prices don't show it, too. Battle Pack 2 has the Mosaic Rare
  * after a Common, but before a Rare.
  */
-function idOrder(pairs: Pair[]): Map<string, 'first' | 'last'> {
+function idOrder(pairs: Pair[]): (pair: Pair) => 'first' | 'last' | undefined {
   const votes = new Map<string, { first: number, last: number }>()
+  const voteOf = ({ ids, special, byPrice }: Pair) =>
+    byPrice.size === 2 ? byPrice.get(ids[0]!) === special ? 'first' : 'last' : undefined
   for (const pair of pairs) {
-    if (pair.byPrice.size === 2) {
+    const vote = voteOf(pair)
+    if (vote) {
       const count = votes.get(pairKey(pair)) ?? { first: 0, last: 0 }
-      count[pair.byPrice.get(pair.ids[0]!) === pair.special ? 'first' : 'last'] += 1
+      count[vote] += 1
       votes.set(pairKey(pair), count)
     }
   }
-  const order = new Map<string, 'first' | 'last'>()
-  for (const [key, { first, last }] of votes) {
-    if (first + last >= MIN_ORDER_VOTES && Math.max(first, last) / (first + last) >= ORDER_AGREEMENT) {
-      order.set(key, first > last ? 'first' : 'last')
-    }
+  return (pair) => {
+    const { first, last } = { first: 0, last: 0, ...votes.get(pairKey(pair)) }
+    // Without its own vote: a card can't outvote the others about itself.
+    const own = voteOf(pair)
+    const others = { first: first - Number(own === 'first'), last: last - Number(own === 'last') }
+    const total = others.first + others.last
+    const place = others.first > others.last ? 'first' : 'last'
+    return total >= MIN_ORDER_VOTES && others[place] / total >= ORDER_AGREEMENT ? place : undefined
   }
-  return order
 }
 
 /** The special rarity of two, if one is: "Common / Starfoil Rare", "Ultra Rare / Starlight Rare". */
@@ -528,7 +537,7 @@ const formatOf = (setCode: string) => setCode.replace(/\d+$/, digits => '#'.repe
  */
 function withoutConflicts(slots: Slot[], usualFormat: string | undefined): Slot[] {
   const conflicts = ({ ids }: Slot, among: Slot[]) =>
-    new Set(among.filter(other => other.ids.every(id => ids.includes(id))).flatMap(({ rarities }) => [...rarities])).size > ids.length
+    new Set(among.filter(other => other.ids.length > 0 && other.ids.every(id => ids.includes(id))).flatMap(({ rarities }) => [...rarities])).size > ids.length
   const usual = slots.filter(({ setCode }) => formatOf(setCode) === usualFormat)
   return slots.filter(slot => !conflicts(slot, slots) || (usual.includes(slot) && !conflicts(slot, usual)))
 }
@@ -550,7 +559,7 @@ function candidatesOf(expansion: Expansion, cards: Map<string, CardInExpansion>,
       }
     }
   }
-  const order = idOrder([...pairs.values()])
+  const orderOf = idOrder([...pairs.values()])
   const useLayout = layoutHolds(columns)
 
   const candidates: PriceCandidate[] = []
@@ -589,7 +598,7 @@ function candidatesOf(expansion: Expansion, cards: Map<string, CardInExpansion>,
       }
       let assigned = pair?.byPrice ?? assignByPrice(ids, rarities, priceOf)
       let rule: MatchRule = 'price'
-      const place = pair && order.get(pairKey(pair))
+      const place = pair && orderOf(pair)
       if (pair && place) {
         const byOrder: Assigned = new Map(place === 'last'
           ? [[ids[0]!, pair.low], [ids[1]!, pair.special]]
