@@ -143,13 +143,20 @@ Does one card speak for its set?
   separate blocks of ids (770090–770168 and 770171–770249, 798149–798246 and
   798257–798381, 820799–820879 and 820880–820960), entered one after the
   other. A block is one rarity.
-- **RA01, RA05: very likely.** Here the seven products of a card were entered
-  together, card by card, so a single card could be the other way round. The
-  first five are in the same order for every card but one. In RA01 the prices
-  also lean to one side as clearly as in RA02. In RA05 they say nothing about
-  the last two, so there the order rests on the one card and the uniform entry.
+- **RA01: very likely.** The seven products of a card were entered together,
+  card by card, so a single card could be the other way round. But it was one
+  sitting, the third to fifth products are in the same order for every card
+  but one, and the prices of the last two lean to one side as clearly as in
+  RA02.
+- **RA05: likely.** Also card by card, and the third to fifth products are in
+  the same order for every card. But it was entered in three sittings: 15 cards
+  and then 50 on 2026-04-01, 11 on the next day. The card looked up is from the
+  second, and prices say nothing about the last two products in any of them.
+  A look at 880565 and 881205 would cover the other two: both should be the
+  Ultimate Rare. Super before Ultra Rare rests on the other sets here, too: the
+  first product is cheaper for only 40 of 76 cards (66 of 77 in RA01).
 
-The one card is Nibiru, RA01-EN015: its fifth to seventh products cost 2.81,
+The card out of order is Nibiru, RA01-EN015: its fifth to seventh products cost 2.81,
 16.71 and 2.67 €, so the Quarter Century Secret is probably the sixth. **Where
 the sixth or seventh product is dearer than the fifth, the three stay a
 range.** So do the last two in a Rarity Collection nobody has looked up.
