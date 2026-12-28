@@ -120,7 +120,7 @@ Where a rule doesn't hold, the range stays.
 Of the 12 misses of the price rule, 9 are in two expansions whose ids are in no
 clear order (Monstrous Revenge, Phantom Nightmare) and whose prices are 10 to
 100 times apart: there the price is right, and the order rule isn't used. If
-price and order contradict each other for a card, it stays a range. The order
+the price of a card contradicts the order of all others, it stays a range. The order
 is learned for each two rarities on their own: Battle Pack 2 has the Mosaic
 Rare after a Common, but before a Rare.
 
@@ -141,7 +141,7 @@ trend. Deciding rarities by trend instead of by the average changes 16 of
 ### The result
 
 Of 44,971 printings: **88.0 % exact, 11.3 % a range, 0.7 % none**. Of those
-with a rarity, 88.2 % exact. 1,012 of 1,034 sets have an expansion.
+with a rarity, 88.1 % exact. 1,012 of 1,034 sets have an expansion.
 
 ### Not used
 

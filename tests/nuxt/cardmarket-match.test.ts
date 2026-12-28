@@ -159,7 +159,8 @@ describe('which product a printing is', () => {
   })
 
   it('doesn\'t guess where the order and the prices contradict each other', async () => {
-    const many = names('Card', 26)
+    // Twelve others are enough: the card has no say about itself.
+    const many = names('Card', 13)
     const products = many.flatMap((card, i) => (i === 0 ? [40, 2] : [2, 40]).map(price => [card, price] as [string, number]))
     const { ids } = await match(ourSet('Test Set', 'TEST-EN', many, ['ur', 'str']), expansion(1, 100, products), sealed)
     expect(ids('TEST-EN001', 'ur')).toEqual([100, 101])
@@ -185,6 +186,24 @@ describe('which product a printing is', () => {
     const { ids } = await match([...ourSet('Test Set', 'TEST-EN', cards, ['ur']), stray], expansion(1, 100, cards), sealed)
     expect(ids('TEST-EN001', 'ur')).toEqual([100])
     expect(ids('TEST46', 'c')).toEqual([])
+  })
+
+  it('keeps the products of a set code when another one of the card has none', async () => {
+    const numbered = [...cards, 'Card A']
+    const ours = ourSet('Test Set', 'TEST-EN', numbered).map(printing => printing.setCode === 'TEST-EN013' ? { ...printing, rarityKey: 'sr' } : printing)
+    // Both products of card A stand in front of number 2.
+    const { ids } = await match([...ours, { ...ours[0]!, rarityKey: 'ur' }], expansion(1, 100, [['Card A', 9], 'Card B', ['Card A', 1], ...cards.slice(1)]), sealed)
+    expect(ids('TEST-EN013', 'sr')).toEqual([])
+    expect(ids('TEST-EN001', 'c')).toEqual([102])
+    expect(ids('TEST-EN001', 'ur')).toEqual([100])
+  })
+
+  it('doesn\'t take a product of the same card for a neighbour', async () => {
+    const [first, ...others] = cards
+    const ours = ourSet('Test Set', 'TEST-EN', [first!, first!, ...names('Other', 9)])
+    const { ids } = await match(ours, expansion(1, 100, [...names('Other', 9), 'Stranger', first!, first!, ...others]), sealed)
+    expect(ids('TEST-EN001', 'c')).toEqual([110, 111])
+    expect(ids('TEST-EN002', 'c')).toEqual([110, 111])
   })
 
   it('tells two numbers of one card apart by their neighbours, unless the two disagree', async () => {
