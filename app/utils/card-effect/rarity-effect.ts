@@ -74,7 +74,7 @@ const EFFECTS: Record<RarityKey, RarityEffect | null> = {
   'pgr': GOLD,
   'plr': PLATINUM,
   'plscr': PLATINUM,
-  // Millennium, parallel, Kaiba and Rush: the rarity below it.
+  // Millennium, parallel and Kaiba: the rarity below it.
   'mlr': RARE,
   'mlsr': SUPER,
   'mlur': ULTRA,

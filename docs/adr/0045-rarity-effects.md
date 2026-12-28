@@ -36,7 +36,7 @@ with nothing drawn behind them, and the dots of the Secret family are fine
    the same drawing and only changes the look.
 4. **The plain card comes first, as fast as before.** What the look needs is made
    afterwards and fades in as a whole. If anything fails, or the browser lacks
-   masks, blend modes or container units, the card stays plain.
+   masks, blend modes, container units or `@property`, the card stays plain.
 5. **One typed table** (`rarity-effect.ts`) has an entry for every rarity key, so
    a new key without one doesn't compile. A look is a foil and the metal of the
    name. Where we have no look of its own:
