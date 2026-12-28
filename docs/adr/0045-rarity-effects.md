@@ -73,7 +73,8 @@ with nothing drawn behind them, and the dots of the Secret family are fine
 - **Drawing the look into the image file.** It couldn't follow the light, and
   every rarity would be another file.
 - **A worker for the engraving.** It would take the 0.25 s off the main thread
-  completely. Slices were enough: we measured no task above 50 ms.
+  completely. Slices were enough: in the built app the look adds at most one task
+  of about 50 ms. The drawing itself has one of about 120 ms.
 - **The name from the difference of two drawings in two colours,** as on the test
   page: twice the work, and only as sharp as the picture.
 
