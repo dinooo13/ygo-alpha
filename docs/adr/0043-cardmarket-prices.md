@@ -112,7 +112,7 @@ Where a rule doesn't hold, the range stays.
 | The same for Common and Ultra Rare, Rare and Super Rare, Platinum and Quarter Century Secret Rare | their order of ids within an expansion | 458 of 458 cards |
 | The same for Common and Secret Rare (Speed Duel boxes) | their ids | 80 of 92 cards in the usual order; in the other 12 the Secret Rares stand in a block of their own |
 | **Order:** where the prices of at least 8 cards of an expansion with the same two rarities agree by 95 % on which was entered first, that also holds for its cards with closer prices | the same comparison, the card itself left out | as the first row |
-| **Rarity Collections:** seven products per card, entered as Super, Ultra, Secret, Platinum Secret, Quarter Century Secret (Starlight in RA05), then Ultimate and Collector's | the fifth is the dearest of the seven; in RA03 the five cards without a Quarter Century Secret are missing from exactly the fifth block | 353 of 362 cards |
+| **Rarity Collections:** seven products per card, entered as Super, Ultra, Secret, Platinum Secret, Quarter Century Secret (Starlight in RA05), then Collector's and Ultimate in the order of the set (below) | the fifth is the dearest of the seven; in RA03 the five cards without a Quarter Century Secret are missing from exactly the fifth block | 364 of 365 cards |
 | **Region of an early set:** a run of products with exactly the cards of one region, LOB-E's 103 of 126 | an exact list match, no measurement needed | LOB-E, SDY-E, SDK-E, MRL-### |
 | **Number:** a card that is in a set twice has its products next to those of the numbers before and after | the neighbour before against the neighbour after; if they disagree, the rule isn't used | 107 of 108 products |
 | **Movie Pack versions:** four runs of products | their dates against the release dates | all four |
@@ -125,15 +125,43 @@ stays a range (PHNI-EN051, SOI-EN011, DOOD-EN051, HAC1-EN020). The order is
 learned for each two rarities on their own: Battle Pack 2 has the Mosaic Rare
 after a Common, but before a Rare.
 
+**Collector's and Ultimate Rare in the Rarity Collections** cost about the
+same, so their order comes from Cardmarket's product pages. One card per set
+was looked up by hand on 2026-12-28 (`RARITY_COLLECTION_ORDER`):
+
+| Set | Card | Its sixth product | So the last two are | 6th cheaper than the 7th |
+| --- | --- | --- | --- | --- |
+| RA01 | Ash Blossom & Joyous Spring | 741207: Collector's Rare | Collector's, Ultimate | 64 of 76 |
+| RA02 | Red-Eyes Dark Dragoon | 770110: Collector's Rare | Collector's, Ultimate | 63 of 77 |
+| RA03 | Triple Tactics Thrust | 798239: Collector's Rare | Collector's, Ultimate | 48 of 64 |
+| RA04 | Ash Blossom & Joyous Spring | 820818: Collector's Rare | Collector's, Ultimate | 50 of 72 |
+| RA05 | Primite Dragon Ether Beryl | 880877: Ultimate Rare | Ultimate, Collector's | 35 of 76 |
+
+Does one card speak for its set?
+
+- **RA02, RA03, RA04: yes.** The sixth and the seventh products are two
+  separate blocks of ids (770090–770168 and 770171–770249, 798149–798246 and
+  798257–798381, 820799–820879 and 820880–820960), entered one after the
+  other. A block is one rarity.
+- **RA01, RA05: very likely.** Here the seven products of a card were entered
+  together, card by card, so a single card could be the other way round. The
+  first five are in the same order for every card but one. In RA01 the prices
+  also lean to one side as clearly as in RA02. In RA05 they say nothing about
+  the last two, so there the order rests on the one card and the uniform entry.
+
+The one card is Nibiru, RA01-EN015: its fifth to seventh products cost 2.81,
+16.71 and 2.67 €, so the Quarter Century Secret is probably the sixth. **Where
+the sixth or seventh product is dearer than the fifth, the three stay a
+range.** So do the last two in a Rarity Collection nobody has looked up.
+
 **A rarity never borrows a price.** With fewer products than rarities a card
 has no price. That also holds across two set codes of one card: the catalog
 lists "DB46" as a Common next to "DB1-EN083", and Cardmarket has one product.
 The code written like the rest of the set keeps it.
 
 **Not decided, a range on purpose:** Super, Ultra and Secret Rare of the same
-card (their prices aren't in a fixed order), Ultimate and Collector's Rare in
-the Rarity Collections, several artworks in one rarity (LCKC-EN001), and the
-early sets whose products have no provable region.
+card (their prices aren't in a fixed order), several artworks in one rarity
+(LCKC-EN001), and the early sets whose products have no provable region.
 
 **The 30-day average decides, the trend is shown.** One odd sale moves the
 trend. Deciding rarities by trend instead of by the average changes 16 of
@@ -141,8 +169,8 @@ trend. Deciding rarities by trend instead of by the average changes 16 of
 
 ### The result
 
-Of 44,971 printings: **88.0 % exact, 11.3 % a range, 0.7 % none**. Of those
-with a rarity, 88.1 % exact. 1,012 of 1,034 sets have an expansion.
+Of 44,971 printings: **89.7 % exact, 9.6 % a range, 0.7 % none**. Of those
+with a rarity, 89.8 % exact. 1,012 of 1,034 sets have an expansion.
 
 ### Not used
 
