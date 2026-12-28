@@ -25,6 +25,7 @@ interface Row {
   rarity?: string | null
   artworkId?: number | null
   artworkDropped?: boolean
+  price?: { cents: number, from: boolean } | null
 }
 
 // The card's set codes (`GET /api/catalog/cards/:id/printings`, ADR 0034).
@@ -74,6 +75,7 @@ function fakeServer(initial: Row[], artworks: number[] = [CARD_ID]) {
           artworkId: row.artworkId ?? null,
         })),
         total: rows.length,
+        priceDate: rows.some(row => row.price) ? '2026-12-28' : null,
       }
     }
     calls.push({ url, method, body: options.body })
@@ -175,6 +177,40 @@ afterEach(async () => {
   await setTestLocale('de')
 })
 enableAutoUnmount(afterEach)
+
+describe('the price of a stack (ADR 0043)', () => {
+  it('stands with its row, for one copy, with the source and the day of the prices', async () => {
+    const { component } = await mountEditor([
+      { id: 'r-exact', collectionId: 'col-1', quantity: 3, note: null, ...LOB, price: { cents: 1234, from: false } },
+      { id: 'r-range', collectionId: 'col-2', quantity: 1, note: null, ...SDY, price: { cents: 859, from: true } },
+      { id: 'r-none', collectionId: null, quantity: 1, note: null, ...UNKNOWN, price: null },
+    ])
+    const price = (id: string) => component.find(`[data-row-id="${id}"] [data-testid="stack-price"]`)
+    expect(price('r-exact').text()).toMatch(/^Preis pro Karte:\s+12,34\s€$/)
+    expect(price('r-range').text()).toMatch(/ab 8,59\s€$/)
+    expect(price('r-none').exists()).toBe(false)
+    expect(component.text()).toContain('Trendpreise von Cardmarket, 28.12.2026')
+    expect(component.find('a[href="https://www.cardmarket.com/de/YuGiOh"]').exists()).toBe(true)
+  })
+
+  it('goes with the old printing until the new one is saved', async () => {
+    const { component, server } = await mountEditor([
+      { id: 'r-1', collectionId: 'col-1', quantity: 1, note: null, ...LOB, price: { cents: 1234, from: false } },
+    ])
+    server.state.hold = true
+    component.findComponent({ name: 'InventoryPrintingSelect' }).vm.$emit('update:modelValue', SDY)
+    await flushPromises()
+    expect(component.find('[data-testid="stack-price"]').exists()).toBe(false)
+    server.release()
+    await flushPromises()
+    expect(component.find('[data-testid="stack-price"]').exists()).toBe(true)
+  })
+
+  it('says nothing about prices where there are none', async () => {
+    const { component } = await mountEditor([{ id: 'r-1', collectionId: 'col-1', quantity: 1, note: null, ...LOB }])
+    expect(component.text()).not.toMatch(/€|Preis|Cardmarket/)
+  })
+})
 
 describe('InventoryOwnedCardEditor', () => {
   it('loads the card\'s rows and sorts them: no collection first, then by name', async () => {

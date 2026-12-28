@@ -1052,14 +1052,13 @@ describe('deck editor card overlay', () => {
         linkMarkers: null,
         typeLine: null,
         banlistInfo: null,
-        cardPrices: null,
         tcgDate: '2002-03-08',
         ocgDate: null,
         ygoprodeckUrl: null,
         retired: false,
         replacedById: null,
       },
-      printings: [{ setCode: 'LOB-005', setName: 'Legend of Blue Eyes White Dragon', rarity: 'Ultra Rare', price: null }],
+      printings: [{ setCode: 'LOB-005', setName: 'Legend of Blue Eyes White Dragon', rarity: 'Ultra Rare' }],
       images: [],
     }
   }
@@ -2013,7 +2012,6 @@ describe('deck editor wishlist and inventory (#178)', () => {
         linkMarkers: null,
         typeLine: null,
         banlistInfo: null,
-        cardPrices: null,
         tcgDate: null,
         ocgDate: null,
         ygoprodeckUrl: null,

@@ -1,3 +1,4 @@
+import type { CopiesValue } from '~~/shared/card-price'
 import type { Visibility } from '~~/shared/sharing'
 
 export interface CollectionItem {
@@ -6,11 +7,18 @@ export interface CollectionItem {
   description: string | null
   cardCount: number
   visibility: Visibility
+  /** What its copies are worth (ADR 0043); null while prices are off or it is empty. */
+  value?: CopiesValue | null
 }
 
 export interface CollectionsResponse {
   items: CollectionItem[]
   allCount: number
+  /** The day of the prices (`YYYY-MM-DD`); null while prices are off. */
+  priceDate?: string | null
+  allValue?: CopiesValue | null
+  /** The copies in no collection. */
+  unassignedValue?: CopiesValue | null
 }
 
 /**

@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CatalogRefreshResult } from '../../server/utils/catalog-refresh'
-import { nextOccurrence, parseTimeOfDay, startCatalogSchedule } from '../../server/utils/catalog-schedule'
+import { nextOccurrence, parseTimeOfDay, startDailyUpdate } from '../../server/utils/daily-update'
 
 const HOUR = 3_600_000
-const result = { cardCount: 14, translations: { status: 'success', rows: 9 } } as CatalogRefreshResult
+
+function start(setting: string, update: () => Promise<string>) {
+  return startDailyUpdate({ tag: '[catalog]', variable: 'NUXT_CATALOG_SYNC_TIME', setting, update })
+}
 
 describe('parseTimeOfDay', () => {
   it.each([
@@ -28,7 +30,7 @@ describe('nextOccurrence', () => {
   })
 })
 
-describe('startCatalogSchedule', () => {
+describe('startDailyUpdate', () => {
   let stop = () => {}
 
   beforeEach(() => {
@@ -44,14 +46,14 @@ describe('startCatalogSchedule', () => {
   })
 
   it('updates once a day at the set time and logs the result', async () => {
-    const update = vi.fn(async () => result)
-    stop = startCatalogSchedule('04:00', update)
+    const update = vi.fn(async () => '14 cards synced')
+    stop = start('04:00', update)
 
     await vi.advanceTimersByTimeAsync(5.4 * HOUR)
     expect(update).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(0.1 * HOUR)
     expect(update).toHaveBeenCalledOnce()
-    expect(console.log).toHaveBeenLastCalledWith('[catalog] Automatic update finished: 14 cards and 9 German card texts synced')
+    expect(console.log).toHaveBeenLastCalledWith('[catalog] Automatic update finished: 14 cards synced')
     await vi.advanceTimersByTimeAsync(23.9 * HOUR)
     expect(update).toHaveBeenCalledOnce()
     await vi.advanceTimersByTimeAsync(0.1 * HOUR)
@@ -59,10 +61,10 @@ describe('startCatalogSchedule', () => {
   })
 
   it('logs a failed update and tries again the next day', async () => {
-    const update = vi.fn(async (): Promise<CatalogRefreshResult> => {
+    const update = vi.fn(async (): Promise<string> => {
       throw new Error('YGOPRODeck down')
     })
-    stop = startCatalogSchedule('04:00', update)
+    stop = start('04:00', update)
 
     await vi.advanceTimersByTimeAsync(6 * HOUR)
     expect(update).toHaveBeenCalledOnce()
@@ -72,8 +74,8 @@ describe('startCatalogSchedule', () => {
   })
 
   it('is off without a time, silently', async () => {
-    const update = vi.fn(async () => result)
-    stop = startCatalogSchedule('', update)
+    const update = vi.fn(async () => '14 cards synced')
+    stop = start('', update)
     await vi.advanceTimersByTimeAsync(48 * HOUR)
     expect(update).not.toHaveBeenCalled()
     expect(console.log).not.toHaveBeenCalled()
@@ -81,8 +83,8 @@ describe('startCatalogSchedule', () => {
   })
 
   it('reports an invalid time and stays off', async () => {
-    const update = vi.fn(async () => result)
-    stop = startCatalogSchedule('25:00', update)
+    const update = vi.fn(async () => '14 cards synced')
+    stop = start('25:00', update)
     await vi.advanceTimersByTimeAsync(48 * HOUR)
     expect(update).not.toHaveBeenCalled()
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining('NUXT_CATALOG_SYNC_TIME is "25:00"'))

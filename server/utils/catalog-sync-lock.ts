@@ -1,46 +1,14 @@
-import Database from 'better-sqlite3'
-import { createError } from 'h3'
 import type { useDb } from '../db'
-
-type Db = ReturnType<typeof useDb>
+import { withUpdateLock } from './update-lock'
 
 /**
  * Runs a catalog update while holding the update lock, or refuses with 409
  * `catalog_sync_running` while another one holds it (ADR 0040).
- *
- * The lock is an exclusive SQLite lock on an empty file next to the database,
- * so it also covers another process on the same database. The operating system
- * drops it when its process ends, however that happens: an update that was
- * killed never blocks the next one. The file itself stays and means nothing.
  */
-export async function withCatalogSyncLock<T>(db: Db, update: () => Promise<T>): Promise<T> {
-  const lock = acquireLock(db.$client)
-  try {
-    return await update()
-  }
-  finally {
-    lock.close()
-  }
-}
-
-function acquireLock(database: Database.Database): Database.Database {
-  // An in-memory database (tests) has no other process to keep out.
-  // The short wait settles a tie: without it, two that start at the same
-  // instant can refuse each other.
-  const lock = new Database(database.memory ? ':memory:' : `${database.name}.sync-lock`, { timeout: 100 })
-  try {
-    lock.exec('BEGIN EXCLUSIVE')
-    return lock
-  }
-  catch (error) {
-    lock.close()
-    if (error instanceof Database.SqliteError && error.code === 'SQLITE_BUSY') {
-      throw createError({
-        statusCode: 409,
-        statusMessage: 'A catalog update is already running',
-        data: { code: 'catalog_sync_running' },
-      })
-    }
-    throw error
-  }
+export async function withCatalogSyncLock<T>(db: ReturnType<typeof useDb>, update: () => Promise<T>): Promise<T> {
+  return await withUpdateLock(db, {
+    suffix: '.sync-lock',
+    code: 'catalog_sync_running',
+    message: 'A catalog update is already running',
+  }, update)
 }

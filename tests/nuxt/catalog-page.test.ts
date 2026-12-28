@@ -70,7 +70,7 @@ afterEach(async () => {
   await setTestLocale('de')
 })
 
-function cardDetail(overrides: { nameDe?: string | null, descDe?: string | null } = {}, printings: Array<{ setCode: string, setName: string, rarity: string | null, price: string | null }> = []) {
+function cardDetail(overrides: { nameDe?: string | null, descDe?: string | null } = {}, printings: Array<{ setCode: string, setName: string, rarity: string | null }> = []) {
   return {
     card: {
       id: 1,
@@ -91,7 +91,6 @@ function cardDetail(overrides: { nameDe?: string | null, descDe?: string | null 
       linkMarkers: null,
       typeLine: null,
       banlistInfo: null,
-      cardPrices: null,
       tcgDate: null,
       ocgDate: null,
       ygoprodeckUrl: null,
@@ -612,7 +611,7 @@ describe('catalog page', () => {
   })
 
   it('shows the printings and the actions in the detail; "Zum Inventar" opens the add dialog on top (#88)', async () => {
-    await openDetail(cardDetail({}, [{ setCode: 'LOB-001', setName: 'Legend of Blue Eyes White Dragon', rarity: 'Ultra Rare', price: null }]))
+    await openDetail(cardDetail({}, [{ setCode: 'LOB-001', setName: 'Legend of Blue Eyes White Dragon', rarity: 'Ultra Rare' }]))
 
     const dialog = body().find('[role="dialog"]')
     expect(dialog.find('h2').text()).toBe('Blauäugiger w. Drache')

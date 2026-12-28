@@ -38,6 +38,11 @@ const percent = {
   maximumFractionDigits: 0,
 } as const
 
+const euro = {
+  style: 'currency',
+  currency: 'EUR',
+} as const
+
 export default defineI18nConfig(() => ({
   fallbackLocale: 'de',
   datetimeFormats: {
@@ -45,7 +50,7 @@ export default defineI18nConfig(() => ({
     en: { dateTime, date, weekdayTime, dayMonthTime: dayMonthTime.en },
   },
   numberFormats: {
-    de: { integer, percent },
-    en: { integer, percent },
+    de: { integer, percent, euro },
+    en: { integer, percent, euro },
   },
 }))

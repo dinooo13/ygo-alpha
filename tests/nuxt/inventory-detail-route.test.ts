@@ -64,7 +64,6 @@ function stubOverlayFetch() {
           linkMarkers: null,
           typeLine: null,
           banlistInfo: null,
-          cardPrices: null,
           tcgDate: null,
           ocgDate: null,
           ygoprodeckUrl: null,

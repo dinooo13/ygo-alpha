@@ -46,6 +46,14 @@
       "emptyCollection": "Noch keine Karten in dieser Sammlung",
       "empty": "Keine Karten im Inventar"
     },
+    "price": {
+      "from": "ab {price}",
+      "perCard": "Preis pro Karte",
+      "value": "Wert",
+      "unpriced": "{count} Karte ohne Preis | {count} Karten ohne Preis",
+      "source": "Trendpreise von {cardmarket}, {date}",
+      "sourceLink": "Cardmarket, öffnet in neuem Tab"
+    },
     "breakdown": {
       "toggle": "Aufschlüsselung",
       "entry": "{name} ×{count}",

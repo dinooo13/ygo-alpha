@@ -9,7 +9,7 @@
  *   (− / input / +; 0 asks to remove the row), a remove button, the printing
  *   (set code and rarity, each optional; picking a printing the collection
  *   already holds merges too), the artwork of a card with several (the same
- *   way) and the note (explicit save).
+ *   way), the price of one copy (ADR 0043) and the note (explicit save).
  * - "Zu Sammlung hinzufügen" adds one copy to a collection the card isn't in
  *   yet; it stays when the last row is gone, so the card can come back.
  * - The rows come from `GET /api/inventory?catalogCardId=`. They are sorted
@@ -23,6 +23,7 @@
  *   `LayoutSaveStatus` in the heading shows "Speichert…", then "Gespeichert"
  *   for a moment (#197).
  */
+import type { CardPrice } from '~~/shared/card-price'
 import { printingLabel } from '~~/shared/printing'
 import type { StackPrinting } from '~~/shared/printing'
 import type { OwnedPrinting } from '~/utils/card-detail'
@@ -39,6 +40,8 @@ interface OwnedRow {
   artworkDropped: boolean
   quantity: number
   note: string | null
+  /** What one copy costs (ADR 0043); null = no price. */
+  price: CardPrice | null
 }
 
 interface OwnedRowResponse {
@@ -50,6 +53,7 @@ interface OwnedRowResponse {
   artworkDropped?: boolean
   quantity: number
   note: string | null
+  price?: CardPrice | null
 }
 
 interface CollectionOption {
@@ -83,7 +87,10 @@ const apiError = useApiError()
 const { confirm } = useConfirm()
 const toast = useToast()
 
+const { priceText } = useCardPrice()
+
 const rows = ref<OwnedRow[]>([])
+const priceDate = ref<string | null>(null)
 const loadState = ref<'loading' | 'ready' | 'error'>('loading')
 const errorMessage = ref('')
 const liveMessage = ref('')
@@ -138,6 +145,7 @@ function toOwnedRow(item: OwnedRowResponse): OwnedRow {
     artworkDropped: item.artworkDropped ?? false,
     quantity: item.quantity,
     note: item.note,
+    price: item.price ?? null,
   }
 }
 
@@ -186,13 +194,14 @@ async function loadRows() {
   }
   const request = ++latest
   try {
-    const { items } = await $fetch<{ items: OwnedRowResponse[] }>('/api/inventory', {
+    const { items, priceDate: date } = await $fetch<{ items: OwnedRowResponse[], priceDate?: string | null }>('/api/inventory', {
       query: { catalogCardId: props.catalogCardId, pageSize: 100 },
     })
     if (request !== latest) {
       return
     }
     rows.value = sortRows(items.map(toOwnedRow))
+    priceDate.value = date ?? null
     loadState.value = 'ready'
   }
   catch {
@@ -295,6 +304,8 @@ function setPrinting(row: OwnedRow, printing: StackPrinting) {
   }
   row.setCode = printing.setCode
   row.rarity = printing.rarity
+  // The old printing's; the new one's comes with the saved row.
+  row.price = null
   savePart(row, { setCode: printing.setCode, rarity: printing.rarity }, 'printing')
 }
 
@@ -556,6 +567,15 @@ function retry() {
             />
           </div>
 
+          <p
+            v-if="row.price"
+            class="mt-2 text-xs text-muted"
+            data-testid="stack-price"
+          >
+            {{ t('inventory.price.perCard') }}:
+            <span class="font-numeric text-sm font-semibold text-highlighted tabular-nums">{{ priceText(row.price) }}</span>
+          </p>
+
           <InventoryArtworkSelect
             v-if="artworks.length > 1 || (row.artworkDropped && artworks.length > 0)"
             :model-value="row.artworkId"
@@ -619,6 +639,10 @@ function retry() {
           </div>
         </li>
       </ul>
+
+      <p v-if="priceDate && rows.some(row => row.price)">
+        <InventoryPriceSource :date="priceDate" />
+      </p>
 
       <UDropdownMenu
         v-if="addItems.length > 0"

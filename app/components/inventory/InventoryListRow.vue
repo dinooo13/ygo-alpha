@@ -2,8 +2,8 @@
 /**
  * One "Liste" row of the inventory (#135): for reading, not editing. Name,
  * type, attribute, the printing when it is known (ADR 0034), the start of
- * the card text in the card language (ADR 0015), the note, the quantity and
- * the collection. The whole row
+ * the card text in the card language (ADR 0015), the note, the quantity, the
+ * price of one copy (ADR 0043) and the collection. The whole row
  * opens the card's detail panel, where the copies are edited.
  *
  * The card name is the row's button; `stretched-link` makes the whole row
@@ -15,6 +15,7 @@
  * tooltips, #197) and, while the page is selecting, the checkbox. A row
  * without a collection shows none: the "Ohne Sammlung" filter covers that.
  */
+import type { CardPrice } from '~~/shared/card-price'
 import { CARD_TEXT_EXCERPT_LENGTH } from '~~/shared/inventory'
 import { cardFrame } from '~~/shared/card-frame'
 import { printingLabel as stackPrintingLabel } from '~~/shared/printing'
@@ -44,6 +45,8 @@ interface InventoryListItem {
   setName?: string | null
   /** The picked artwork's number (ADR 0041), which `imageUrlSmall` shows; `null` = the standard one. */
   artworkNumber?: number | null
+  /** What one copy costs on Cardmarket (ADR 0043); null = no price. */
+  price?: CardPrice | null
 }
 
 const props = defineProps<{
@@ -65,6 +68,7 @@ const emit = defineEmits<{
 
 const { t, n } = useI18n()
 const { cardName, cardDesc } = useCardText()
+const { priceText } = useCardPrice()
 const frame = computed(() => cardFrame({ type: props.item.cardType }))
 const displayName = computed(() => cardName({ name: props.item.cardName, nameDe: props.item.cardNameDe }))
 const metaId = useId()
@@ -169,15 +173,24 @@ const excerpt = computed(() => {
         </div>
       </div>
 
-      <!-- Facts on the name's line: the quantity, and the collection under
-           it from `sm` up (next to it on phones), only when the row has one
-           and the page isn't scoped to one already. -->
+      <!-- Facts on the name's line: the quantity, and under it from `sm` up
+           (next to it on phones) the price of one copy when it is known, and
+           the collection when the row has one and the page isn't scoped to
+           one already. -->
       <div
         :id="metaId"
         class="flex min-w-0 shrink-0 items-baseline gap-2 sm:max-w-40 sm:flex-col sm:items-end sm:gap-1"
       >
         <span class="font-numeric text-sm font-semibold tracking-[0.04em] text-highlighted tabular-nums">
           <span class="sr-only">{{ t('card.field.quantity') }}: </span>×{{ n(item.quantity, 'integer') }}
+        </span>
+        <span
+          v-if="item.price"
+          class="font-numeric whitespace-nowrap text-xs text-toned tabular-nums"
+          :title="t('inventory.price.perCard')"
+          data-testid="row-price"
+        >
+          <span class="sr-only">{{ t('inventory.price.perCard') }}: </span>{{ priceText(item.price) }}
         </span>
         <span
           v-if="showCollection && item.collectionId"

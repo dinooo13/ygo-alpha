@@ -38,6 +38,9 @@ export default defineConfig({
       NUXT_BETTER_AUTH_SECRET: 'e2e-test-secret-not-for-production-use-only',
       NUXT_PUBLIC_BETTER_AUTH_URL: baseURL,
       NUXT_E2E_SEED_CATALOG: '1',
+      // Switches the prices on (ADR 0043); the ones shown come with the catalog
+      // above, and nothing is downloaded.
+      NUXT_CARD_PRICES_TIME: '05:00',
       NUXT_ASSISTANT_PROVIDER: 'fake',
       // A usage budget (#203) no ordinary spec comes near: a turn of the fake
       // costs about 2 % of the 5 hours, "teure antwort" all of it (and only of

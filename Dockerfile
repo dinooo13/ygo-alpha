@@ -45,11 +45,13 @@ COPY --from=build /app/.output ./.output
 # they are not bundled into .output, so ship them alongside it.
 COPY --from=build /app/server/db/migrations ./server/db/migrations
 
-# `docker compose exec app sync-catalog` has the running app update the card
-# catalog, over this socket (server/plugins/command-socket.ts).
+# `docker compose exec app sync-catalog` and `sync-prices` have the running app
+# update the card catalog and the card prices, over this socket
+# (server/plugins/command-socket.ts).
 ENV YGO_ALPHA_COMMAND_SOCKET=/tmp/ygo-alpha.sock
-COPY --chmod=755 scripts/sync-catalog.mjs ./
-RUN ln -s /app/sync-catalog.mjs /usr/local/bin/sync-catalog
+COPY --chmod=755 scripts/app-command.mjs ./
+RUN ln -s /app/app-command.mjs /usr/local/bin/sync-catalog \
+  && ln -s /app/app-command.mjs /usr/local/bin/sync-prices
 
 RUN mkdir -p /app/data && chown -R nuxt:nodejs /app/data
 

@@ -1,5 +1,3 @@
-import { describeCatalogRefresh, type CatalogRefreshResult } from './catalog-refresh'
-
 export interface TimeOfDay {
   hour: number
   minute: number
@@ -24,24 +22,35 @@ export function nextOccurrence({ hour, minute }: TimeOfDay, after: Date): Date {
   return today > after ? today : onDay(1)
 }
 
+export interface DailyUpdate {
+  /** In front of each log line: "[catalog]". */
+  tag: string
+  /** The environment variable the setting comes from. */
+  variable: string
+  /** Time of day; '' = off. */
+  setting: string
+  /** Does the work and says in one line how it went. */
+  update: () => Promise<string>
+}
+
 /**
- * Runs `update` every day at `setting` (NUXT_CATALOG_SYNC_TIME, ADR 0040) and
- * logs how it went. Empty = off; an invalid time is logged and off as well.
- * A failed update waits for the next day. Returns a function that stops it.
+ * Runs `update` every day at `setting` (ADR 0040) and logs how it went. Empty
+ * = off; an invalid time is logged and off as well. A failed update waits for
+ * the next day. Returns a function that stops it.
  */
-export function startCatalogSchedule(setting: string, update: () => Promise<CatalogRefreshResult>): () => void {
+export function startDailyUpdate({ tag, variable, setting, update }: DailyUpdate): () => void {
   if (setting.trim() === '') {
     return () => {}
   }
   const time = parseTimeOfDay(setting)
   if (!time) {
-    console.error(`[catalog] NUXT_CATALOG_SYNC_TIME is "${setting}", which is not a time like 04:00. The automatic update is off.`)
+    console.error(`${tag} ${variable} is "${setting}", which is not a time like 04:00. The automatic update is off.`)
     return () => {}
   }
 
   const { timeZone } = Intl.DateTimeFormat().resolvedOptions()
   const label = `${String(time.hour).padStart(2, '0')}:${String(time.minute).padStart(2, '0')}`
-  console.log(`[catalog] Automatic update is on: every day at ${label} (${timeZone}).`)
+  console.log(`${tag} Automatic update is on: every day at ${label} (${timeZone}).`)
 
   let timer: NodeJS.Timeout
   let checkedUntil = new Date()
@@ -52,10 +61,10 @@ export function startCatalogSchedule(setting: string, update: () => Promise<Cata
     checkedUntil = now
     if (due) {
       try {
-        console.log(`[catalog] Automatic update finished: ${describeCatalogRefresh(await update())}`)
+        console.log(`${tag} Automatic update finished: ${await update()}`)
       }
       catch (error) {
-        console.error(`[catalog] Automatic update failed: ${error instanceof Error ? error.message : String(error)}`)
+        console.error(`${tag} Automatic update failed: ${error instanceof Error ? error.message : String(error)}`)
       }
     }
     wait()

@@ -1,0 +1,159 @@
+# 0043: Cardmarket prices for owned printings
+
+## Status
+
+Accepted (#229, step 1). Prices for the inventory only; picking the exact
+product by hand is step 2.
+
+## Context
+
+People want to know what a card and their collection are worth. In Europe that
+means Cardmarket. Its API needs an approved account, but it publishes three
+files for everyone, without a key:
+
+| File (`https://downloads.s3.cardmarket.com/productCatalog/`) | What is in it (2026-12-28) |
+| --- | --- |
+| `productList/products_singles_3.json` | 88,482 single cards: product id, name, expansion id, date added |
+| `productList/products_nonsingles_3.json` | 2,439 sealed products: name, expansion id |
+| `priceGuide/price_guide_3.json` | the prices per product id, made anew every day |
+
+They name neither the expansion, nor the set code, nor the rarity of a
+product. We know exactly those three of a printing and no product id. So the
+work is finding the products of a printing.
+
+**Permission.** Cardmarket's article "The State of Cardmarket 2024" (Robert
+Giel, 2024-03-25,
+<https://www.cardmarket.com/en/Insight/Articles/the-state-of-cardmarket-2024>)
+says about these files: "you can always access and download them on demand and
+use them however you see fit. Do you want to fetch Cardmarket prices for your
+own website or app? […] no approval or API access needed." Its newer general
+terms ask for a prior written agreement before prices are shown on external
+websites, in the section about the API, which we don't use. We go by the
+article, name and link Cardmarket wherever a price is shown, and can switch the
+prices off at once (below).
+
+## Decision
+
+### Where and what
+
+1. **The inventory shows Cardmarket's trend price per card**, in the list and
+   per stack in the card's detail panel, and what each collection and the
+   inventory are worth, counting copies. Where several products fit, the price
+   is the lowest: "ab 0,78 €". It counts with that in a sum, which then reads
+   "ab …" too, and the sum says how many cards have no price. The date of the
+   prices stands next to them.
+2. **A wrong price is worse than a range, and a range better than nothing.**
+   No set code, no price. A set code without a rarity: all products of that
+   set code; if only one fits, its price is exact.
+3. **Only the owner sees prices.** They are in the answers of `/api/inventory`
+   and `/api/collections` and nowhere else, so no shared page or public
+   profile can show them.
+
+### Update and switch
+
+4. **One download a day for everybody, in the way of
+   [ADR 0040](0040-automatic-catalog-update.md):** `NUXT_CARD_PRICES_TIME=05:00`,
+   off by default; `sync-prices` does it by hand; one at a time, by a lock on
+   `app.db.price-lock`. The timer is now shared (`server/utils/daily-update.ts`,
+   `catalog-schedule.ts` before), and so are the lock and the command script.
+5. **The setting is also the switch.** Without a valid time the server sends no
+   prices, even with prices in the database, and `sync-prices` refuses.
+6. **A bad download changes nothing.** All three files are read and checked
+   before the first write: complete JSON, at least 50,000 singles and 1000
+   sealed products, a price for half of the singles, 90 % of the products of
+   the last time, and not older than the prices we have.
+7. **The files are read as a stream, row by row**, and the matching lets
+   waiting requests through every 20 ms.
+
+### Storage
+
+8. `cardmarket_candidate` has, per card, set code and rarity, every product
+   that may be it: one row is an exact match, several are a range.
+   `cardmarket_price` has the trend price per product. Nothing is stored on a
+   user's entry. Both tables are worked out again with every price update, so a
+   catalog update counts from the next price update on.
+9. Step 2 can let the user pick one of an entry's rows in
+   `cardmarket_candidate` and store that product id.
+
+### Which expansion is a set
+
+In this order (`server/utils/cardmarket-match.ts`):
+
+1. A **listed exception** with its reason
+   (`server/utils/cardmarket-overrides.ts`).
+2. The **name of a sealed product**: "Metal Raiders Booster Box" is Metal
+   Raiders, if half of the set's cards are in it as well.
+3. The **card list**: 80 % overlap and 5 points ahead of the next, or for
+   sets from 3 cards on all of the cards, 60 % overlap and 10 points ahead.
+4. The card list of a **group of sets** that Cardmarket keeps as one
+   expansion (the waves of a tin).
+
+**Japanese, Korean and other regional expansions** share card lists with ours.
+Cardmarket began to add them in October 2021. So an expansion that is named as
+regional, "(Japanese)" or "(PMT)", never matches, and one added since then
+matches only by name or exception, not by its card list. Without this, the
+Dark Legion Starter Deck of 2015 would get its Japanese edition (61 % overlap
+against 53 %), and Duelist's Advance the OCG one (60 % against 48 %).
+
+**The 25th Anniversary reprints** of LOB, MRD, SRL, PSV, DCR and IOC carry the
+same `-EN` set codes *and* rarities as the originals. Our catalog has both as
+one printing, so nothing in an entry tells them apart, and a price for one of
+the two would be a guess. Those codes are a range over both.
+
+### Which product is a rarity
+
+Each rule was checked against a signal it doesn't use. Where a rule doesn't
+hold, the range stays.
+
+| Rule | Checked against | Held in |
+| --- | --- | --- |
+| **Price:** of the products of one card in one set, the ones for a premium rarity (Ultimate, Collector's, Ghost, Starlight, Quarter Century, Platinum Secret, …) cost at least twice as much as the ones for Rare, Super, Ultra or Secret; a parallel foil (Starfoil, Shatterfoil, Mosaic, Duel Terminal) twice the Common | the order of the product ids, which the other cards of the same expansion show | 1,631 of 1,653 cards (98.7 %) |
+| **Order:** where the prices of at least 8 cards of an expansion agree by 95 % on which rarity was entered first, that also holds for its cards with closer prices | the same comparison, the card itself left out | as above |
+| **Rarity Collections:** seven products per card, entered as Super, Ultra, Secret, Platinum Secret, Quarter Century Secret (Starlight in RA05), then Ultimate and Collector's | the fifth is the dearest of the seven; in RA03 the five cards without a Quarter Century Secret are missing from exactly the fifth block | 353 of 362 cards |
+| **Region of an early set:** a run of products with exactly the cards of one region, LOB-E's 103 of 126 | an exact list match, no measurement needed | LOB-E, SDY-E, SDK-E, MRL-### |
+| **Number:** a card that is in a set twice has its products next to those of the numbers before and after | the neighbour before against the neighbour after | 104 of 105 products |
+| **Movie Pack versions:** four runs of products | their dates against the release dates | all four |
+
+The 22 misses of the price rule are nearly all in four expansions whose ids
+are in no clear order (Monstrous Revenge, Phantom Nightmare, Amazing Defenders,
+Maze of Muertos) and whose prices are 10 to 100 times apart: there the price is
+right, and the order rule isn't used. If price and order contradict each other for a card, it stays a range.
+
+**Not decided, a range on purpose:** Super, Ultra and Secret Rare of the same
+card (their prices aren't in a fixed order), Ultimate and Collector's Rare in
+the Rarity Collections, several artworks in one rarity (LCKC-EN001), and the
+early sets whose products have no provable region.
+
+**The 30-day average decides, the trend is shown.** One odd sale moves the
+trend. Deciding rarities by trend instead of by the average changes 16 of
+5,157 cards (0.3 %) and holds slightly less often (98.0 % against 98.7 %).
+
+### The result
+
+Of 44,971 printings: **88.2 % exact, 11.3 % a range, 0.5 % none**. Of those
+with a rarity, 88.3 % exact. 1,014 of 1,034 sets have an expansion.
+
+### Not used
+
+- **The `-foil` columns.** `avg-foil` and `low-foil` are empty for every
+  product. `trend-foil` and the averages have a number only for products with
+  an id below about 375,000, added before mid 2019, and 0 for all newer ones.
+  That looks like a leftover, and nothing says what it measured.
+- **YGOPRODeck's prices**, also not where Cardmarket has none: a different
+  source and mostly 0. The catalog API returned them and nothing showed them,
+  so it no longer does.
+- Condition, language and edition of a copy. The trend price covers all of
+  them, so it is a guide and not an offer.
+
+## Consequences
+
+- An update of the full catalog takes 2.5 to 4 seconds plus the download and
+  blocks the server for at most 0.1 seconds at a time. It needs about 220 MB
+  more memory while it runs, and works with a heap limited to 200 MB.
+- If Cardmarket's list ever shrinks by more than 10 % for good, every update is
+  refused until `PRICE_LIMITS` is changed. The log says why, and the shown date
+  gets old. That is preferred to losing prices to half a file.
+- A new set has prices once Cardmarket has its expansion and it matches. Until
+  then its cards count as "without a price".
+- The rules are derived from data that can change. The counts per rule can be
+  measured again by calling `matchCardmarketProducts` with the full files.

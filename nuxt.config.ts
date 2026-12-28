@@ -113,6 +113,10 @@ export default defineNuxtConfig({
     // Time of day (`04:00`, in the process's time zone) of the daily catalog
     // update (ADR 0040). '' = off. Overridable via NUXT_CATALOG_SYNC_TIME.
     catalogSyncTime: '',
+    // Time of day of the daily update of the Cardmarket prices (ADR 0043).
+    // '' = off, and prices already in the database are not shown either.
+    // Overridable via NUXT_CARD_PRICES_TIME.
+    cardPricesTime: '',
     // Set to '1' (via NUXT_E2E_SEED_CATALOG) to upsert the small, deterministic
     // E2E catalog fixture after migrations. Never enabled in normal runs —
     // see server/plugins/migrate.ts and server/db/fixtures/catalog-fixture.ts.

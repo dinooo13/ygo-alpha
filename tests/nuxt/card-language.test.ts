@@ -114,7 +114,7 @@ describe('catalog payloads with German names (fixture)', () => {
     expect(detail?.card.desc).toContain('ultimate wizard')
     expect(detail?.card.descDe).toContain('Hexer')
     expect(Object.keys(detail!.card).sort()).toEqual([
-      'archetype', 'atk', 'attribute', 'banlistInfo', 'cardPrices', 'def', 'desc', 'descDe', 'frameType', 'id',
+      'archetype', 'atk', 'attribute', 'banlistInfo', 'def', 'desc', 'descDe', 'frameType', 'id',
       'level', 'linkMarkers', 'linkval', 'name', 'nameDe', 'ocgDate', 'race', 'replacedById', 'retired', 'scale',
       'syncedAt', 'tcgDate', 'type', 'typeLine', 'ygoprodeckUrl',
     ])

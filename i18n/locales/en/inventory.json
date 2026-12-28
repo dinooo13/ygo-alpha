@@ -46,6 +46,14 @@
       "emptyCollection": "No cards in this collection yet",
       "empty": "No cards in your inventory"
     },
+    "price": {
+      "from": "from {price}",
+      "perCard": "Price per card",
+      "value": "Value",
+      "unpriced": "{count} card without a price | {count} cards without a price",
+      "source": "Trend prices from {cardmarket}, {date}",
+      "sourceLink": "Cardmarket, opens in a new tab"
+    },
     "breakdown": {
       "toggle": "Breakdown",
       "entry": "{name} ×{count}",
