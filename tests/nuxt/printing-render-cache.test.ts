@@ -79,6 +79,18 @@ describe('the cache of drawn printings', () => {
     expect([...fake.stores.keys()].sort()).toEqual(['workbox-precache', NAME, newer])
   })
 
+  it('keeps the pictures of the effects apart, with their own limit (ADR 0045)', async () => {
+    await storeDrawing('/a', drawing())
+    for (let i = 0; i < MAX_DRAWINGS; i++) {
+      await storeDrawing(`/effect-${i}`, drawing(), 'effects')
+    }
+
+    expect(await readDrawing('/a')).not.toBeNull()
+    expect(await readDrawing('/a', 'effects')).toBeNull()
+    expect(await readDrawing('/effect-0', 'effects')).toBeNull()
+    expect(await readDrawing(`/effect-${MAX_DRAWINGS - 1}`, 'effects')).not.toBeNull()
+  })
+
   it('starts over when the storage is full', async () => {
     await storeDrawing('/a', drawing())
     fake.state.putError = new DOMException('full', 'QuotaExceededError')

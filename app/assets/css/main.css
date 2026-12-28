@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
+@import "./card-effect.css";
 
 /*
  * Duel Arena · Midnight Arcane (docs/adr/0016-visual-design-system.md).

@@ -15,11 +15,14 @@
  *   when a drawing fails, the artwork's German list image shows (ADR 0042) if
  *   there is one, else the scan. The scan is also the image of a card without
  *   German data and of one we can't draw.
+ * - A drawing has the look of the printing's rarity (ADR 0045), a little after
+ *   it shows. The standard image has none.
  */
 import type { CardFrame } from '~~/shared/card-frame'
 import { printingLabel } from '~~/shared/printing'
 import { rarityByKey } from '~~/shared/rarity'
 import type { CardDetailVariant, CatalogCardDetail, OwnedPrinting } from '~/utils/card-detail'
+import { rarityEffect } from '~/utils/card-effect/rarity-effect'
 import { canDrawPrintingCard, renderCacheKey, toPrintingCardData } from '~/utils/printing-card/data'
 
 const props = defineProps<{
@@ -48,6 +51,7 @@ interface PrintingItem {
   label: string
   description?: string
   setCode?: string
+  rarityKey?: string | null
   /** Inventory only: the artwork of these copies. */
   artworkId: number | null
 }
@@ -112,6 +116,7 @@ const printings = computed<PrintingItem[]>(() => {
           label: printingLabel({ setCode, rarity: rarityKey }) ?? setCode,
           description: [rarityByKey(rarityKey)?.name ?? rarity, setName, artwork].filter(Boolean).join(' · '),
           setCode,
+          rarityKey,
           artworkId,
         })
   }
@@ -196,7 +201,7 @@ const request = computed(() => {
   const data = setCode === null
     ? null
     : toPrintingCardData(detail, { setCode, artworkId: shownArtwork.value, locale: cardLocale.value, label: cardLabel })
-  return data && { key: renderCacheKey(detail.card.id, data), data }
+  return data && { key: renderCacheKey(detail.card.id, data), data, effect: rarityEffect(selected.value?.rarityKey) }
 })
 
 const { drawing, state, retry } = usePrintingDrawing(request)
@@ -235,6 +240,7 @@ function onRetry() {
       :alt="drawing?.setCode ? t('card.printing.alt', { name: alt, setCode: drawing.setCode }) : alt"
       :frame="frame"
       :pendulum="pendulum"
+      :effect="drawing?.effect"
       :aria-busy="state === 'drawing'"
       class="mx-auto w-44 sm:w-52 md:w-full"
       @error="onImageError"

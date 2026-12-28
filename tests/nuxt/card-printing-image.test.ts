@@ -5,14 +5,22 @@ import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import type { DOMWrapper } from '@vue/test-utils'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import CardPrintingImage from '~/components/card/CardPrintingImage.vue'
+import type { CardEffect, CardEffectRequest } from '~/utils/card-effect/pictures'
 import type { CatalogCardDetail, OwnedPrinting } from '~/utils/card-detail'
 import { renderCacheKey, toPrintingCardData } from '~/utils/printing-card/data'
 import type { PrintingCardData } from '~/utils/printing-card/data'
 import { setTestLocale } from './fixtures/locale'
 
-const { renderPrintingCard } = vi.hoisted(() => ({ renderPrintingCard: vi.fn() }))
+const { renderPrintingCard, prepareCardEffect, cardEffectsSupported } = vi.hoisted(() => ({
+  renderPrintingCard: vi.fn(),
+  prepareCardEffect: vi.fn(),
+  cardEffectsSupported: vi.fn(),
+}))
 vi.mock('~/utils/printing-card/renderer', () => ({ renderPrintingCard }))
+// The pictures of an effect need a real canvas, too (ADR 0045).
+vi.mock('~/utils/card-effect/pictures', () => ({ prepareCardEffect, cardEffectsSupported }))
 
+const IMAGE = ':is(.foil, .card-effect) img'
 const STANDARD = 'https://images.example/dm.jpg'
 const LIST_IMAGE = '/api/catalog/german-images/46986414?v=1-abc'
 
@@ -76,7 +84,14 @@ async function mountImage(props: Record<string, unknown> = {}) {
       select().vm.$emit('update:modelValue', item.value)
       await flushPromises()
     },
-    image: () => ({ src: wrapper.find('.foil img').attributes('src'), alt: wrapper.find('.foil img').attributes('alt') }),
+    image: () => ({ src: wrapper.find(IMAGE).attributes('src'), alt: wrapper.find(IMAGE).attributes('alt') }),
+    /** The foil and the name of the effect on show, with the drawing it was made for; null for none. */
+    effect: () => {
+      const card = wrapper.find('.card-effect')
+      return card.exists()
+        ? [card.attributes('data-foil'), card.attributes('data-name'), (card.element as HTMLElement).style.getPropertyValue('--fx-made-for')]
+        : null
+    },
     status: () => wrapper.find('[role="status"]').text(),
   }
 }
@@ -92,10 +107,25 @@ function inEnglish() {
 /** The object URLs not revoked yet. */
 let urls: string[]
 
+/** The set codes of the effects not released yet. */
+let effects: string[]
+
+function makeEffect({ effect, data }: CardEffectRequest): { effect: CardEffect, release: () => void } {
+  const setCode = data.cardNumber
+  effects.push(setCode)
+  return {
+    effect: { ...effect, pendulum: false, pictures: { '--fx-made-for': setCode } },
+    release: () => effects.splice(effects.indexOf(setCode), 1),
+  }
+}
+
 beforeEach(() => {
   urls = []
   let count = 0
   renderPrintingCard.mockReset().mockImplementation(async () => new Blob(['card'], { type: 'image/webp' }))
+  cardEffectsSupported.mockReset().mockReturnValue(true)
+  effects = []
+  prepareCardEffect.mockReset().mockImplementation(async (request: CardEffectRequest) => makeEffect(request))
   // No Cache API here, so everything is drawn (as over plain HTTP).
   vi.stubGlobal('caches', undefined)
   vi.spyOn(URL, 'createObjectURL').mockImplementation(() => {
@@ -239,7 +269,7 @@ describe('CardPrintingImage', () => {
     it('gives way to the scan when its file is gone, and never shows in English', async () => {
       renderPrintingCard.mockRejectedValue(new Error('artwork 502'))
       const { wrapper, image } = await mountImage({ detail: withListImage() })
-      await wrapper.find('.foil img').trigger('error')
+      await wrapper.find(IMAGE).trigger('error')
       expect(image().src).toBe(STANDARD)
 
       inEnglish()
@@ -433,6 +463,133 @@ describe('CardPrintingImage', () => {
       await choose('Standardbild')
       await wrapper.setProps({ ownedPrintings: [{ ...SDY, focused: true }] })
       expect(selected()).toBe('Standardbild')
+    })
+  })
+
+  // ADR 0045
+  describe('the look of the rarity', () => {
+    const printings = [
+      { setCode: 'SDY-006', setName: 'Starter Deck: Yugi', rarity: 'Ultra Rare', rarityKey: 'ur' },
+      { setCode: 'LC01-EN004', setName: 'Legendary Collection', rarity: 'Super Rare', rarityKey: 'sr' },
+      { setCode: 'LC01-EN004', setName: 'Legendary Collection', rarity: 'Secret Rare', rarityKey: 'scr' },
+      { setCode: 'LEDD-ENA01', setName: 'Legendary Dragon Decks', rarity: 'Common', rarityKey: 'c' },
+      { setCode: 'LC01-EN005', setName: 'Legendary Collection', rarity: 'New', rarityKey: null },
+    ]
+    const detail = cardDetail({}, { printings })
+
+    it('comes after the plain card, and only for a printing whose rarity has one', async () => {
+      const { choose, image, effect, wrapper } = await mountImage({ detail })
+      expect(effect()).toBeNull()
+      expect(prepareCardEffect).not.toHaveBeenCalled()
+
+      let finish!: () => void
+      prepareCardEffect.mockImplementationOnce(request => new Promise((resolve) => {
+        finish = () => resolve(makeEffect(request))
+      }))
+      await choose('SDY-006 (UR)')
+      expect(image().alt).toBe('Dunkler Magier, Printing SDY-006')
+      expect(effect()).toBeNull()
+      expect(wrapper.find('.foil').exists()).toBe(true)
+      expect(wrapper.find('[aria-busy="true"]').exists()).toBe(false)
+
+      finish()
+      await flushPromises()
+      expect(effect()).toEqual(['smooth', 'gold', 'SDY-006'])
+      // Not the generic sheen as well.
+      expect(wrapper.find('.foil').exists()).toBe(false)
+      expect(image().alt).toBe('Dunkler Magier, Printing SDY-006')
+      expect(wrapper.findAll('.card-effect > span').map(layer => layer.attributes('aria-hidden'))).toEqual(['true', 'true', 'true', 'true'])
+
+      for (const plain of ['LEDD-ENA01 (C)', 'LC01-EN005', 'Standardbild']) {
+        await choose(plain)
+        expect(effect()).toBeNull()
+        expect(effects).toEqual([])
+      }
+      expect(prepareCardEffect).toHaveBeenCalledOnce()
+    })
+
+    it('belongs to the drawing on show, also while the next one is drawn', async () => {
+      const { choose, image, effect } = await mountImage({ detail })
+      await choose('SDY-006 (UR)')
+
+      let finish!: (blob: Blob) => void
+      renderPrintingCard.mockReturnValueOnce(new Promise((resolve) => {
+        finish = resolve
+      }))
+      await choose('LC01-EN004 (ScR)')
+      expect(image().alt).toBe('Dunkler Magier, Printing SDY-006')
+      expect(effect()).toEqual(['smooth', 'gold', 'SDY-006'])
+      expect(effects).toEqual(['SDY-006'])
+
+      finish(new Blob(['card']))
+      await flushPromises()
+      expect(image().alt).toBe('Dunkler Magier, Printing LC01-EN004')
+      expect(effect()).toEqual(['secret', 'rainbow', 'LC01-EN004'])
+      expect(effects).toEqual(['LC01-EN004'])
+    })
+
+    it('drops an effect that is no longer wanted', async () => {
+      const { choose, effect, wrapper } = await mountImage({ detail })
+      const pending: Array<() => void> = []
+      prepareCardEffect.mockImplementation(request => new Promise((resolve) => {
+        pending.push(() => resolve(makeEffect(request)))
+      }))
+      await choose('SDY-006 (UR)')
+      await choose('LC01-EN004 (ScR)')
+      expect((prepareCardEffect.mock.calls[0]![1] as AbortSignal).aborted).toBe(true)
+
+      pending[1]!()
+      pending[0]!()
+      await flushPromises()
+      expect(effect()).toEqual(['secret', 'rainbow', 'LC01-EN004'])
+      expect(effects).toEqual(['LC01-EN004'])
+
+      wrapper.unmount()
+      expect(effects).toEqual([])
+      expect(urls).toEqual([])
+    })
+
+    it('changes with the rarity of the same set code, without drawing the card again', async () => {
+      const { choose, image, effect } = await mountImage({ detail })
+      await choose('LC01-EN004 (SR)')
+      expect(effect()).toEqual(['smooth', undefined, 'LC01-EN004'])
+      const { src } = image()
+      const drawings = renderPrintingCard.mock.calls.length
+
+      await choose('LC01-EN004 (ScR)')
+      expect(effect()).toEqual(['secret', 'rainbow', 'LC01-EN004'])
+      expect(image().src).toBe(src)
+      expect(renderPrintingCard).toHaveBeenCalledTimes(drawings)
+      expect(effects).toEqual(['LC01-EN004'])
+    })
+
+    it('leaves the card plain when it can\'t be made or the browser lacks something', async () => {
+      const { choose, image, effect, status } = await mountImage({ detail })
+      prepareCardEffect.mockRejectedValueOnce(new Error('no canvas'))
+      await choose('SDY-006 (UR)')
+      expect(image().alt).toBe('Dunkler Magier, Printing SDY-006')
+      expect(effect()).toBeNull()
+      expect(status()).toBe('')
+
+      cardEffectsSupported.mockReturnValue(false)
+      await choose('LC01-EN004 (ScR)')
+      expect(image().alt).toBe('Dunkler Magier, Printing LC01-EN004')
+      expect(effect()).toBeNull()
+    })
+
+    it('has none on the image that stands in for a failed drawing', async () => {
+      const { choose, image, effect } = await mountImage({ detail })
+      await choose('SDY-006 (UR)')
+      renderPrintingCard.mockRejectedValueOnce(new Error('artwork 502'))
+      await choose('LC01-EN004 (ScR)')
+      expect(image().src).toBe(STANDARD)
+      expect(effect()).toBeNull()
+      expect(effects).toEqual([])
+    })
+
+    it('shows the owned rarity, also one the catalog doesn\'t list', async () => {
+      const { effect } = await mountImage({ detail, variant: 'inventory', ownedPrintings: [{ setCode: 'LOB-005', rarity: 'utr', focused: true }] })
+      expect(effect()).toEqual(['ultimate', 'gold', 'LOB-005'])
     })
   })
 

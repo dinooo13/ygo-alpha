@@ -109,7 +109,7 @@ test.describe('drawn printings (ADR 0038)', () => {
     // Every image from here on, also one that shows for a moment only.
     const shown = await image.evaluateHandle((img: HTMLImageElement) => {
       const urls: string[] = []
-      new MutationObserver(() => urls.push(document.querySelector<HTMLImageElement>('[role="dialog"] .foil img')?.src ?? 'none'))
+      new MutationObserver(() => urls.push(document.querySelector<HTMLImageElement>('[role="dialog"] :is(.foil, .card-effect) img')?.src ?? 'none'))
         .observe(img.closest('[role="dialog"]')!, { subtree: true, childList: true, attributeFilter: ['src'] })
       return urls
     })
