@@ -356,15 +356,19 @@ function knownArtwork(db: Db, userId: string, input: InventoryInput): number | n
       collectionId: ownedCard.collectionId,
       setCode: ownedCard.setCode,
       rarity: ownedCard.rarity,
-      // As picked, also when the catalog no longer lists it: the copies join
-      // that stack all the same.
-      artworkId: ownedCard.artworkId,
+      artworkId: ownedArtworkIdSql(),
+      pickedId: ownedCard.artworkId,
       quantity: ownedCard.quantity,
     })
     .from(ownedCard)
     .where(and(eq(ownedCard.userId, userId), eq(ownedCard.catalogCardId, input.catalogCardId)))
     .all()
-  return artworkForNewCopies(stacks, input)
+  // Like "Add card" shows it. Where that is the standard artwork, a stack of
+  // their collection whose pick the catalog dropped takes the copies.
+  return artworkForNewCopies(stacks, input) ?? artworkForNewCopies(
+    stacks.filter(stack => stack.collectionId === input.collectionId).map(stack => ({ ...stack, artworkId: stack.pickedId })),
+    input,
+  )
 }
 
 /**

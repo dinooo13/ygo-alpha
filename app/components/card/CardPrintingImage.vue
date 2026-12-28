@@ -118,10 +118,11 @@ const printings = computed<PrintingItem[]>(() => {
 const selection = ref(STANDARD)
 const viewedArtwork = ref<number | null>(null)
 
-/** Quick entry only knows the printing: its copies get the artwork already picked for it. */
+/** Quick entry only knows the printing: an artwork the user already picked for it. */
 function firstArtwork(first: Owned): number | null {
   const copies = first.artworkId === undefined
-    ? props.detail?.ownedPrintings?.find(owned => itemValue(owned) === itemValue(first) && pickedArtwork(owned) !== null)
+    ? props.detail?.ownedPrintings?.find(owned =>
+        owned.setCode === first.setCode && owned.rarity === first.rarity && pickedArtwork(owned) !== null)
     : first
   return copies ? pickedArtwork(copies) : null
 }

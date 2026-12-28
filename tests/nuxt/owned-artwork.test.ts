@@ -298,6 +298,19 @@ describe('catalog updates', () => {
     expect(tile()).toBeNull()
   })
 
+  it('that end a pick: new copies get what "Add card" shows, and join the entry in their own collection', async () => {
+    await add({ ...SDY, quantity: 3, artwork_id: LOWER })
+    await add({ ...SDY, artwork_id: HIGHER })
+    await add({ ...SDY, collection_id: 'box-1', artwork_id: LOWER })
+    await sync([{ ...darkMagician, card_images: [image(CARD), image(HIGHER)] }, oddEyesFixture])
+
+    const shown = (collectionId: string | null) => artworkForNewCopies(list(), { collectionId, setCode: 'SDY-006', rarity: 'ur' })
+    expect([shown(null), shown('box-1'), shown('box-2')]).toEqual([HIGHER, null, HIGHER])
+    expect((await add(SDY)).artworkId).toBe(HIGHER)
+    expect(await add({ ...SDY, collection_id: 'box-1' })).toMatchObject({ artworkId: LOWER, quantity: 2 })
+    expect((await add({ ...SDY, collection_id: 'box-2' })).artworkId).toBe(HIGHER)
+  })
+
   describe('that renumber the card, and so change its standard artwork', () => {
     const before = { ...darkMagician, card_images: [image(CARD), image(RENUMBERED), image(HIGHER)] }
     const after = { ...darkMagicianRenumberedFixture, card_images: [image(CARD), image(RENUMBERED), image(HIGHER)] }
