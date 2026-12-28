@@ -12,6 +12,7 @@ import { activeCatalogCard, cardNameMatches, escapedLike, escapeLikeTerm } from 
 import { ownedArtworkDroppedSql, ownedArtworkIdSql, ownedArtworkNumberSql, ownedImageUrlSql, primaryImageFirst, primaryImageUrlSql } from './card-image-sql'
 import { resolvePasscode } from './card-passcode'
 import { cardDescDeSql, cardNameDeSql, cardSortKey } from './card-translation-sql'
+import { assertProductFits, productFits } from './card-prices'
 import { assertCollectionOwnedByUser } from './collections'
 import { inventoryCardFilterClauses, ownedSetNameSql, parseInventorySearchQuery, printingSetFilterClause } from './inventory-search'
 import { artworkForNewCopies } from '../../shared/artwork'
@@ -24,10 +25,10 @@ type Db = ReturnType<typeof useDb>
 export const MAX_QUANTITY = MAX_OWNED_QUANTITY
 
 /**
- * One owned-card stack (ADR 0017, ADR 0034, ADR 0041): a catalog card in a
- * collection (or none), with the set code and the rarity of the copies (each
- * optional: `null` = unknown), their artwork, a quantity and a note. No
- * language, condition or edition.
+ * One owned-card stack (ADR 0017, ADR 0034, ADR 0041, ADR 0044): a catalog card
+ * in a collection (or none), with the set code and the rarity of the copies
+ * (each optional: `null` = unknown), their artwork and Cardmarket product, a
+ * quantity and a note. No language, condition or edition.
  */
 export interface InventoryInput {
   catalogCardId: number
@@ -42,8 +43,20 @@ export interface InventoryInput {
    * (`artworkForNewCopies`), else the standard one.
    */
   artworkId?: number | null
+  /**
+   * The Cardmarket product the copies are (ADR 0044), or `null` = not picked.
+   * Only an edit can name one. New copies never take one over by themselves: it
+   * would give them an exact price nobody checked.
+   */
+  productId?: number | null
   quantity: number
   note: string | null
+}
+
+/** An edit of a stack. */
+export interface InventoryUpdateInput extends Partial<InventoryInput> {
+  /** Change only this many of the copies and leave the others as they are; not together with `quantity`. */
+  copies?: number
 }
 
 /**
@@ -100,7 +113,7 @@ function normalizePositiveInteger(value: unknown, field: string, fallback?: numb
   }
 
   // Only the quantity is typed by hand in the UI; the ids come from pickers.
-  const isQuantity = field === 'quantity'
+  const isQuantity = field === 'quantity' || field === 'copies'
   const numberValue = typeof value === 'number' ? value : Number(value)
   if (!Number.isInteger(numberValue) || numberValue < 1) {
     badRequest(`${field} must be a positive integer`, isQuantity ? 'quantity_invalid' : undefined)
@@ -125,14 +138,14 @@ function normalizeOptionalString(value: unknown, field: string): string | null {
   return trimmed === '' ? null : trimmed
 }
 
-/** `undefined` = the body doesn't name it, `null` (or `''`) = the standard artwork. */
-function normalizeArtworkId(body: Record<string, unknown>): number | null | undefined {
+/** `undefined` = the body doesn't name it, `null` (or `''`) = the standard artwork, or no picked product. */
+function normalizePickedId(body: Record<string, unknown>, field: 'artwork_id' | 'product_id', camelCase: 'artworkId' | 'productId'): number | null | undefined {
   // Not `??`: a `null` is an answer here.
-  const value = body.artwork_id !== undefined ? body.artwork_id : body.artworkId
+  const value = body[field] !== undefined ? body[field] : body[camelCase]
   if (value === undefined || value === null || value === '') {
     return value === undefined ? undefined : null
   }
-  return normalizePositiveInteger(value, 'artwork_id')
+  return normalizePositiveInteger(value, field)
 }
 
 /**
@@ -153,7 +166,7 @@ export function validateInventoryInput(body: unknown): InventoryInput {
     collectionId: normalizeOptionalString(body.collection_id ?? body.collectionId, 'collection_id'),
     setCode: normalizeOptionalString(body.set_code ?? body.setCode, 'set_code'),
     rarity: normalizeOptionalString(body.rarity, 'rarity'),
-    artworkId: normalizeArtworkId(body),
+    artworkId: normalizePickedId(body, 'artwork_id', 'artworkId'),
     quantity: normalizePositiveInteger(body.quantity, 'quantity', 1, MAX_QUANTITY),
     note: normalizeOptionalString(body.note, 'note'),
   }
@@ -162,14 +175,14 @@ export function validateInventoryInput(body: unknown): InventoryInput {
 /**
  * Validates a PATCH body. Like `validateInventoryInput`, unknown keys —
  * including the former collector fields — are silently ignored. A
- * `setCode`, `rarity` or `artworkId` of `null` or `''` clears it.
+ * `setCode`, `rarity`, `artworkId` or `productId` of `null` or `''` clears it.
  */
-export function validateInventoryUpdateInput(body: unknown): Partial<InventoryInput> {
+export function validateInventoryUpdateInput(body: unknown): InventoryUpdateInput {
   if (!isRecord(body)) {
     badRequest('Request body must be an object')
   }
 
-  const input: Partial<InventoryInput> = {}
+  const input: InventoryUpdateInput = {}
   if (body.catalog_card_id !== undefined || body.catalogCardId !== undefined) {
     input.catalogCardId = normalizePositiveInteger(body.catalog_card_id ?? body.catalogCardId, 'catalog_card_id')
   }
@@ -188,9 +201,19 @@ export function validateInventoryUpdateInput(body: unknown): Partial<InventoryIn
   if (body.rarity !== undefined) {
     input.rarity = normalizeOptionalString(body.rarity, 'rarity')
   }
-  const artworkId = normalizeArtworkId(body)
+  const artworkId = normalizePickedId(body, 'artwork_id', 'artworkId')
   if (artworkId !== undefined) {
     input.artworkId = artworkId
+  }
+  const productId = normalizePickedId(body, 'product_id', 'productId')
+  if (productId !== undefined) {
+    input.productId = productId
+  }
+  if (body.copies !== undefined) {
+    if (input.quantity !== undefined) {
+      badRequest('copies and quantity can\'t be changed together')
+    }
+    input.copies = normalizePositiveInteger(body.copies, 'copies', undefined, MAX_QUANTITY)
   }
 
   return input
@@ -281,15 +304,16 @@ export function ensureCatalogCardExists(db: Db, catalogCardId: number) {
 }
 
 /**
- * The fields that identify a stack (ADR 0034, ADR 0041): one row per
- * (user, card, collection, set code, rarity, artwork).
+ * The fields that identify a stack (ADR 0034, ADR 0041, ADR 0044): one row per
+ * (user, card, collection, set code, rarity, artwork, product).
  */
-export type OwnedCardTuple = Pick<InventoryInput, 'catalogCardId' | 'collectionId' | 'setCode' | 'rarity'> & { artworkId: number | null }
+export type OwnedCardTuple = Pick<InventoryInput, 'catalogCardId' | 'collectionId' | 'setCode' | 'rarity'>
+  & { artworkId: number | null, productId: number | null }
 
-// The owned-card grain (ADR 0017, ADR 0034, ADR 0041): one row per
-// (user, catalog card, collection, set code, rarity, artwork). A NULL set
-// code or rarity ("unknown") is its own stack, like a NULL collection; so is
-// a NULL artwork ("standard").
+// The owned-card grain (ADR 0017, ADR 0034, ADR 0041, ADR 0044): one row per
+// (user, catalog card, collection, set code, rarity, artwork, product). A NULL
+// set code or rarity ("unknown") is its own stack, like a NULL collection; so
+// is a NULL artwork ("standard") or product ("not picked").
 export function sameTupleWhere(userId: string, input: OwnedCardTuple, exceptId?: string) {
   const clauses = [
     eq(ownedCard.userId, userId),
@@ -298,6 +322,7 @@ export function sameTupleWhere(userId: string, input: OwnedCardTuple, exceptId?:
     input.setCode ? eq(ownedCard.setCode, input.setCode) : isNull(ownedCard.setCode),
     input.rarity ? eq(ownedCard.rarity, input.rarity) : isNull(ownedCard.rarity),
     input.artworkId ? eq(ownedCard.artworkId, input.artworkId) : isNull(ownedCard.artworkId),
+    input.productId ? eq(ownedCard.productId, input.productId) : isNull(ownedCard.productId),
   ]
 
   if (exceptId) {
@@ -312,12 +337,13 @@ export type OwnedCardRow = typeof ownedCard.$inferSelect
 /**
  * An owned-card row as the API returns it: with its `setCode` and `rarity`
  * (ADR 0034) and its `artworkId` (ADR 0041), without the unused collector columns (ADR 0017) and the unused
- * `printing_id`.
+ * `printing_id`. Without its `productId` too: `GET /api/inventory` alone returns
+ * that, and only while prices are on (ADR 0044).
  */
-export type OwnedCardView = Omit<OwnedCardRow, 'language' | 'condition' | 'edition' | 'printingId'>
+export type OwnedCardView = Omit<OwnedCardRow, 'language' | 'condition' | 'edition' | 'printingId' | 'productId'>
 
 export function toOwnedCardView(row: OwnedCardRow): OwnedCardView {
-  const { language: _language, condition: _condition, edition: _edition, printingId: _printingId, ...view } = row
+  const { language: _language, condition: _condition, edition: _edition, printingId: _printingId, productId: _productId, ...view } = row
   return view
 }
 
@@ -378,7 +404,7 @@ function knownArtwork(db: Db, userId: string, input: InventoryInput): number | n
  * `addOwnedCard` does that per request, the bulk endpoint does it for every
  * item up front so the whole batch can run inside one transaction. Copies
  * without a named artwork take the one already picked for their set code and
- * rarity (ADR 0041).
+ * rarity (ADR 0041), but never a picked product (ADR 0044).
  */
 function upsertOwnedCardRow(
   db: Db,
@@ -387,7 +413,8 @@ function upsertOwnedCardRow(
 ): { row: OwnedCardRow, merged: boolean } {
   const now = new Date()
   const artworkId = input.artworkId !== undefined ? input.artworkId : knownArtwork(db, userId, input)
-  const existing = db.select().from(ownedCard).where(sameTupleWhere(userId, { ...input, artworkId })).get()
+  const productId = input.productId ?? null
+  const existing = db.select().from(ownedCard).where(sameTupleWhere(userId, { ...input, artworkId, productId })).get()
 
   if (existing) {
     const [updated] = db
@@ -415,6 +442,7 @@ function upsertOwnedCardRow(
       setCode: input.setCode,
       rarity: input.rarity,
       artworkId,
+      productId,
       quantity: input.quantity,
       note: input.note,
       createdAt: now,
@@ -592,9 +620,9 @@ export async function updateOwnedCard(
   db: Db,
   userId: string,
   id: string,
-  patch: Partial<InventoryInput>,
+  patch: InventoryUpdateInput,
 ): Promise<OwnedCardView> {
-  return updateOwnedCardSync(db, userId, id, patch)
+  return db.transaction(tx => updateOwnedCardSync(tx as unknown as Db, userId, id, patch))
 }
 
 /** The synchronous core of `updateOwnedCard`, for callers inside a transaction (`moveOwnedCards`). */
@@ -602,7 +630,7 @@ function updateOwnedCardSync(
   db: Db,
   userId: string,
   id: string,
-  patch: Partial<InventoryInput>,
+  patch: InventoryUpdateInput,
 ): OwnedCardView {
   if (patch.quantity !== undefined && patch.quantity < 1) {
     badRequest('quantity must be a positive integer', 'quantity_invalid')
@@ -617,6 +645,9 @@ function updateOwnedCardSync(
   if (!current) {
     ownedCardNotFound()
   }
+  if (patch.copies !== undefined && patch.copies > current.quantity) {
+    badRequest(`copies must be at most ${current.quantity}`, 'move_quantity_exceeds', { max: current.quantity })
+  }
 
   const catalogCardId = patch.catalogCardId ?? current.catalogCardId
   const input: InventoryInput & OwnedCardTuple = {
@@ -630,7 +661,8 @@ function updateOwnedCardSync(
     rarity: patch.rarity !== undefined ? patch.rarity : current.rarity,
     // An artwork belongs to its card too.
     artworkId: catalogCardId === current.catalogCardId ? current.artworkId : null,
-    quantity: patch.quantity ?? current.quantity,
+    productId: current.productId,
+    quantity: patch.quantity ?? patch.copies ?? current.quantity,
     note: patch.note !== undefined ? patch.note : current.note,
   }
 
@@ -655,6 +687,30 @@ function updateOwnedCardSync(
   const artworkId = resolveArtwork(db, input.catalogCardId, patch.artworkId)
   if (artworkId !== undefined) {
     input.artworkId = artworkId
+  }
+  if (patch.productId) {
+    assertProductFits(db, input, patch.productId)
+    input.productId = patch.productId
+  }
+  else if (patch.productId === null) {
+    input.productId = null
+  }
+  // A pick belongs to its printing: another one keeps it only if it is one of
+  // that printing's products too. Otherwise a pick stays even while it isn't
+  // among them; the next price update may bring it back (ADR 0044).
+  else if (input.productId !== null
+    && (['catalogCardId', 'setCode', 'rarity'] as const).some(field => input[field] !== current[field])
+    && !productFits(db, input, input.productId)) {
+    input.productId = null
+  }
+
+  // Only some of the copies change, like in a partial move: the note stays with the others.
+  if (patch.copies !== undefined && patch.copies < current.quantity) {
+    db.update(ownedCard)
+      .set({ quantity: current.quantity - patch.copies, updatedAt: new Date() })
+      .where(eq(ownedCard.id, id))
+      .run()
+    return toOwnedCardView(upsertOwnedCardRow(db, userId, { ...input, note: null }).row)
   }
 
   const colliding = db.select().from(ownedCard).where(sameTupleWhere(userId, input, id)).get()
@@ -685,6 +741,7 @@ function updateOwnedCardSync(
       setCode: input.setCode,
       rarity: input.rarity,
       artworkId: input.artworkId,
+      productId: input.productId,
       quantity: input.quantity,
       note: input.note,
       updatedAt: now,
@@ -954,13 +1011,14 @@ export function moveOwnedCards(db: Db, userId: string, inputs: InventoryMoveInpu
       else {
         remaining = source.quantity - quantity
         txDb.update(ownedCard).set({ quantity: remaining, updatedAt: new Date() }).where(eq(ownedCard.id, source.id)).run()
-        // The split-off copies keep their set code, rarity and artwork.
+        // The split-off copies keep their set code, rarity, artwork and product.
         resultId = upsertOwnedCardRow(txDb, userId, {
           catalogCardId: source.catalogCardId,
           collectionId: input.toCollectionId,
           setCode: source.setCode,
           rarity: source.rarity,
           artworkId: source.artworkId,
+          productId: source.productId,
           quantity,
           note: null,
         }).row.id
@@ -1015,7 +1073,7 @@ export function parseInventoryListQuery(query: Record<string, unknown>): Invento
 /**
  * The order of the inventory list. "By name" sorts by the name in the card
  * language (ADR 0015); all rows of a card stay together, by set code (unknown
- * last), rarity and artwork (standard first). The other sorts break their ties the same way. "Newest" is
+ * last), rarity, artwork (standard first) and product (not picked first). The other sorts break their ties the same way. "Newest" is
  * the card's release date, as in the aggregated search.
  */
 function listOrderBy(sort: InventoryListSort, cardLocale: AppLocale): SQL[] {
@@ -1026,6 +1084,7 @@ function listOrderBy(sort: InventoryListSort, cardLocale: AppLocale): SQL[] {
     asc(ownedCard.setCode),
     asc(ownedCard.rarity),
     asc(ownedCard.artworkId),
+    asc(ownedCard.productId),
     asc(ownedCard.id),
   ]
   switch (sort) {

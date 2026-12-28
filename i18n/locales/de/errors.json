@@ -80,7 +80,8 @@
       "move_quantity_exceeds": "So viele Kopien gibt es nicht mehr (höchstens {max}).",
       "set_code_not_found": "Diesen Set-Code gibt es für die Karte nicht.",
       "rarity_not_found": "Diese Seltenheit kennen wir nicht.",
-      "artwork_not_found": "Dieses Artwork gehört nicht zu der Karte."
+      "artwork_not_found": "Dieses Artwork gehört nicht zu der Karte.",
+      "product_not_found": "Dieses Produkt passt nicht (mehr) zu dem Eintrag. Bitte lade die Seite neu."
     }
   }
 }

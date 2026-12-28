@@ -175,7 +175,9 @@ fork.
       printing, and what each collection and the inventory are worth; off
       until `NUXT_CARD_PRICES_TIME` is set (#229,
       [ADR 0043](adr/0043-cardmarket-prices.md)).
-- [ ] Pick the exact Cardmarket product where several fit (#229, step 2).
+- [x] Pick the exact Cardmarket product where several fit, in the detail
+      panel, for all or some of an entry's copies (#229,
+      [ADR 0044](adr/0044-picked-cardmarket-product.md)).
 
 Tester-Feedback Sept 2026 (done): the inventory is the master list and
 collections are built by moving copies out of it, per deck if wanted

@@ -30,6 +30,7 @@ import {
   catalogPrinting,
   catalogSet,
 } from '../schema'
+import { PRODUCT_DAY_UNKNOWN } from '../../../shared/card-price'
 
 type Db = ReturnType<typeof useDb>
 
@@ -547,12 +548,14 @@ export const PRICE_FIXTURE_DATE = '2026-12-01'
 
 // Cardmarket prices (ADR 0043) as [set code, rarity key, trend price in cents
 // of each product that fits]. One product is an exact price, several a range.
-// YS11-EN041 has none.
-const FIXTURE_PRICES: Array<[card: keyof typeof CATALOG_FIXTURE_IDS, setCode: string, rarity: string, cents: number[]]> = [
+// YS11-EN041 has none. A product with more than its price has what tells it
+// apart from the others (ADR 0044).
+type FixtureProduct = number | { cents: number, addedOn?: string, anniversary?: boolean }
+const FIXTURE_PRICES: Array<[card: keyof typeof CATALOG_FIXTURE_IDS, setCode: string, rarity: string, products: FixtureProduct[]]> = [
   ['darkMagician', 'SDY-006', 'ur', [859, 1252]],
   ['darkMagician', 'LOB-005', 'ur', [2173, 17000, 43590]],
   ['darkMagician', 'LEDD-ENA01', 'c', [24]],
-  ['blueEyesWhiteDragon', 'LOB-001', 'ur', [14619, 21658, 92131]],
+  ['blueEyesWhiteDragon', 'LOB-001', 'ur', [{ cents: 14619, addedOn: '2021-10-13' }, 21658, { cents: 92131, addedOn: '2023-04-14', anniversary: true }]],
   ['blueEyesWhiteDragon', 'LC01-EN004', 'ur', [355]],
   ['blueEyesWhiteDragon', 'LC01-EN004', 'qcscr', [652]],
   ['summonedSkull', 'MRD-003', 'ur', [1669, 3173, 11426]],
@@ -574,10 +577,11 @@ function seedPriceFixture(tx: Pick<Db, 'insert' | 'delete'>) {
   tx.delete(cardmarketPrice).run()
   tx.delete(cardPriceUpdate).run()
   let productId = 1
-  for (const [card, setCode, rarity, prices] of FIXTURE_PRICES) {
-    for (const trendCents of prices) {
+  for (const [card, setCode, rarity, products] of FIXTURE_PRICES) {
+    for (const product of products) {
+      const { cents: trendCents, addedOn = PRODUCT_DAY_UNKNOWN, anniversary = false } = typeof product === 'number' ? { cents: product } : product
       tx.insert(cardmarketPrice).values({ productId, trendCents }).run()
-      tx.insert(cardmarketCandidate).values({ cardId: CATALOG_FIXTURE_IDS[card], setCode, rarity, productId }).run()
+      tx.insert(cardmarketCandidate).values({ cardId: CATALOG_FIXTURE_IDS[card], setCode, rarity, productId, addedOn, anniversary }).run()
       productId += 1
     }
   }

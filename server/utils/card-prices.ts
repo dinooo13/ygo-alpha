@@ -1,5 +1,6 @@
-import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
-import { COMMON_RARITIES, type CardPrice, type CopiesValue } from '../../shared/card-price'
+import { and, asc, desc, eq, inArray, isNotNull, sql, type SQL, type SQLWrapper } from 'drizzle-orm'
+import { createError } from 'h3'
+import { COMMON_RARITIES, type CardPrice, type CardProduct, type CopiesValue } from '../../shared/card-price'
 import type { useDb } from '../db'
 import { cardmarketCandidate, cardmarketPrice, cardPriceUpdate, ownedCard } from '../db/schema'
 import { parseTimeOfDay } from './daily-update'
@@ -27,40 +28,134 @@ export function shownPriceDate(db: Db, setting = cardPricesSetting()): string | 
 }
 
 /**
- * The price of each of a user's stacks that has one, by `owned_card.id`; with
- * `ids` only of those. A stack without a set code has none. With a rarity its
- * own products count, else the ones for a rarity the catalog doesn't list;
- * without one, all products of its set code.
+ * The rows of `cardmarket_candidate` that count for a printing, given as
+ * columns or as values. With a rarity its own products count, else the ones for
+ * a rarity the catalog doesn't list; without one, all products of its set code.
  */
-function stackPrices(db: Db, userId: string, ids?: string[]) {
-  const rarity = sql`CASE WHEN ${inArray(ownedCard.rarity, COMMON_RARITIES)} THEN 'c' ELSE ${ownedCard.rarity} END`
+function fittingCandidates(cardId: SQLWrapper | number, setCode: SQLWrapper | string, rarity: SQLWrapper | string | null): SQL {
   const candidate = cardmarketCandidate
+  const key = sql`CASE WHEN ${rarity} IN ${COMMON_RARITIES} THEN 'c' ELSE ${rarity} END`
   const listed = sql`EXISTS (
     SELECT 1 FROM ${candidate} AS listed
-    WHERE listed.card_id = ${ownedCard.catalogCardId} AND listed.set_code = ${ownedCard.setCode} AND listed.rarity = ${rarity}
+    WHERE listed.card_id = ${cardId} AND listed.set_code = ${setCode} AND listed.rarity = ${key}
   )`
-  return db
+  return and(
+    eq(candidate.cardId, cardId),
+    eq(candidate.setCode, setCode),
+    sql`(${rarity} IS NULL OR ${candidate.rarity} = CASE WHEN ${listed} THEN ${key} ELSE '' END)`,
+  )!
+}
+
+/**
+ * The price of each of a user's stacks that has one, by `owned_card.id`; with
+ * `ids` only of those. A stack without a set code has none. A picked product
+ * (ADR 0044) gives its own price while it fits the stack and has one. Else the
+ * price is the lowest of the products that fit, and never an exact one for a
+ * stack with a pick: the user said it is another product.
+ */
+export function loadStackPrices(db: Db, userId: string, ids?: string[]): Map<string, CardPrice> {
+  const { trendCents } = cardmarketPrice
+  const { productId } = cardmarketCandidate
+  const rows = db
     .select({
       id: ownedCard.id,
-      cents: sql<number>`min(${cardmarketPrice.trendCents})`,
-      products: sql<number>`count(DISTINCT ${candidate.productId})`,
+      picked: ownedCard.productId,
+      pickedCents: sql<number | null>`max(CASE WHEN ${productId} = ${ownedCard.productId} THEN ${trendCents} END)`,
+      lowestCents: sql<number>`min(${trendCents})`,
+      products: sql<number>`count(DISTINCT ${productId})`,
     })
     .from(ownedCard)
-    .innerJoin(candidate, and(
-      eq(candidate.cardId, ownedCard.catalogCardId),
-      eq(candidate.setCode, ownedCard.setCode),
-      sql`(${ownedCard.rarity} IS NULL OR ${candidate.rarity} = CASE WHEN ${listed} THEN ${rarity} ELSE '' END)`,
-    ))
-    .leftJoin(cardmarketPrice, eq(cardmarketPrice.productId, candidate.productId))
+    .innerJoin(cardmarketCandidate, fittingCandidates(ownedCard.catalogCardId, ownedCard.setCode, ownedCard.rarity))
+    .leftJoin(cardmarketPrice, eq(cardmarketPrice.productId, productId))
     .where(and(eq(ownedCard.userId, userId), isNotNull(ownedCard.setCode), ids && inArray(ownedCard.id, ids)))
     .groupBy(ownedCard.id)
-    .having(sql`min(${cardmarketPrice.trendCents}) IS NOT NULL`)
+    .having(sql`min(${trendCents}) IS NOT NULL`)
+    .all()
+  return new Map(rows.map(({ id, picked, pickedCents, lowestCents, products }) => [id, pickedCents !== null
+    ? { cents: pickedCents, from: false }
+    : { cents: lowestCents, from: products > 1 || picked !== null }]))
+}
+
+export interface CardPrinting {
+  catalogCardId: number
+  setCode: string | null
+  rarity: string | null
+}
+
+/** The products the copies of a printing may be, the cheapest first, ones without a price last. */
+export function productsOfPrinting(db: Db, { catalogCardId, setCode, rarity }: CardPrinting): CardProduct[] {
+  if (setCode === null) {
+    return []
+  }
+  const { productId: id, addedOn, anniversary } = cardmarketCandidate
+  const cents = cardmarketPrice.trendCents
+  return db
+    .selectDistinct({ id, cents, addedOn, anniversary })
+    .from(cardmarketCandidate)
+    .leftJoin(cardmarketPrice, eq(cardmarketPrice.productId, id))
+    .where(fittingCandidates(catalogCardId, setCode, rarity))
+    .orderBy(sql`${cents} IS NULL`, asc(cents), asc(id))
     .all()
 }
 
-/** The prices of these stacks, by `owned_card.id`; a stack without a price is missing. */
-export function loadStackPrices(db: Db, userId: string, ids: string[]): Map<string, CardPrice> {
-  return new Map(stackPrices(db, userId, ids).map(({ id, cents, products }) => [id, { cents, from: products > 1 }]))
+/**
+ * A user's stacks with their price and picked product (ADR 0044), and the day
+ * of the prices. With `products` also the ones to pick from, for a stack whose
+ * price is a range or that has a pick. While prices are off, none of it.
+ */
+export function withPrices<T extends CardPrinting & { id: string }>(
+  db: Db,
+  userId: string,
+  stacks: T[],
+  options: { products: boolean, setting?: string },
+) {
+  const priceDate = shownPriceDate(db, options.setting)
+  if (priceDate === null) {
+    return { priceDate, items: stacks.map(stack => ({ ...stack, price: null })) }
+  }
+  const ids = stacks.map(({ id }) => id)
+  const prices = loadStackPrices(db, userId, ids)
+  const picks = new Map(db.select({ id: ownedCard.id, productId: ownedCard.productId }).from(ownedCard)
+    .where(and(eq(ownedCard.userId, userId), inArray(ownedCard.id, ids), isNotNull(ownedCard.productId)))
+    .all().map(({ id, productId }) => [id, productId]))
+  return {
+    priceDate,
+    items: stacks.map((stack) => {
+      const price = prices.get(stack.id) ?? null
+      const productId = picks.get(stack.id) ?? null
+      const products = options.products && (price?.from || productId !== null) ? productsOfPrinting(db, stack) : []
+      return { ...stack, price, productId, products }
+    }),
+  }
+}
+
+/**
+ * Refuses to pick or undo a product while prices are off: nothing about
+ * products leaves the server then, not even which ones it knows.
+ */
+export function assertProductsShown(db: Db, setting?: string) {
+  if (shownPriceDate(db, setting) === null) {
+    productNotFound()
+  }
+}
+
+/** A picked product must be one the copies may be. */
+export function assertProductFits(db: Db, printing: CardPrinting, productId: number) {
+  if (!productFits(db, printing, productId)) {
+    productNotFound()
+  }
+}
+
+export function productFits(db: Db, printing: CardPrinting, productId: number): boolean {
+  return productsOfPrinting(db, printing).some(({ id }) => id === productId)
+}
+
+function productNotFound(): never {
+  throw createError({
+    statusCode: 400,
+    statusMessage: 'product_id is not a product of this printing',
+    data: { code: 'product_not_found' },
+  })
 }
 
 export interface InventoryValue {
@@ -71,7 +166,7 @@ export interface InventoryValue {
 
 /** What a user's inventory and each collection with copies in it are worth, counting every copy. */
 export function loadInventoryValue(db: Db, userId: string): InventoryValue {
-  const prices = new Map(stackPrices(db, userId).map(({ id, ...price }) => [id, price]))
+  const prices = loadStackPrices(db, userId)
   const none = (): CopiesValue => ({ cents: 0, from: false, unpriced: 0 })
   const all = none()
   const byCollection = new Map<string | null, CopiesValue>()
@@ -87,7 +182,7 @@ export function loadInventoryValue(db: Db, userId: string): InventoryValue {
     for (const value of [all, inCollection]) {
       if (price) {
         value.cents += price.cents * quantity
-        value.from ||= price.products > 1
+        value.from ||= price.from
       }
       else {
         value.unpriced += quantity

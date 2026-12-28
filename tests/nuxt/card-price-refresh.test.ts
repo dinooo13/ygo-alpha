@@ -74,7 +74,7 @@ describe('refreshCardPrices', () => {
   it('stores the products of our printings and their trend prices in cents', async () => {
     expect(await refresh()).toEqual({ priceDate: '2026-12-28', prices: 6, setCodes: 6 })
     expect(prices()).toEqual({ 100: 100, 101: 200, 102: 300, 103: 400, 104: 500, 105: 600 })
-    expect(candidates()[0]).toEqual({ cardId: 1, setCode: 'TEST-EN001', rarity: 'c', productId: 100 })
+    expect(candidates()[0]).toEqual({ cardId: 1, setCode: 'TEST-EN001', rarity: 'c', productId: 100, addedOn: '2019-01-01', anniversary: false })
     expect(runs()).toMatchObject([{ status: 'success', priceDate: '2026-12-28', singleCount: 6, pricedCount: 6, sealedCount: 2, error: null }])
   })
 
@@ -83,6 +83,14 @@ describe('refreshCardPrices', () => {
     await refresh({ date: '2026-12-29', prices: [1.5, null, 3, 4, 5, 6], extra: [{ id: 200, name: 'Raigeki', price: 9 }] })
     expect(prices()).toEqual({ 100: 150, 102: 300, 103: 400, 104: 500, 105: 600, 200: 900 })
     expect(candidates().filter(row => row.cardId === 4 && row.rarity === 'c').map(row => row.productId)).toEqual([103, 200])
+  })
+
+  it('fills in what tells products apart for candidates from before migration 0026', async () => {
+    await refresh()
+    const complete = candidates()
+    db.update(schema.cardmarketCandidate).set({ addedOn: null }).run()
+    await refresh()
+    expect(candidates()).toEqual(complete)
   })
 
   it('follows a change of the catalog', async () => {

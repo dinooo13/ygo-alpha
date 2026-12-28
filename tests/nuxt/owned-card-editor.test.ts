@@ -4,6 +4,7 @@ import { defineComponent, h, nextTick, type Component } from 'vue'
 import { UDropdownMenu, USelect } from '#components'
 import OwnedCardEditor from '~/components/inventory/OwnedCardEditor.vue'
 import ConfirmDialog from '~/components/layout/ConfirmDialog.vue'
+import type { CardProduct } from '~~/shared/card-price'
 import { mountInApp } from './fixtures/app'
 import { setTestLocale } from './fixtures/locale'
 
@@ -26,6 +27,8 @@ interface Row {
   artworkId?: number | null
   artworkDropped?: boolean
   price?: { cents: number, from: boolean } | null
+  productId?: number | null
+  products?: CardProduct[]
 }
 
 // The card's set codes (`GET /api/catalog/cards/:id/printings`, ADR 0034).
@@ -213,6 +216,119 @@ describe('the price of a stack (ADR 0043)', () => {
   it('says nothing about prices where there are none', async () => {
     const { component } = await mountEditor([{ id: 'r-1', collectionId: 'col-1', quantity: 1, note: null, ...LOB }])
     expect(component.text()).not.toMatch(/€|Preis|Cardmarket/)
+  })
+})
+
+describe('picking the Cardmarket product (ADR 0044)', () => {
+  const products: CardProduct[] = [
+    { id: 578089, cents: 14619, addedOn: '2021-10-13', anniversary: false },
+    { id: 102241, cents: 21658, addedOn: '2007-01-01', anniversary: false },
+    { id: 706688, cents: null, addedOn: '2023-04-14', anniversary: true },
+  ]
+  const range = { id: 'r-1', collectionId: null, quantity: 1, note: null, ...LOB, price: { cents: 14619, from: true }, productId: null, products }
+  const picker = () => body().find('[data-testid="product-picker"]')
+  const options = () => picker().findAll('li')
+  const text = (value: string) => value.replace(/\s+/g, ' ').trim()
+
+  async function openPicker(row: Partial<Row> = {}) {
+    const mounted = await mountEditor([{ ...range, ...row }])
+    const trigger = mounted.component.find('[data-product-select]')
+    await trigger.trigger('click')
+    await flushPromises()
+    return { ...mounted, trigger }
+  }
+
+  it('shows the range as before, with nothing else until it is opened', async () => {
+    const { component } = await mountEditor([range])
+    expect(text(component.find('[data-testid="stack-price"]').text())).toBe('Preis pro Karte: ab 146,19 €')
+    expect(component.find('[data-product-select]').attributes('aria-label')).toMatch(/^Cardmarket-Produkt wählen: Ohne Sammlung · LOB-005 \(UR\), ab 146,19\s€$/)
+    expect(picker().exists()).toBe(false)
+  })
+
+  it('isn\'t offered for an exact price', async () => {
+    const { component } = await mountEditor([{ ...range, price: { cents: 5, from: false }, products: [] }])
+    expect(component.find('[data-product-select]').exists()).toBe(false)
+  })
+
+  it('lists what Cardmarket says about each product, and links to it', async () => {
+    await openPicker()
+    expect(options().map(option => text(option.text()))).toEqual([
+      'Nicht festgelegtab 146,19 €',
+      '146,19 €Seit 13.10.2021 bei Cardmarket · Nr. 578089',
+      '216,58 €Seit 2015 oder früher bei Cardmarket · Nr. 102241',
+      'Kein Preis25th Anniversary · Seit 14.04.2023 bei Cardmarket · Nr. 706688',
+    ])
+    expect(options().map(option => option.find('button').attributes('aria-pressed'))).toEqual(['true', 'false', 'false', 'false'])
+    expect(options()[1]!.find('a').attributes()).toMatchObject({
+      'href': 'https://www.cardmarket.com/de/YuGiOh/Products?idProduct=578089',
+      'target': '_blank',
+      'rel': 'noopener noreferrer',
+      'aria-label': 'Nr. 578089 auf Cardmarket ansehen, öffnet in neuem Tab',
+    })
+    // One copy: nothing to say about how many.
+    expect(picker().find('input').exists()).toBe(false)
+  })
+
+  it('leaves the day out where all have the same, and links the English page in English', async () => {
+    await setTestLocale('en')
+    await openPicker({ products: products.map(product => ({ ...product, addedOn: '2018-03-05', anniversary: false })) })
+    expect(text(options()[1]!.text())).toBe('€146.19No. 578089')
+    expect(options()[1]!.find('a').attributes('href')).toBe('https://www.cardmarket.com/en/YuGiOh/Products?idProduct=578089')
+  })
+
+  it('saves a pick, with its price at once, and closes', async () => {
+    const { component, server } = await openPicker()
+    server.state.hold = true
+    await options()[2]!.find('button').trigger('click')
+    await flushPromises()
+    expect(server.calls).toEqual([{ url: '/api/inventory/r-1', method: 'PATCH', body: { productId: 102241 } }])
+    expect(text(component.find('[data-testid="stack-price"]').text())).toBe('Preis pro Karte: 216,58 €')
+    server.release()
+    await flushPromises()
+    expect(picker().exists()).toBe(false)
+  })
+
+  it('takes a pick back to the range', async () => {
+    const { component, server } = await openPicker({ productId: 102241, price: { cents: 21658, from: false } })
+    server.state.hold = true
+    await options()[0]!.find('button').trigger('click')
+    await flushPromises()
+    expect(server.calls).toMatchObject([{ body: { productId: null } }])
+    expect(text(component.find('[data-testid="stack-price"]').text())).toBe('Preis pro Karte: ab 146,19 €')
+    server.release()
+    await flushPromises()
+  })
+
+  it('saves nothing for the option that is picked already', async () => {
+    const { server } = await openPicker()
+    await options()[0]!.find('button').trigger('click')
+    await flushPromises()
+    expect(server.calls).toEqual([])
+  })
+
+  it('can be for some of several copies', async () => {
+    const { server } = await openPicker({ quantity: 3 })
+    expect(text(picker().text())).toContain('Gilt für von 3 Kopien')
+    await picker().find('button[aria-label="Für eine Kopie weniger"]').trigger('click')
+    await options()[1]!.find('button').trigger('click')
+    await flushPromises()
+    expect(server.calls).toMatchObject([{ body: { productId: 578089, copies: 2 } }])
+  })
+
+  it('says why a pick gives no price', async () => {
+    const gone = await openPicker({ productId: 4711 })
+    expect(picker().find('[data-testid="product-note"]').text()).toContain('Dein Produkt (Nr. 4711) passt laut Preisliste gerade nicht')
+    gone.component.unmount()
+    await openPicker({ productId: 706688 })
+    expect(picker().find('[data-testid="product-note"]').text()).toContain('Dein Produkt (Nr. 706688) hat gerade keinen Preis')
+  })
+
+  it('can be taken back even when nothing fits any more', async () => {
+    const { server, trigger } = await openPicker({ productId: 4711, price: null, products: [] })
+    expect(text(trigger.text())).toBe('Kein Preis')
+    await options()[0]!.find('button').trigger('click')
+    await flushPromises()
+    expect(server.calls).toMatchObject([{ body: { productId: null } }])
   })
 })
 

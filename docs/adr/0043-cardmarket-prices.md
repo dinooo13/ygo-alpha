@@ -3,7 +3,7 @@
 ## Status
 
 Accepted (#229, step 1). Prices for the inventory only; picking the exact
-product by hand is step 2.
+product by hand is step 2: [0044](0044-picked-cardmarket-product.md).
 
 ## Context
 
@@ -72,8 +72,9 @@ prices off at once (below).
    `cardmarket_price` has the trend price per product. Nothing is stored on a
    user's entry. Both tables are worked out again with every price update, so a
    catalog update counts from the next price update on.
-9. Step 2 can let the user pick one of an entry's rows in
-   `cardmarket_candidate` and store that product id.
+9. Where the price is a range, the user can pick one of the entry's rows in
+   `cardmarket_candidate`; [0044](0044-picked-cardmarket-product.md) stores that
+   product id on the entry.
 
 ### Which expansion is a set
 

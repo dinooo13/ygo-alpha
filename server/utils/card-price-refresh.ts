@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gt, inArray, or, sql } from 'drizzle-orm'
 import type { useDb } from '../db'
 import { cardmarketCandidate, cardmarketPrice, cardPriceUpdate, catalogCard, catalogPrinting, catalogSet } from '../db/schema'
 import { downloadCardmarket, type CardmarketData, type FetchFile } from './cardmarket-download'
-import { matchCardmarketProducts, type MatchPrinting, type PriceCandidate } from './cardmarket-match'
+import { matchCardmarketProducts, type MatchedCandidate, type MatchPrinting } from './cardmarket-match'
 import { chunkRows } from './catalog-sync'
 import { withUpdateLock } from './update-lock'
 
@@ -145,7 +145,7 @@ async function loadPrintings(db: Db): Promise<MatchPrinting[]> {
 }
 
 /** Writes the prices that changed. Returns how many there are, and the products that have none any more. */
-async function storePrices(db: Db, candidates: PriceCandidate[], trendCents: Map<number, number>) {
+async function storePrices(db: Db, candidates: MatchedCandidate[], trendCents: Map<number, number>) {
   const current = new Map<number, number>()
   for (const { productId } of candidates) {
     const cents = trendCents.get(productId)
@@ -183,12 +183,12 @@ async function storePrices(db: Db, candidates: PriceCandidate[], trendCents: Map
  * The rows of one card change in one transaction: a request in between sees
  * the old products or the new ones, never both.
  */
-async function storeCandidates(db: Db, candidates: PriceCandidate[]) {
+async function storeCandidates(db: Db, candidates: MatchedCandidate[]) {
   type Row = typeof cardmarketCandidate.$inferInsert
-  const keyOf = ({ setCode, rarity, productId }: Row) => `${setCode}|${rarity}|${productId}`
+  const keyOf = ({ setCode, rarity, productId, addedOn, anniversary }: Row) => `${setCode}|${rarity}|${productId}|${addedOn}|${anniversary}`
   const wanted = new Map<number, Map<string, Row>>()
-  for (const { cardId, setCode, rarity, productId } of candidates) {
-    const row = { cardId, setCode, rarity, productId }
+  for (const { rule: _rule, ...row } of candidates) {
+    const { cardId } = row
     wanted.set(cardId, (wanted.get(cardId) ?? new Map<string, Row>()).set(keyOf(row), row))
   }
 

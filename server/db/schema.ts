@@ -251,6 +251,12 @@ export const cardmarketCandidate = sqliteTable(
     // the catalog doesn't list under this set code.
     rarity: text('rarity').notNull(),
     productId: integer('product_id').notNull(),
+    // What helps to tell the products of a range apart (ADR 0044): the day
+    // Cardmarket added it (`YYYY-MM-DD`; NULL = not known yet, before the first
+    // price update since migration 0026), and whether it is one of the 25th
+    // Anniversary reprints.
+    addedOn: text('added_on'),
+    anniversary: integer('anniversary', { mode: 'boolean' }).notNull().default(false),
   },
   table => [
     primaryKey({ columns: [table.cardId, table.setCode, table.rarity, table.productId] }),
@@ -332,13 +338,18 @@ export const ownedCard = sqliteTable(
     // The set code of these copies ("LC01-EN004", one of the card's) and
     // their rarity key (`RARITIES`, shared/rarity.ts); NULL = unknown
     // (ADR 0034). Part of the stack's identity:
-    // (user, card, collection, set code, rarity, artwork).
+    // (user, card, collection, set code, rarity, artwork, product).
     setCode: text('set_code'),
     rarity: text('rarity'),
     // The artwork the user picked for these copies (`catalog_card_image.id`),
     // or NULL = the card's standard artwork (ADR 0041). No foreign key: a
     // catalog update can drop an image, and the stack has to outlive it.
     artworkId: integer('artwork_id'),
+    // The Cardmarket product the user picked for these copies where their price
+    // is a range (`cardmarket_candidate.product_id`), or NULL = not picked
+    // (ADR 0044). Part of the stack's identity too. No foreign key: the
+    // candidates are worked out again every day, and the pick outlives them.
+    productId: integer('cardmarket_product_id'),
     // Owning storage location, or NULL = unassigned (not in any collection).
     // Deleting a collection sets this back to NULL so owned cards survive.
     collectionId: text('collection_id')
