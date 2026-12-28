@@ -122,20 +122,20 @@ async function seed() {
   // enough copies for both (#184); only Summoned Skull and Mirror Force overlap.
   await api('POST', '/api/inventory/bulk', {
     items: [
-      { catalogCardId: CARD.darkMagician, quantity: 6, collectionId: binder.id },
-      { catalogCardId: CARD.summonedSkull, quantity: 2, collectionId: binder.id },
+      { catalogCardId: CARD.darkMagician, quantity: 6, setCode: 'LEDD-ENA01', rarity: 'c', collectionId: binder.id },
+      { catalogCardId: CARD.summonedSkull, quantity: 2, setCode: 'MRD-003', collectionId: binder.id },
       { catalogCardId: CARD.kuriboh, quantity: 5, collectionId: binder.id },
       { catalogCardId: CARD.monsterReborn, quantity: 2, collectionId: binder.id },
-      { catalogCardId: CARD.mirrorForce, quantity: 1, collectionId: binder.id, note: 'Ecke leicht geknickt' },
-      { catalogCardId: CARD.blueEyes, quantity: 3 },
+      { catalogCardId: CARD.mirrorForce, quantity: 1, setCode: 'MRD-138', rarity: 'ur', collectionId: binder.id, note: 'Ecke leicht geknickt' },
+      { catalogCardId: CARD.blueEyes, quantity: 3, setCode: 'LC01-EN004' },
       { catalogCardId: CARD.blueEyesUltimate, quantity: 1 },
-      { catalogCardId: CARD.potOfGreed, quantity: 2, collectionId: trade.id },
-      { catalogCardId: CARD.stardust, quantity: 1, collectionId: trade.id },
-      { catalogCardId: CARD.utopia, quantity: 2 },
+      { catalogCardId: CARD.potOfGreed, quantity: 2, setCode: 'LOB-119', rarity: 'r', collectionId: trade.id },
+      { catalogCardId: CARD.stardust, quantity: 1, setCode: 'TDGS-EN040', rarity: 'ur', collectionId: trade.id },
+      { catalogCardId: CARD.utopia, quantity: 2, setCode: 'YS11-EN041', rarity: 'ur' },
       { catalogCardId: CARD.decodeTalker, quantity: 1 },
-      { catalogCardId: CARD.effectVeiler, quantity: 3 },
+      { catalogCardId: CARD.effectVeiler, quantity: 3, setCode: 'DUDE-EN028', rarity: 'ur' },
       { catalogCardId: CARD.oddEyes, quantity: 1 },
-      { catalogCardId: CARD.tenThousand, quantity: 3 },
+      { catalogCardId: CARD.tenThousand, quantity: 3, setCode: 'BLAR-EN10K', rarity: '10000scr' },
     ],
   })
 

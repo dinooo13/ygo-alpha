@@ -236,6 +236,47 @@ export const catalogSync = sqliteTable('catalog_sync', {
 
 export type CatalogSyncSource = 'ygoprodeck' | CardTranslationSource
 
+// Card prices (ADR 0043). Which Cardmarket products a printing of ours may be:
+// one = its exact price, several = a range. Derived from Cardmarket's product
+// list by server/utils/cardmarket-match.ts and brought up to date by every
+// price update; the server's own finding, never something a user entered.
+export const cardmarketCandidate = sqliteTable(
+  'cardmarket_candidate',
+  {
+    cardId: integer('card_id')
+      .notNull()
+      .references(() => catalogCard.id, { onDelete: 'cascade' }),
+    setCode: text('set_code').notNull(),
+    // `cardPriceRarity` (shared/card-price.ts); '' = for copies whose rarity
+    // the catalog doesn't list under this set code.
+    rarity: text('rarity').notNull(),
+    productId: integer('product_id').notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.cardId, table.setCode, table.rarity, table.productId] }),
+  ],
+)
+
+// Cardmarket's trend price of the products above. No row = no price.
+export const cardmarketPrice = sqliteTable('cardmarket_price', {
+  productId: integer('product_id').primaryKey(),
+  trendCents: integer('trend_cents').notNull(),
+})
+
+// Run log of the price updates, like `catalog_sync`. The latest `success`
+// says from which day the prices are.
+export const cardPriceUpdate = sqliteTable('card_price_update', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  startedAt: integer('started_at', { mode: 'timestamp' }).notNull(),
+  finishedAt: integer('finished_at', { mode: 'timestamp' }),
+  status: text('status').notNull().$type<'running' | 'success' | 'error'>(),
+  // The day Cardmarket made the price list (`YYYY-MM-DD`).
+  priceDate: text('price_date'),
+  // Products in the download, to notice one that is cut short.
+  productCount: integer('product_count'),
+  error: text('error'),
+})
+
 // A user-owned storage location (Box 1, binder, trade pile, ...) that owned
 // cards can be assigned to. "Alle Karten" (all cards) is not a stored row —
 // it is simply the unfiltered inventory — so only real, user-created

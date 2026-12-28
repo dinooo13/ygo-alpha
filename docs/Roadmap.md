@@ -171,6 +171,11 @@ fork.
 - [x] The catalog updates itself every day at `NUXT_CATALOG_SYNC_TIME`, or by
       hand with `docker compose exec app sync-catalog`, without the admin token
       (#206, [ADR 0040](adr/0040-automatic-catalog-update.md)).
+- [x] Cardmarket prices in the inventory: the trend price of each owned
+      printing, and what each collection and the inventory are worth; off
+      until `NUXT_CARD_PRICES_TIME` is set (#229,
+      [ADR 0043](adr/0043-cardmarket-prices.md)).
+- [ ] Pick the exact Cardmarket product where several fit (#229, step 2).
 
 Tester-Feedback Sept 2026 (done): the inventory is the master list and
 collections are built by moving copies out of it, per deck if wanted

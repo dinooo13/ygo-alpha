@@ -47,12 +47,11 @@ function stubOverlayFetch() {
           linkMarkers: null,
           typeLine: null,
           banlistInfo: null,
-          cardPrices: null,
           tcgDate: '2002-03-08',
           ocgDate: null,
           ygoprodeckUrl: null,
         },
-        printings: [{ setCode: 'LOB-001', setName: 'Legend of Blue Eyes White Dragon', rarity: 'Ultra Rare', price: null }],
+        printings: [{ setCode: 'LOB-001', setName: 'Legend of Blue Eyes White Dragon', rarity: 'Ultra Rare' }],
         images: [],
       })
     }

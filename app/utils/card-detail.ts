@@ -22,7 +22,6 @@ export interface CatalogCardDetail {
     /** The printed monster type line in English (ADR 0038); null for other cards and before a sync filled it. */
     typeLine: string[] | null
     banlistInfo: Record<string, string> | null
-    cardPrices: Record<string, string> | null
     tcgDate: string | null
     ocgDate: string | null
     ygoprodeckUrl: string | null
@@ -40,7 +39,6 @@ export interface CatalogCardDetail {
     rarity: string | null
     /** The rarity key it maps to (ADR 0034); older fixtures may lack it. */
     rarityKey?: string | null
-    price: string | null
   }>
   images: Array<{
     id: number

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { LocationQueryRaw } from 'vue-router'
+import type { CardPrice } from '~~/shared/card-price'
 import { isCardKind } from '~~/shared/card-kind'
 import { INVENTORY_GALLERY_SORTS, inventoryGallerySort, inventoryListSort, UNASSIGNED_COLLECTION_ID } from '~~/shared/inventory'
 import type { InventoryView } from '~~/shared/inventory'
@@ -34,6 +35,8 @@ interface InventoryItem {
   /** The picked artwork and its number (ADR 0041); `null` = the standard one. */
   artworkId?: number | null
   artworkNumber?: number | null
+  /** What one copy costs (ADR 0043); null = no price. */
+  price?: CardPrice | null
 }
 
 interface CatalogCard {
@@ -280,6 +283,13 @@ const headerCount = computed(() => {
     return activeCollection.value.cardCount
   }
   return isUnassigned.value ? unassignedCount.value : allCardsCount.value
+})
+// Only of the shown scope, like the count; the filters don't change either.
+const headerValue = computed(() => {
+  if (activeCollection.value) {
+    return activeCollection.value.value
+  }
+  return isUnassigned.value ? collectionsResponse.value.unassignedValue : collectionsResponse.value.allValue
 })
 
 // A stale `?collectionId=` (deleted elsewhere, or a foreign id) falls back to
@@ -729,6 +739,12 @@ async function deleteSelection() {
             hide-private
           />
         </span>
+        <InventoryValueSummary
+          v-if="collectionsResponse.priceDate && headerValue && headerCount > 0"
+          :value="headerValue"
+          :date="collectionsResponse.priceDate"
+          class="mt-1"
+        />
       </template>
 
       <template #actions>

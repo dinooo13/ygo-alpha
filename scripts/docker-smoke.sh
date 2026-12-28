@@ -287,11 +287,18 @@ if compose_catalog logs --no-color app | grep -F '[catalog]'; then
   fail "the app updated the catalog by itself without NUXT_CATALOG_SYNC_TIME"
 fi
 
+echo "Card prices: refused while they are off"
+if compose_catalog exec -T app sync-prices > "$tmp/prices.log" 2>&1; then fail "sync-prices ran without NUXT_CARD_PRICES_TIME"; fi
+cat "$tmp/prices.log"
+grep -q 'card prices are off' "$tmp/prices.log" || fail "sync-prices does not say why it was refused"
+
 echo "At a set time, in the container's time zone"
 compose_catalog down
 # 16 to 75 seconds from now, so the app is up by then.
 sync_time=$(TZ=Asia/Tokyo date -d '+75 seconds' +%H:%M)
-write_catalog_override "NUXT_CATALOG_SYNC_TIME: '$sync_time'" 'TZ: Asia/Tokyo'
+# The price update is only switched on here: its time is hours away.
+write_catalog_override "NUXT_CATALOG_SYNC_TIME: '$sync_time'" 'TZ: Asia/Tokyo' \
+  "NUXT_CARD_PRICES_TIME: '$(TZ=Asia/Tokyo date -d '+6 hours' +%H:%M)'"
 compose_catalog up -d --no-build
 wait_for_login "$port"
 compose_catalog logs --no-color app | grep -F "every day at $sync_time (Asia/Tokyo)" ||
@@ -304,6 +311,10 @@ for _ in $(seq 1 120); do
   sleep 1
 done
 [ "${updated:-}" = true ] || fail "no automatic update at $sync_time"
+
+echo "Card prices by hand"
+compose_catalog exec -T app sync-prices | tee "$tmp/prices.log"
+grep -q 'Done: 3 prices of 2026-12-28 for 3 set codes' "$tmp/prices.log" || fail "sync-prices did not report the prices"
 compose_catalog down
 
 if [ -n "$save_image" ]; then

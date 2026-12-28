@@ -95,7 +95,6 @@ export function listCardPrintings(db: Db, cardId: number) {
       setName: catalogSet.name,
       rarity: catalogPrinting.rarity,
       rarityKey: catalogPrinting.rarityKey,
-      price: catalogPrinting.price,
     })
     .from(catalogPrinting)
     .innerJoin(catalogSet, eq(catalogPrinting.setId, catalogSet.id))
@@ -169,7 +168,6 @@ export async function getCatalogCardDetail(db: Db, id: number) {
       linkMarkers: catalogCard.linkMarkers,
       typeLine: catalogCard.typeLine,
       banlistInfo: catalogCard.banlistInfo,
-      cardPrices: catalogCard.cardPrices,
       tcgDate: catalogCard.tcgDate,
       ocgDate: catalogCard.ocgDate,
       ygoprodeckUrl: catalogCard.ygoprodeckUrl,

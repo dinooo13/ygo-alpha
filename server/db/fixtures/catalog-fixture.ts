@@ -20,7 +20,16 @@ import { foldCardName } from '../../../shared/card-name-fold'
 import { printingKey } from '../../../shared/printing'
 import { normalizeRarity } from '../../../shared/rarity'
 import type { useDb } from '../index'
-import { catalogCard, catalogCardImage, catalogCardTranslation, catalogPrinting, catalogSet } from '../schema'
+import {
+  cardmarketCandidate,
+  cardmarketPrice,
+  cardPriceUpdate,
+  catalogCard,
+  catalogCardImage,
+  catalogCardTranslation,
+  catalogPrinting,
+  catalogSet,
+} from '../schema'
 
 type Db = ReturnType<typeof useDb>
 
@@ -533,6 +542,48 @@ export const CATALOG_FIXTURE_PRINTINGS: CatalogPrintingRow[] = [
   printing(CATALOG_FIXTURE_IDS.darkMagician, 'legendary-dragon-decks', 'LEDD-ENA01', 'Common', 'C', '1.02'),
 ]
 
+/** Shown as the day of the fixture's prices. */
+export const PRICE_FIXTURE_DATE = '2026-12-01'
+
+// Cardmarket prices (ADR 0043) as [set code, rarity key, trend price in cents
+// of each product that fits]. One product is an exact price, several a range.
+// YS11-EN041 has none.
+const FIXTURE_PRICES: Array<[card: keyof typeof CATALOG_FIXTURE_IDS, setCode: string, rarity: string, cents: number[]]> = [
+  ['darkMagician', 'SDY-006', 'ur', [859, 1252]],
+  ['darkMagician', 'LOB-005', 'ur', [2173, 17000, 43590]],
+  ['darkMagician', 'LEDD-ENA01', 'c', [24]],
+  ['blueEyesWhiteDragon', 'LOB-001', 'ur', [14619, 21658, 92131]],
+  ['blueEyesWhiteDragon', 'LC01-EN004', 'ur', [355]],
+  ['blueEyesWhiteDragon', 'LC01-EN004', 'qcscr', [652]],
+  ['summonedSkull', 'MRD-003', 'ur', [1669, 3173, 11426]],
+  ['kuriboh', 'MRD-071', 'sr', [505, 588, 1581]],
+  ['potOfGreed', 'LOB-119', 'r', [663, 1000, 1338]],
+  ['raigeki', 'LOB-053', 'sr', [879, 1696]],
+  ['monsterReborn', 'LOB-118', 'ur', [1064, 1066, 9999]],
+  ['mirrorForce', 'MRD-138', 'ur', [1597]],
+  ['blueEyesUltimateDragon', 'LDS2-EN018', 'ur', [190, 192, 198, 224]],
+  ['stardustDragon', 'TDGS-EN040', 'ur', [3910]],
+  ['decodeTalker', 'YS17-EN041', 'ur', [10]],
+  ['oddEyesPendulumDragon', 'DUEA-EN004', 'scr', [202]],
+  ['effectVeiler', 'DUDE-EN028', 'ur', [136]],
+  ['tenThousandDragon', 'BLAR-EN10K', '10000scr', [52211]],
+]
+
+function seedPriceFixture(tx: Pick<Db, 'insert' | 'delete'>) {
+  tx.delete(cardmarketCandidate).run()
+  tx.delete(cardmarketPrice).run()
+  tx.delete(cardPriceUpdate).run()
+  let productId = 1
+  for (const [card, setCode, rarity, prices] of FIXTURE_PRICES) {
+    for (const trendCents of prices) {
+      tx.insert(cardmarketPrice).values({ productId, trendCents }).run()
+      tx.insert(cardmarketCandidate).values({ cardId: CATALOG_FIXTURE_IDS[card], setCode, rarity, productId }).run()
+      productId += 1
+    }
+  }
+  tx.insert(cardPriceUpdate).values({ startedAt: SYNCED_AT, finishedAt: SYNCED_AT, status: 'success', priceDate: PRICE_FIXTURE_DATE }).run()
+}
+
 export const CATALOG_FIXTURE_IMAGES: CatalogCardImageRow[] = [
   ...Object.values(CATALOG_FIXTURE_IDS).map(id => ({ id, cardId: id, ...imageUrls(id) })),
   // The old passcode is an artwork of the renumbered card. It is lower than
@@ -681,5 +732,7 @@ export function seedCatalogFixture(db: Db) {
         })
         .run()
     }
+
+    seedPriceFixture(tx)
   })
 }

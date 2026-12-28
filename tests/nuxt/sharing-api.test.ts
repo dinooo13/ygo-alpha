@@ -21,6 +21,7 @@ import {
   tokensMatch,
 } from '../../server/utils/sharing'
 import type { ShareAccessVia, ShareTarget } from '../../server/utils/sharing'
+import { loadStackPrices } from '../../server/utils/card-prices'
 import { buildSharedDeckView, listSharedCollection, listSharedInventory, listVisibleDecks } from '../../server/utils/shared-views'
 import type { ShareResourceType, Visibility } from '../../shared/sharing'
 import { seedGermanNames } from './fixtures/german-names'
@@ -510,6 +511,27 @@ describe('listSharedCollection', () => {
     const page = listSharedCollection(db, 'user-a', boxA.id, {})
     const item = page.items.find(entry => entry.catalogCardId === CARD.darkMagician)
     expect(item?.quantity).toBe(2)
+  })
+})
+
+describe('prices in shared views (ADR 0043)', () => {
+  it('has none, though the owner\'s copies have one', async () => {
+    const db = createTestDb()
+    seedUsersAndCatalog(db)
+    const box = await createCollection(db, 'user-a', { name: 'Box A', description: null })
+    db.insert(schema.catalogSet).values({ id: 'sdy', name: 'Starter Deck: Yugi' }).run()
+    db.insert(schema.catalogPrinting).values({ id: 'p', cardId: CARD.darkMagician, setId: 'sdy', setCode: 'SDY-006', rarityKey: 'ur' }).run()
+    db.insert(schema.cardmarketPrice).values({ productId: 1, trendCents: 77_777 }).run()
+    db.insert(schema.cardmarketCandidate).values({ cardId: CARD.darkMagician, setCode: 'SDY-006', rarity: 'ur', productId: 1 }).run()
+    db.insert(schema.cardPriceUpdate).values({ startedAt: new Date(), status: 'success', priceDate: '2026-12-28' }).run()
+    const { id } = await addOwnedCard(db, 'user-a', validateInventoryInput({
+      catalog_card_id: CARD.darkMagician, collection_id: box.id, set_code: 'SDY-006', rarity: 'ur',
+    }))
+    expect(loadStackPrices(db, 'user-a', [id]).get(id)).toEqual({ cents: 77_777, from: false })
+
+    const shared = JSON.stringify([listSharedInventory(db, 'user-a', {}), listSharedCollection(db, 'user-a', box.id, {})])
+    expect(shared).toContain('Dark Magician')
+    expect(shared).not.toMatch(/77777|price|cents|value/i)
   })
 })
 

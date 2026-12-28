@@ -1,0 +1,243 @@
+import { describe, expect, it } from 'vitest'
+import {
+  cardKey,
+  matchCardmarketProducts,
+  parseSetCode,
+  setKey,
+  type MatchPrinting,
+  type MatchProduct,
+  type MatchSealedProduct,
+} from '../../server/utils/cardmarket-match'
+
+const names = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => `${prefix} ${String.fromCharCode(65 + i)}`)
+
+/** One set of ours: every card once per rarity, numbered in order. */
+function ourSet(setName: string, prefix: string, cards: string[], rarities: Array<string | null> = ['c']): MatchPrinting[] {
+  return cards.flatMap((cardName, i) => rarities.map(rarityKey => ({
+    cardId: cardIdOf(cardName),
+    cardName,
+    setName,
+    setCode: `${prefix}${String(i + 1).padStart(3, '0')}`,
+    rarityKey,
+  })))
+}
+
+const cardIds = new Map<string, number>()
+function cardIdOf(name: string): number {
+  cardIds.set(name, cardIds.get(name) ?? cardIds.size + 1)
+  return cardIds.get(name)!
+}
+
+type Entry = string | [name: string, price: number | null]
+
+/** One Cardmarket expansion; products get ids in the given order. */
+function expansion(expansionId: number, firstId: number, entries: Entry[], addedOn = '2019-01-01 00:00:00'): MatchProduct[] {
+  return entries.map((entry, i) => {
+    const [name, price] = typeof entry === 'string' ? [entry, 1] as const : entry
+    return { id: firstId + i, name, expansionId, addedOn, price }
+  })
+}
+
+async function match(printings: MatchPrinting[], products: MatchProduct[], sealed: MatchSealedProduct[] = []) {
+  const { candidates, expansions } = await matchCardmarketProducts(printings, products, sealed)
+  return {
+    expansions,
+    ids: (setCode: string, rarity: string) => candidates
+      .filter(candidate => candidate.setCode === setCode && candidate.rarity === rarity)
+      .map(candidate => candidate.productId)
+      .sort((a, b) => a - b),
+  }
+}
+
+describe('names', () => {
+  it('reads a set name without its packaging', () => {
+    expect(setKey('Metal Raiders Booster Box')).toBe(setKey('Metal Raiders'))
+    expect(setKey('Structure Deck: Freezing Chains')).not.toBe(setKey('Structure Deck: Mechanized Madness'))
+    // The reprint is another set, not a packaging.
+    expect(setKey('Metal Raiders (25th Anniversary Edition)')).not.toBe(setKey('Metal Raiders'))
+  })
+
+  it('spells cards the same', () => {
+    expect(cardKey('Alpha The Magnet Warrior')).toBe(cardKey('α The Magnet Warrior'))
+    expect(cardKey('Destiny Draw (Skill Card)')).toBe(cardKey('Destiny Draw'))
+  })
+
+  it.each([
+    ['LOB-001', { prefix: 'LOB', region: '', number: 1 }],
+    ['LOB-E001', { prefix: 'LOB', region: 'E', number: 1 }],
+    ['MVP1-ENG01', { prefix: 'MVP1', region: 'ENG', number: 1 }],
+  ])('reads the set code %s', (setCode, code) => {
+    expect(parseSetCode(setCode)).toEqual(code)
+  })
+})
+
+describe('which expansion a set is', () => {
+  const cards = names('Card', 10)
+  const ours = ourSet('Duelist\'s Advance', 'DUAD-EN', cards)
+
+  it('goes by the name of a sealed product, even when a regional rival has the closer list', async () => {
+    const western = expansion(1, 100, [...cards.slice(0, 8), ...names('Extra', 6)])
+    const rival = expansion(2, 200, cards)
+    const { expansions } = await match(ours, [...western, ...rival], [
+      { name: 'Duelist\'s Advance Booster Box', expansionId: 1 },
+      { name: 'Duelist\'s Advance (Japanese) Booster', expansionId: 2 },
+    ])
+    expect(expansions.get('Duelist\'s Advance')).toBe(1)
+  })
+
+  it('never takes a regional expansion, by its name or by its card list', async () => {
+    const named = await match(ours, expansion(2, 200, cards), [{ name: 'Duelist\'s Advance (PMT) Booster', expansionId: 2 }])
+    expect(named.expansions.size).toBe(0)
+    // Without a telling name: Cardmarket added the regional ones since October 2021.
+    const unnamed = await match(ours, expansion(2, 200, cards, '2022-03-01 00:00:00'))
+    expect(unnamed.expansions.size).toBe(0)
+  })
+
+  it('takes the card list of an older expansion only when none is close behind', async () => {
+    const one = expansion(1, 100, cards)
+    expect((await match(ours, one)).expansions.get('Duelist\'s Advance')).toBe(1)
+    const twin = expansion(2, 200, cards)
+    expect((await match(ours, [...one, ...twin])).expansions.size).toBe(0)
+  })
+
+  it('joins sets that are one expansion on Cardmarket', async () => {
+    const waves = [...ourSet('Tin 2010 Wave 1', 'CT07-EN', cards.slice(0, 5)), ...ourSet('Tin 2010 Wave 2', 'CT07-EN1', cards.slice(5))]
+    const { expansions } = await match(waves, expansion(1, 100, cards))
+    expect([...expansions.values()]).toEqual([1, 1])
+  })
+
+  it('leaves a set without an expansion alone', async () => {
+    const { expansions, ids } = await match(ours, expansion(1, 100, names('Other', 10)))
+    expect(expansions.size).toBe(0)
+    expect(ids('DUAD-EN001', 'c')).toEqual([])
+  })
+})
+
+describe('which product a printing is', () => {
+  const cards = names('Card', 12)
+  const sealed = [{ name: 'Test Set Booster', expansionId: 1 }]
+
+  /** Two products per card, in the given order of [cheap, dear]. */
+  const pairs = (prices: Array<[number | null, number | null]>) =>
+    cards.flatMap((card, i) => prices[Math.min(i, prices.length - 1)]!.map(price => [card, price] as [string, number | null]))
+
+  it('is exact with one product and one rarity', async () => {
+    const { ids } = await match(ourSet('Test Set', 'TEST-EN', cards), expansion(1, 100, cards), sealed)
+    expect(ids('TEST-EN001', 'c')).toEqual([100])
+    expect(ids('TEST-EN012', 'c')).toEqual([111])
+  })
+
+  it('stays a range when one rarity has several products (artworks)', async () => {
+    const { ids } = await match(ourSet('Test Set', 'TEST-EN', cards), expansion(1, 100, [...cards, 'Card A']), sealed)
+    expect(ids('TEST-EN001', 'c')).toEqual([100, 112])
+  })
+
+  it('gives the dearer product to the Starlight Rare', async () => {
+    const ours = ourSet('Test Set', 'TEST-EN', cards, ['ur', 'str'])
+    const { ids } = await match(ours, expansion(1, 100, pairs([[2, 40]])), sealed)
+    expect(ids('TEST-EN001', 'ur')).toEqual([100])
+    expect(ids('TEST-EN001', 'str')).toEqual([101])
+  })
+
+  it('doesn\'t tell rarities apart that cost about the same, or by a small difference', async () => {
+    const close = await match(ourSet('Test Set', 'TEST-EN', cards, ['ur', 'str']), expansion(1, 100, pairs([[2, 3]])), sealed)
+    expect(close.ids('TEST-EN001', 'ur')).toEqual([100, 101])
+    // A Secret Rare can be cheaper than an Ultra Rare, whatever today's prices are.
+    const alike = await match(ourSet('Test Set', 'TEST-EN', cards, ['ur', 'scr']), expansion(1, 100, pairs([[2, 40]])), sealed)
+    expect(alike.ids('TEST-EN001', 'ur')).toEqual([100, 101])
+    expect(alike.ids('TEST-EN001', 'scr')).toEqual([100, 101])
+  })
+
+  it('follows the order of the ids that the other cards of the set show', async () => {
+    const ours = ourSet('Test Set', 'TEST-EN', cards, ['ur', 'str'])
+    // The first card's prices say nothing, one has none; the other ten agree.
+    const { ids } = await match(ours, expansion(1, 100, pairs([[2, 2.5], [null, 9], [2, 40]])), sealed)
+    expect(ids('TEST-EN001', 'ur')).toEqual([100])
+    expect(ids('TEST-EN001', 'str')).toEqual([101])
+    expect(ids('TEST-EN002', 'str')).toEqual([103])
+  })
+
+  it('doesn\'t guess where the order and the prices contradict each other', async () => {
+    const many = names('Card', 26)
+    const products = many.flatMap((card, i) => (i === 0 ? [40, 2] : [2, 40]).map(price => [card, price] as [string, number]))
+    const { ids } = await match(ourSet('Test Set', 'TEST-EN', many, ['ur', 'str']), expansion(1, 100, products), sealed)
+    expect(ids('TEST-EN001', 'ur')).toEqual([100, 101])
+    expect(ids('TEST-EN002', 'ur')).toEqual([102])
+  })
+
+  it('has nothing for a card with fewer products than rarities', async () => {
+    const { ids } = await match(ourSet('Test Set', 'TEST-EN', cards, ['ur', 'str']), expansion(1, 100, cards), sealed)
+    expect(ids('TEST-EN001', 'ur')).toEqual([])
+    expect(ids('TEST-EN001', '')).toEqual([])
+  })
+
+  it('keeps every product for a rarity the catalog doesn\'t name', async () => {
+    const { ids } = await match(ourSet('Test Set', 'TEST-EN', cards, [null]), expansion(1, 100, cards), sealed)
+    expect(ids('TEST-EN001', '')).toEqual([100])
+  })
+
+  it('counts a short print as the common it is', async () => {
+    const { ids } = await match(ourSet('Test Set', 'TEST-EN', cards, ['c', 'sp']), expansion(1, 100, cards), sealed)
+    expect(ids('TEST-EN001', 'c')).toEqual([100])
+  })
+})
+
+describe('Rarity Collections', () => {
+  const cards = names('Card', 24)
+  const rarities = ['sr', 'ur', 'scr', 'plscr', 'qcscr', 'utr', 'cr']
+  const collection = (prices: number[]) => expansion(1, 1000, cards.flatMap(card => prices.map(price => [card, price] as [string, number])))
+  const sealed = [{ name: 'Rarity Collection Booster', expansionId: 1 }]
+
+  it('go by the fixed order of the seven products; Ultimate and Collector\'s Rare stay a range of two', async () => {
+    const { ids } = await match(ourSet('Rarity Collection', 'RA01-EN', cards, rarities), collection([0.2, 0.25, 0.5, 1.2, 4.5, 0.8, 0.9]), sealed)
+    expect(['sr', 'ur', 'scr', 'plscr', 'qcscr'].map(rarity => ids('RA01-EN002', rarity))).toEqual([[1007], [1008], [1009], [1010], [1011]])
+    expect(ids('RA01-EN002', 'utr')).toEqual([1012, 1013])
+    expect(ids('RA01-EN002', 'cr')).toEqual([1012, 1013])
+  })
+
+  it('don\'t when the prices of the set show another order', async () => {
+    const { ids } = await match(ourSet('Rarity Collection', 'RA01-EN', cards, rarities), collection([4.5, 0.25, 0.5, 1.2, 0.2, 0.8, 0.9]), sealed)
+    expect(ids('RA01-EN002', 'sr').length).toBeGreaterThan(1)
+  })
+})
+
+describe('reprints and regional prints under old set codes', () => {
+  const cards = names('Card', 30)
+
+  it('adds the 25th Anniversary reprint to the codes it shares ("MRD-EN001")', async () => {
+    const ours = [
+      ...ourSet('Metal Raiders', 'MRD-', cards, ['ur']),
+      ...ourSet('Metal Raiders', 'MRD-EN', cards, ['ur']),
+      ...ourSet('Metal Raiders (25th Anniversary Edition)', 'MRD-EN', cards.slice(0, 5), ['ur']),
+    ]
+    const { expansions, ids } = await match(ours, [
+      ...expansion(1, 100, cards),
+      ...expansion(2, 500, cards, '2023-04-18 00:00:00'),
+    ], [
+      { name: 'Metal Raiders Booster', expansionId: 1 },
+      { name: 'Metal Raiders (Legendary Collection: 25th Anniversary Edition) Booster', expansionId: 2 },
+    ])
+    expect(expansions.get('Metal Raiders (25th Anniversary Edition)')).toBe(2)
+    expect(ids('MRD-EN001', 'ur')).toEqual([100, 500])
+    // Also where our catalog doesn't list the reprint.
+    expect(ids('MRD-EN020', 'ur')).toEqual([119, 519])
+    // The North American code is the original only.
+    expect(ids('MRD-001', 'ur')).toEqual([100])
+  })
+
+  it('knows the products of a region by its exact card list ("LOB-E001")', async () => {
+    const european = cards.slice(4)
+    const other = names('Late', 5)
+    const ours = [
+      ...ourSet('Old Set', 'OLD-', [...cards, ...other]),
+      ...ourSet('Old Set', 'OLD-E', [...european, 'Only In Europe', ...names('Euro', 4)]),
+    ]
+    const europeanRun = [...european, 'Only In Europe', ...names('Euro', 4)]
+    const { ids } = await match(ours, [
+      ...expansion(1, 100, [...cards, ...other]),
+      ...expansion(1, 5000, europeanRun),
+    ], [{ name: 'Old Set Booster', expansionId: 1 }])
+    expect(ids('OLD-E001', 'c')).toEqual([5000])
+    expect(ids('OLD-005', 'c')).toEqual([104])
+  })
+})

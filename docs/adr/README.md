@@ -50,3 +50,4 @@ mark the old as superseded.
 | [0040](0040-automatic-catalog-update.md) | A daily catalog update and one update at a time | Accepted |
 | [0041](0041-artwork-of-owned-copies.md) | The artwork of owned copies | Accepted |
 | [0042](0042-german-list-images.md) | Drawn German images in the lists | Accepted |
+| [0043](0043-cardmarket-prices.md) | Cardmarket prices for owned printings | Accepted |
