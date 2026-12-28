@@ -120,6 +120,20 @@ describe('"Sammlung aus Deck befüllen"', () => {
     expect(ownedQuantitiesByCard(db, ME, [darkMagician])).toEqual(new Map([[darkMagician, 3]]))
   })
 
+  it('takes copies without a picked product before those with one (ADR 0044)', async () => {
+    await own(db, ME, darkMagician, 3, box)
+    // An id that sorts first: chance must not decide.
+    const at = new Date()
+    db.insert(schema.ownedCard).values({ id: '0', userId: ME, catalogCardId: darkMagician, collectionId: box, productId: 11, quantity: 3, createdAt: at, updatedAt: at }).run()
+
+    fill({ sourceCollectionIds: [box] })
+
+    expect(db.select().from(schema.ownedCard).all()
+      .filter(row => row.catalogCardId === darkMagician)
+      .map(row => [row.collectionId === target, row.productId, row.quantity])
+      .sort()).toEqual([[false, 11, 3], [true, null, 3]])
+  })
+
   it('reports a shortfall for cards the user does not own enough of', async () => {
     await own(db, ME, mirrorForce, 1, null)
     await own(db, ME, darkMagician, 1, box)

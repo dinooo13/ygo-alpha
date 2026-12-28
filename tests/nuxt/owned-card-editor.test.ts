@@ -315,12 +315,37 @@ describe('picking the Cardmarket product (ADR 0044)', () => {
     expect(server.calls).toMatchObject([{ body: { productId: 578089, copies: 2 } }])
   })
 
+  it('for some copies leaves the others in the row at once: a quick "+" counts from them', async () => {
+    const { server } = await openPicker({ quantity: 3 })
+    server.state.hold = true
+    await picker().find('button[aria-label="Für eine Kopie weniger"]').trigger('click')
+    await options()[1]!.find('button').trigger('click')
+    await button('Eine Kopie mehr in Ohne Sammlung · LOB-005 (UR)').trigger('click')
+    server.release()
+    await flushPromises()
+    expect(server.calls.map(call => call.body)).toEqual([{ productId: 578089, copies: 2 }, { quantity: 2 }])
+    server.release()
+    await flushPromises()
+  })
+
   it('says why a pick gives no price', async () => {
     const gone = await openPicker({ productId: 4711 })
     expect(picker().find('[data-testid="product-note"]').text()).toContain('Dein Produkt (Nr. 4711) passt laut Preisliste gerade nicht')
     gone.component.unmount()
     await openPicker({ productId: 706688 })
     expect(picker().find('[data-testid="product-note"]').text()).toContain('Dein Produkt (Nr. 706688) hat gerade keinen Preis')
+  })
+
+  it('with one other product left, taking it back shows its exact price', async () => {
+    const { component, server } = await openPicker({ productId: 4711, products: products.slice(0, 1) })
+    expect(picker().text()).not.toContain('Hier passen mehrere Produkte')
+    expect(text(options()[0]!.text())).toBe('Nicht festgelegt146,19 €')
+    server.state.hold = true
+    await options()[0]!.find('button').trigger('click')
+    await flushPromises()
+    expect(text(component.find('[data-testid="stack-price"]').text())).toBe('Preis pro Karte: 146,19 €')
+    server.release()
+    await flushPromises()
   })
 
   it('can be taken back even when nothing fits any more', async () => {

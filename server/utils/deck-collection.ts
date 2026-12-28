@@ -162,6 +162,7 @@ export function planDeckCollectionFill(db: Db, userId: string, deckId: string, i
           setCode: ownedCard.setCode,
           rarity: ownedCard.rarity,
           artworkId: ownedCard.artworkId,
+          productId: ownedCard.productId,
           quantity: ownedCard.quantity,
         })
         .from(ownedCard)
@@ -179,14 +180,16 @@ export function planDeckCollectionFill(db: Db, userId: string, deckId: string, i
       if (stillNeeded === 0) {
         break
       }
-      // A collection can hold the card in several printings and artworks (ADR
-      // 0034, ADR 0041), one stack each: "printing unknown" first, then by set
-      // code, rarity and artwork. The copies keep both when they move.
+      // A collection can hold the card in several printings, artworks and
+      // products (ADR 0034, 0041, 0044), one stack each: "printing unknown"
+      // first, then by set code, rarity, artwork and product, "not picked"
+      // before a picked one. The copies keep all of it when they move.
       const stacks = rows
         .filter(row => (sourceId === UNASSIGNED_COLLECTION_ID ? row.collectionId === null : row.collectionId === sourceId))
         .sort((a, b) => (a.setCode ?? '').localeCompare(b.setCode ?? '')
           || (a.rarity ?? '').localeCompare(b.rarity ?? '')
           || (a.artworkId ?? 0) - (b.artworkId ?? 0)
+          || (a.productId ?? 0) - (b.productId ?? 0)
           || a.id.localeCompare(b.id))
       for (const stack of stacks) {
         if (stillNeeded === 0) {

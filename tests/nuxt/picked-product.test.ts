@@ -145,10 +145,11 @@ describe('picking a product', () => {
     expect(stacks()).toHaveLength(1)
   })
 
-  it('refuses more copies than there are, and copies next to a quantity', async () => {
+  it('refuses more copies than there are, and copies next to a quantity or a note', async () => {
     const { id } = await add({ quantity: 2 })
     await expect(patch(id, { productId: 11, copies: 3 })).rejects.toMatchObject({ data: { code: 'move_quantity_exceeds', params: { max: 2 } } })
     expect(() => validateInventoryUpdateInput({ productId: 11, copies: 1, quantity: 1 })).toThrow(expect.objectContaining({ statusCode: 400 }))
+    expect(() => validateInventoryUpdateInput({ productId: 11, copies: 1, note: 'signiert' })).toThrow(expect.objectContaining({ statusCode: 400 }))
     expect(() => validateInventoryUpdateInput({ copies: 0 })).toThrow(expect.objectContaining({ statusCode: 400 }))
     expect(stacks()).toHaveLength(1)
   })
