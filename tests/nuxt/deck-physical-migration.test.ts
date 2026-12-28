@@ -1,8 +1,9 @@
 // Migration 0020 (#184, ADR 0036): `deck.physical`, NOT NULL DEFAULT true. A
 // plain ADD COLUMN, so every deck that exists becomes physical. This runs
 // 0000–0019 on an in-memory DB (production's state), seeds two decks that
-// share a card, applies 0020 the way the migrator does, and reads the decks
-// back through the real readers: both are physical and hold their copies.
+// share a card, applies 0020 the way the migrator does (then the rest), and
+// reads the decks back through the real readers: both are physical and hold
+// their copies.
 
 import { readFileSync } from 'node:fs'
 import Database from 'better-sqlite3'
@@ -77,6 +78,8 @@ describe('migration 0020: physical and virtual decks (ADR 0036)', () => {
       .toEqual([{ id: 'deck-a', physical: 1 }, { id: 'deck-b', physical: 1 }])
     expect(sqlite.pragma('foreign_key_check')).toEqual([])
 
+    // The readers are today's, so they need the later migrations as well.
+    applyMigrations(sqlite, entry => entry.idx > PHYSICAL_MIGRATION)
     const db = drizzle(sqlite, { schema })
     const detail = getDeckDetail(db, 'user-a', 'deck-a')
     expect(detail.physical).toBe(true)
