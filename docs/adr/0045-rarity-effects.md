@@ -42,7 +42,7 @@ with nothing drawn behind them, and the dots of the Secret family are fine
    name. Where we have no look of its own:
    - Millennium, parallel and Kaiba rarities have that of the rarity below them;
      a Normal Parallel Rare therefore has none. Rush Duel rarities shine all over,
-     like Starlight.
+     like Starlight; a Gold Rush Rare looks like a Gold Rare.
    - A Holographic Rare is the Japanese name of the Ghost Rare. A Holofoil Rare is
      a Super Rare here.
    - A **Ghost/Gold Rare** has the pale artwork of a Ghost Rare and a gold name.

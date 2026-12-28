@@ -100,9 +100,8 @@ async function drawEngraving({ data, drawing }: CardEffectRequest, signal: Abort
   const height = Math.round(ENGRAVING_WIDTH * picture.height / picture.width)
   const card = await withCanvas(ENGRAVING_WIDTH, height, (_canvas, context) => {
     context.drawImage(picture, 0, 0, ENGRAVING_WIDTH, height)
-    picture.close()
     return context.getImageData(0, 0, ENGRAVING_WIDTH, height)
-  })
+  }).finally(() => picture.close())
   const { relief, glint } = await engrave(card, cardGeometry(data), slices(signal))
   // The relief has no transparency, so Safari, which can't write WebP, may use JPEG.
   const [grooves, light] = await Promise.all([encode(relief, 'image/webp'), encode(glint, 'image/webp')])
@@ -110,13 +109,14 @@ async function drawEngraving({ data, drawing }: CardEffectRequest, signal: Abort
 }
 
 /** From the browser's cache, else made and stored there. */
-async function cached(key: string, names: string[], make: () => Promise<Blobs>): Promise<Blobs> {
+async function cached(key: string, names: string[], signal: AbortSignal, make: () => Promise<Blobs>): Promise<Blobs> {
   // A new version of the drawing has other letters.
   const keyOf = (name: string) => `${key}&v=${PRINTING_CARD_VERSION}&picture=${name.slice('--fx-'.length)}`
   const known = await Promise.all(names.map(name => readDrawing(keyOf(name), 'effects')))
   if (known.every(blob => blob !== null)) {
     return Object.fromEntries(names.map((name, index) => [name, known[index]!]))
   }
+  signal.throwIfAborted()
   const blobs = await make()
   void (async () => {
     for (const name of names) {
@@ -145,17 +145,20 @@ export function cardEffectsSupported(): boolean {
   return supports('container-type', 'inline-size')
     && supports('mix-blend-mode', 'color-dodge')
     && (supports('mask-composite', 'intersect') || supports('-webkit-mask-composite', 'source-in'))
+    // `@property`: without it the strength of the layers has no value.
+    && 'registerProperty' in CSS
 }
 
 /** Rejects when a picture can't be made, or when `signal` aborts. Call `release` when the effect is gone. */
 export async function prepareCardEffect(request: CardEffectRequest, signal: AbortSignal): Promise<{ effect: CardEffect, release: () => void }> {
+  signal.throwIfAborted()
   const { key, effect, data } = request
   const pattern = effect.foil && PATTERN_OF[effect.foil]
   const blobs = Object.assign({}, ...await Promise.all([
     shapes(request),
     pattern ? patternTiles(pattern) : {},
-    effect.name ? cached(key, ['--fx-letters', '--fx-stamp'], () => drawName(request, signal)) : {},
-    effect.foil === 'ultimate' ? cached(key, ['--fx-relief', '--fx-glint'], () => drawEngraving(request, signal)) : {},
+    effect.name ? cached(key, ['--fx-letters', '--fx-stamp'], signal, () => drawName(request, signal)) : {},
+    effect.foil === 'ultimate' ? cached(key, ['--fx-relief', '--fx-glint'], signal, () => drawEngraving(request, signal)) : {},
   ])) as Blobs
   signal.throwIfAborted()
 

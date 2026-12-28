@@ -1,13 +1,15 @@
 // The look of a rarity on a drawn card (ADR 0045): which rarity gets which, and
 // what is computed for it. When it shows: card-printing-image.test.ts.
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RARITIES } from '~~/shared/rarity'
 import { ARTWORK_WINDOW, cardGeometry, sparkleSvg } from '~/utils/card-effect/geometry'
 import { bubblesSvg, dotTiles, mosaicSvg, splintersSvg, starsSvg } from '~/utils/card-effect/patterns'
+import { prepareCardEffect } from '~/utils/card-effect/pictures'
 import { blur, engrave, engravedParts, lettersMask, stamp } from '~/utils/card-effect/pixels'
 import type { Pixels } from '~/utils/card-effect/pixels'
 import { rarityEffect } from '~/utils/card-effect/rarity-effect'
+import type { PrintingCardData } from '~/utils/printing-card/data'
 
 const css = readFileSync('app/assets/css/card-effect.css', 'utf8')
 
@@ -157,5 +159,22 @@ describe('the pictures', () => {
     expect(pixel(glint, 100, 250)[3]).toBe(0)
     const row = Array.from({ length: 40 }, (_, i) => pixel(relief, 80 + i, 100)[0]!)
     expect(Math.max(...row) - Math.min(...row)).toBeGreaterThan(80)
+  })
+})
+
+describe('a request that is no longer wanted', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('starts nothing big, even when it aborts while the cache is read', async () => {
+    const decode = vi.fn()
+    vi.stubGlobal('createImageBitmap', decode)
+    const request = { key: 'stale', data: { cardLayout: 'monster' } as PrintingCardData, effect: { foil: 'ultimate', name: null } as const, drawing: new Blob() }
+    const controller = new AbortController()
+    const prepared = prepareCardEffect(request, controller.signal)
+    controller.abort()
+
+    await expect(prepared).rejects.toThrow()
+    await expect(prepareCardEffect(request, controller.signal)).rejects.toThrow()
+    expect(decode).not.toHaveBeenCalled()
   })
 })

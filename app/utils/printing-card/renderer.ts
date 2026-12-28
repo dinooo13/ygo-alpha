@@ -164,10 +164,15 @@ async function drawCard<T>(Card: typeof LibraryCard, data: Partial<LibraryCardDa
     readyTimeout: TIMEOUT_MS,
     data,
   })
-  const destroy = () => card.leafer.destroy()
+  const destroy = () => {
+    // At once, not in a later task: Safari is slow to give a canvas back.
+    card.leafer.destroy(true)
+    canvas.width = canvas.height = 0
+  }
   signal.addEventListener('abort', destroy)
   try {
     await card.ready
+    signal.throwIfAborted()
     const result = await use(canvas)
     signal.throwIfAborted()
     return result
