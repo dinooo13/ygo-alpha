@@ -596,6 +596,8 @@ describe('InventoryOwnedCardEditor', () => {
       await flushPromises()
       expect(server.calls).toEqual([{ url: '/api/inventory/r-dropped', method: 'PATCH', body: { artworkId: null } }])
       expect(rowIds(component)).toEqual(['r-standard'])
+      // The select is gone, the focus stays in the row.
+      expect(document.activeElement?.matches('[data-collection-select]')).toBe(true)
     })
 
     it('picking the shown artwork closes the popover and saves nothing', async () => {

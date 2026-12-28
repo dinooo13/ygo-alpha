@@ -215,7 +215,10 @@ const ROW_CONTROLS = {
 
 async function focusRowControl(id: string, control: keyof typeof ROW_CONTROLS = 'collection') {
   await nextTick()
-  rowElement(id)?.querySelector<HTMLElement>(ROW_CONTROLS[control])?.focus()
+  const row = rowElement(id)
+  // The artwork's select goes away with a dropped pick (`artworkDropped`).
+  const target = row?.querySelector<HTMLElement>(ROW_CONTROLS[control]) ?? row?.querySelector<HTMLElement>(ROW_CONTROLS.collection)
+  target?.focus()
 }
 
 watch(() => props.catalogCardId, async () => {

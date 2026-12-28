@@ -382,6 +382,9 @@ describe('CardPrintingImage', () => {
       const { wrapper } = await mountImage({ ...several(owned), ownedPrintings: [line] })
       expect(pressed(wrapper)).toEqual(['Artwork 2'])
 
+      const undrawable = await mountImage({ ...several(owned, { typeLine: null }), ownedPrintings: [line] })
+      expect(pressed(undrawable.wrapper)).toEqual(['Artwork 2'])
+
       const standard = await mountImage({ ...several(owned), ownedPrintings: [{ ...line, artworkId: null }] })
       expect(pressed(standard.wrapper)).toEqual(['Standard-Artwork'])
     })

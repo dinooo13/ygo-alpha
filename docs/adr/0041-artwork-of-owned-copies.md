@@ -38,7 +38,9 @@ also change which one is the primary: Dark Magician was renumbered from
    rarity**, unless the request names one (`null` names the standard one).
    `artworkForNewCopies` (`shared/artwork.ts`) is the rule; "Add card" uses it
    to show what the server will do. The copies' own collection decides first,
-   so they join an entry that is there instead of starting a second one. Copies
+   so they join an entry that is there instead of starting a second one. That
+   counts for an entry whose pick the catalog dropped too, but another
+   collection's dropped pick doesn't. Copies
    without a set code get the standard artwork: nothing says which they have.
    Changing the printing of an entry doesn't change its artwork.
 5. **A renumbered card keeps its pictures.** A stack moves to the replacement
@@ -49,10 +51,10 @@ also change which one is the primary: Dark Magician was renumbered from
    new primary artwork, as before.
 6. **Lists.** `ownedImageUrlSql` gives the image a stack shows,
    `ownedArtworkIdSql` the picked artwork (NULL also when the catalog no longer
-   lists it, or has made it the standard one); the list, the gallery and the shared lists return the id. A
-   gallery tile and a shared list stand for all copies of a card and show the
-   artwork with the most copies among those they count
-   (`loadMostOwnedArtworks`); the standard one wins a tie.
+   lists it, or has made it the standard one); the list, the gallery and the
+   shared lists return the id. A gallery tile and a shared list stand for all
+   copies of a card and show the artwork with the most copies among those they
+   count (`loadMostOwnedArtworks`); the standard one wins a tie.
 7. **UI.** Only for cards with several artworks: thumbnails in the catalog's
    card detail (they change the picture, nothing is saved), in "Add card" and at
    each entry in the detail panel. They are buttons, not radios, because arrow
