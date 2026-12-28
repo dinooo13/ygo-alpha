@@ -118,11 +118,12 @@ Where a rule doesn't hold, the range stays.
 | **Movie Pack versions:** four runs of products | their dates against the release dates | all four |
 
 Of the 12 misses of the price rule, 9 are in two expansions whose ids are in no
-clear order (Monstrous Revenge, Phantom Nightmare) and whose prices are 10 to
-100 times apart: there the price is right, and the order rule isn't used. If
-the price of a card contradicts the order of all others, it stays a range. The order
-is learned for each two rarities on their own: Battle Pack 2 has the Mosaic
-Rare after a Common, but before a Rare.
+clear order (Monstrous Revenge, Phantom Nightmare) and whose prices are 4 to
+100 times apart: the price is right there, and the order rule mostly isn't
+used. If the price of a card contradicts the order that all others show, it
+stays a range (PHNI-EN051, SOI-EN011, DOOD-EN051, HAC1-EN020). The order is
+learned for each two rarities on their own: Battle Pack 2 has the Mosaic Rare
+after a Common, but before a Rare.
 
 **A rarity never borrows a price.** With fewer products than rarities a card
 has no price. That also holds across two set codes of one card: the catalog
