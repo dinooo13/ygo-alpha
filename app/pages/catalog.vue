@@ -28,6 +28,7 @@ interface CatalogCardSummary {
   atk: number | null
   def: number | null
   imageSmall: string | null
+  imageDe?: string | null
 }
 
 interface CatalogSearchResponse {
@@ -410,6 +411,7 @@ async function onAddedToInventory() {
           <!-- Plain thumbnail: the tile already opens the card. -->
           <CardThumb
             :src="card.imageSmall"
+            :src-de="card.imageDe"
             :alt="cardName(card)"
             :frame="cardFrame(card)?.frame"
             :pendulum="cardFrame(card)?.pendulum"

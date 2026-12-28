@@ -419,6 +419,7 @@ describe('listVisibleDecks', () => {
       name: 'Dark Magician',
       nameDe: null,
       imageSmall: 'https://images.example/cards_small/46986414.jpg',
+      imageDe: null,
       imageLarge: 'https://images.example/cards/46986414.jpg',
     })
     expect(decks.find(item => item.id === emptyId)?.cover).toBeNull()
@@ -482,6 +483,7 @@ describe('buildSharedDeckView', () => {
 
     expect(view.sections.main[0]).toMatchObject({
       imageSmall: 'https://img/cards_small/46986414.jpg',
+      imageDe: null,
       imageLarge: 'https://img/cards/46986414.jpg',
     })
   })

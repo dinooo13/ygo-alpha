@@ -41,6 +41,8 @@ export interface EntryCandidate {
   type: string
   frameType: string | null
   imageSmall: string | null
+  /** Our drawn German image of the same artwork (ADR 0042); null when there is none. */
+  imageDe: string | null
   /** 0..1 confidence; 1 for passcode/set code/exact name hits. */
   score: number
   matchedBy: EntryMatchedBy
@@ -222,8 +224,10 @@ function germanNamesByCardId(db: Db, cardIds: number[]): Map<number, string> {
   return byCardId
 }
 
-function imagesByCardId(db: Db, cardIds: number[]): Map<number, string | null> {
-  const byCardId = new Map<number, string | null>()
+type CandidateImages = Pick<EntryCandidate, 'imageSmall' | 'imageDe'>
+
+function imagesByCardId(db: Db, cardIds: number[]): Map<number, CandidateImages> {
+  const byCardId = new Map<number, CandidateImages>()
   if (cardIds.length === 0) {
     return byCardId
   }
@@ -233,13 +237,14 @@ function imagesByCardId(db: Db, cardIds: number[]): Map<number, string | null> {
     .select({
       cardId: catalogCard.id,
       imageSmall: primaryImageUrlSql('imageUrlSmall'),
+      imageDe: primaryImageUrlSql('imageDe'),
     })
     .from(catalogCard)
     .where(inArray(catalogCard.id, cardIds))
     .all()
 
-  for (const row of rows) {
-    byCardId.set(row.cardId, row.imageSmall)
+  for (const { cardId, ...images } of rows) {
+    byCardId.set(cardId, images)
   }
 
   return byCardId
@@ -309,7 +314,8 @@ function withDisplayData(db: Db, ranked: ScoredCandidate[]): EntryCandidate[] {
     nameDe: germanNames.get(candidate.cardId) ?? null,
     type: candidate.type,
     frameType: candidate.frameType,
-    imageSmall: images.get(candidate.cardId) ?? null,
+    imageSmall: images.get(candidate.cardId)?.imageSmall ?? null,
+    imageDe: images.get(candidate.cardId)?.imageDe ?? null,
     score: Math.round(candidate.score * 1000) / 1000,
     matchedBy: candidate.matchedBy,
   }))

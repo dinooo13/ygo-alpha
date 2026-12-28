@@ -1,19 +1,24 @@
-import { readFile, stat } from 'node:fs/promises'
-import { createError, defineEventHandler, getRequestHeader, getRouterParam, setResponseHeader, setResponseHeaders, setResponseStatus } from 'h3'
+import { createError, defineEventHandler, setResponseHeader } from 'h3'
 import { useDb } from '../../../db'
+import { hasAdminToken } from '../../../utils/admin-token'
+import { artworkIdParam } from '../../../utils/artwork-param'
 import { ArtworkError, useArtworkStore } from '../../../utils/card-artwork'
+import { sendImageFile } from '../../../utils/image-file'
 import { requireUser } from '../../../utils/session'
 
-/** A card's artwork, without the frame, from our own copy (ADR 0038). */
+/**
+ * A card's artwork, without the frame, from our own copy (ADR 0038). For
+ * signed-in users, and for the script that draws the list images (ADR 0042),
+ * which has the admin token instead.
+ */
 export default defineEventHandler(async (event) => {
-  await requireUser(event)
-
-  const param = getRouterParam(event, 'id') ?? ''
-  const id = /^[1-9]\d{0,9}$/.test(param) ? Number(param) : 0
+  if (!hasAdminToken(event)) {
+    await requireUser(event)
+  }
 
   let path: string
   try {
-    path = await useArtworkStore().ensure(useDb(), id)
+    path = await useArtworkStore().ensure(useDb(), artworkIdParam(event))
   }
   catch (error) {
     if (!(error instanceof ArtworkError)) {
@@ -30,17 +35,5 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 502, statusMessage: 'Artwork unavailable' })
   }
 
-  const { size, mtimeMs } = await stat(path)
-  const etag = `"${size.toString(16)}-${Math.floor(mtimeMs).toString(16)}"`
-  const known = getRequestHeader(event, 'if-none-match')?.split(',').map(tag => tag.trim().replace(/^W\//, ''))
-  // Read before the headers are set, so an error is never sent as cacheable.
-  const image = known?.includes(etag) ? null : await readFile(path)
-  setResponseHeaders(event, { 'etag': etag, 'cache-control': 'private, max-age=2592000' })
-  if (!image) {
-    setResponseStatus(event, 304)
-    return null
-  }
-
-  setResponseHeader(event, 'content-type', 'image/jpeg')
-  return image
+  return sendImageFile(event, path, { type: 'image/jpeg', cacheControl: 'private, max-age=2592000' })
 })

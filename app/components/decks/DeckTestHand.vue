@@ -13,6 +13,7 @@ import { cryptoRandomInt, dealHand, drawOne, HAND_SIZE } from '~/utils/test-hand
 import type { HandState, RandomInt, TurnOrder } from '~/utils/test-hand'
 
 interface TestHandCard extends CardDetailPreview {
+  imageDe?: string | null
   catalogCardId: number
   quantity: number
 }
@@ -212,6 +213,7 @@ function openCard(card: TestHandCard) {
           >
             <CardThumb
               :src="card.imageSmall"
+              :src-de="card.imageDe"
               :alt="cardName(card)"
               size="full"
               loading="eager"

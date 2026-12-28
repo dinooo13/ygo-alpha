@@ -13,6 +13,7 @@
 
 import { asc, sql, type SQL } from 'drizzle-orm'
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
+import { GERMAN_IMAGE_PATH } from '../../shared/german-image'
 import { catalogCard, catalogCardImage, ownedCard } from '../db/schema'
 
 /** ORDER BY for one card's images: the primary artwork first, then by id. */
@@ -20,12 +21,25 @@ export function primaryImageFirst(): SQL[] {
   return [sql`(${catalogCardImage.id} = ${catalogCardImage.cardId}) desc`, asc(catalogCardImage.id)]
 }
 
-/** A URL column of the card's primary artwork, or null without an image (a scalar subquery on `idx_image_card`). */
+/**
+ * YGOPRODeck's scans, large and small, or `imageDe`: our drawn German image of
+ * the same artwork (ADR 0042), null where there is none. The key in its URL
+ * changes with the picture, so browsers never keep an outdated one.
+ */
+export type ImageColumn = 'imageUrl' | 'imageUrlSmall' | 'imageDe'
+
+export function imageUrlSql(column: ImageColumn): SQL<string | null> {
+  return column === 'imageDe'
+    ? sql<string | null>`${`${GERMAN_IMAGE_PATH}/`} || ${catalogCardImage.id} || '?v=' || ${catalogCardImage.germanImageKey}`
+    : sql<string | null>`${catalogCardImage[column]}`
+}
+
+/** A URL of the card's primary artwork, or null without an image (a scalar subquery on `idx_image_card`). */
 export function primaryImageUrlSql(
-  column: 'imageUrl' | 'imageUrlSmall',
+  column: ImageColumn,
   cardId: AnySQLiteColumn | SQL = catalogCard.id,
 ): SQL<string | null> {
-  const subquery = sql`select ${catalogCardImage[column]} from ${catalogCardImage}
+  const subquery = sql`select ${imageUrlSql(column)} from ${catalogCardImage}
     where ${catalogCardImage.cardId} = ${cardId}
     order by ${sql.join(primaryImageFirst(), sql`, `)}
     limit 1`
@@ -64,9 +78,9 @@ export function ownedArtworkNumberSql(): SQL<number | null> {
   return sql<number | null>`case when ${ownedArtworkIdSql()} is not null then (${place}) end`
 }
 
-/** A URL column of the artwork the stack shows: the picked one, else the primary one. */
-export function ownedImageUrlSql(column: 'imageUrl' | 'imageUrlSmall'): SQL<string | null> {
-  const subquery = sql`select ${catalogCardImage[column]} from ${catalogCardImage}
+/** A URL of the artwork the stack shows: the picked one, else the primary one. */
+export function ownedImageUrlSql(column: ImageColumn): SQL<string | null> {
+  const subquery = sql`select ${imageUrlSql(column)} from ${catalogCardImage}
     where ${catalogCardImage.cardId} = ${ownedCard.catalogCardId}
     order by ${sql.join([sql`(${catalogCardImage.id} = ${ownedCard.artworkId}) desc`, ...primaryImageFirst()], sql`, `)}
     limit 1`

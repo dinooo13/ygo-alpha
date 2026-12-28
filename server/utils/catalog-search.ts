@@ -29,6 +29,8 @@ export interface CatalogCardSummary {
   def: number | null
   /** The primary artwork (ADR 0025). */
   imageSmall: string | null
+  /** Our drawn German image of the same artwork (ADR 0042); null when there is none. */
+  imageDe: string | null
 }
 
 /**
@@ -64,6 +66,7 @@ export async function searchCatalog(db: Db, filters: CardListQuery, cardLocale: 
       atk: catalogCard.atk,
       def: catalogCard.def,
       imageSmall: primaryImageUrlSql('imageUrlSmall'),
+      imageDe: primaryImageUrlSql('imageDe'),
     })
     .from(catalogCard)
     .where(where)

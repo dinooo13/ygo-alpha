@@ -79,6 +79,7 @@ function item(overrides: Partial<WishlistItemView> = {}): WishlistItemView {
     nameDe: null,
     type: 'Effect Monster',
     imageSmall: null,
+    imageDe: null,
     retired: false,
     quantity: 1,
     note: null,

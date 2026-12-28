@@ -427,6 +427,7 @@ function deckFormatName(deck: DeckListItem): string | null {
             size="lg"
             class="fan-cover"
             :src="deck.cover?.imageSmall"
+            :src-de="deck.cover?.imageDe"
             :src-large="deck.cover?.imageLarge"
             :alt="deck.cover ? cardName(deck.cover) : deck.name"
             :no-image-label="deck.cover ? undefined : t('decks.list.emptyCover')"

@@ -1104,6 +1104,7 @@ export function listOwnedCards(db: Db, userId: string, options: InventoryListOpt
       cardTextExcerptDe: sql<string | null>`substr(${cardDescDeSql()}, 1, ${CARD_TEXT_EXCERPT_LENGTH})`,
       cardRetiredAt: catalogCard.retiredAt,
       imageUrlSmall: ownedImageUrlSql('imageUrlSmall'),
+      imageDe: ownedImageUrlSql('imageDe'),
     })
     .from(ownedCard)
     .innerJoin(catalogCard, eq(ownedCard.catalogCardId, catalogCard.id))
@@ -1234,6 +1235,7 @@ export function searchCatalogCards(db: Db, q = '', cardLocale: AppLocale = 'en')
       nameDe: cardNameDeSql(),
       type: catalogCard.type,
       imageUrlSmall: primaryImageUrlSql('imageUrlSmall'),
+      imageDe: primaryImageUrlSql('imageDe'),
     })
     .from(catalogCard)
     .where(where)

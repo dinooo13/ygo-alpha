@@ -26,6 +26,7 @@ interface InventoryItem {
   cardTextExcerptDe?: string | null
   cardRetired?: boolean
   imageUrlSmall: string | null
+  imageDe?: string | null
   /** The stack's set code and rarity key (ADR 0034); `null` = unknown. */
   setCode?: string | null
   rarity?: string | null

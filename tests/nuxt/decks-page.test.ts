@@ -81,6 +81,7 @@ function deck(overrides: Partial<DeckListItem> = {}): DeckListItem {
       name: 'Dark Magician',
       nameDe: null,
       imageSmall: 'https://images.example/cards_small/46986414.jpg',
+      imageDe: null,
       imageLarge: 'https://images.example/cards/46986414.jpg',
     },
     createdAt: '2025-01-01T00:00:00.000Z',

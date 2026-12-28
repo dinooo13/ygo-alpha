@@ -208,6 +208,10 @@ export const catalogCardImage = sqliteTable(
     imageUrl: text('image_url').notNull(),
     imageUrlSmall: text('image_url_small'),
     imageUrlCropped: text('image_url_cropped'),
+    // What our drawn German list image of this artwork shows (ADR 0042), a
+    // hash made by `pnpm images:german`; NULL = there is none. The file is
+    // `card-images-de/<id>.webp` next to the database.
+    germanImageKey: text('german_image_key'),
   },
   table => [index('idx_image_card').on(table.cardId)],
 )

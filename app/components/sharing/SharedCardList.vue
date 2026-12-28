@@ -94,6 +94,7 @@ function nextPage() {
       >
         <CardThumb
           :src="card.imageSmall"
+          :src-de="card.imageDe"
           :alt="cardName(card)"
           size="sm"
           :src-large="card.imageLarge"

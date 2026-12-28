@@ -4,9 +4,7 @@
 // The state (downloads in progress, recent failures, the limiter) is per
 // process. A second process on the same folder can at worst fetch an artwork
 // twice: files only appear complete, by a rename.
-import { randomUUID } from 'node:crypto'
-import { existsSync, readdirSync, rmSync, statSync } from 'node:fs'
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { existsSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import type { ReadableStream } from 'node:stream/web'
@@ -14,6 +12,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { asc, eq } from 'drizzle-orm'
 import { resolveDbPath, type useDb } from '../db'
 import { catalogCardImage } from '../db/schema'
+import { removeAbandonedFiles, writeImageFile } from './image-file'
 
 type Db = ReturnType<typeof useDb>
 
@@ -21,8 +20,6 @@ const UPSTREAM = 'https://images.ygoprodeck.com/images/cards_cropped'
 const DOWNLOAD_TIMEOUT_MS = 10_000
 const MAX_ARTWORK_BYTES = 2 * 1024 * 1024
 const RETRY_AFTER_MS = 10 * 60_000
-/** Far longer than a write takes, so another process's temp file is safe. */
-const ABANDONED_AFTER_MS = 60 * 60_000
 
 const MAX_DOWNLOADS = 2
 const MAX_WAITING = 20
@@ -113,26 +110,7 @@ export function createArtworkStore(dir: string, fetchImpl: typeof fetch = fetch)
   const pathOf = (id: number) => join(dir, `${id}.jpg`)
   const fileNames = () => existsSync(dir) ? readdirSync(dir) : []
 
-  // Left behind by a process that was killed while writing.
-  for (const name of fileNames().filter(name => name.endsWith('.tmp'))) {
-    const written = statSync(join(dir, name), { throwIfNoEntry: false })
-    if (written && Date.now() - written.mtimeMs > ABANDONED_AFTER_MS) {
-      rmSync(join(dir, name), { force: true })
-    }
-  }
-
-  async function store(id: number, image: Buffer): Promise<void> {
-    await mkdir(dir, { recursive: true })
-    const temp = join(dir, `${id}-${randomUUID()}.tmp`)
-    try {
-      await writeFile(temp, image, { flag: 'wx', flush: true })
-      await rename(temp, pathOf(id))
-    }
-    catch (error) {
-      await rm(temp, { force: true }).catch(() => {})
-      throw error
-    }
-  }
+  removeAbandonedFiles(dir)
 
   async function fetchArtwork(id: number): Promise<void> {
     if (running < MAX_DOWNLOADS) {
@@ -147,7 +125,7 @@ export function createArtworkStore(dir: string, fetchImpl: typeof fetch = fetch)
       const start = Math.max(now, nextStart)
       nextStart = start + MIN_START_GAP_MS
       await sleep(start - now)
-      await store(id, await download(id, fetchImpl))
+      await writeImageFile(pathOf(id), await download(id, fetchImpl))
     }
     catch (error) {
       const failure = new ArtworkError('unavailable', reasonOf(error))

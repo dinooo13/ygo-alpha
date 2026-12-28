@@ -572,6 +572,7 @@ describe('loadInventoryCardDisplay', () => {
       atk: 2500,
       def: 2100,
       imageSmall: 'https://img/main-small.jpg',
+      imageDe: null,
       imageLarge: 'https://img/main-large.jpg',
       retired: false,
     })

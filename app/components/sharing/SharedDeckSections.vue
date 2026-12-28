@@ -57,6 +57,7 @@ function sectionName(section: DeckSection): string {
           />
           <CardThumb
             :src="row.imageSmall"
+            :src-de="row.imageDe"
             :alt="cardName(row)"
             size="sm"
             :src-large="row.imageLarge"

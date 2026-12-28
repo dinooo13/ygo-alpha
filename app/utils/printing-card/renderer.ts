@@ -109,15 +109,34 @@ class PrintingCard extends LibraryCard {
   }
 }
 
-function toBlob(canvas: HTMLCanvasElement, type: string): Promise<Blob | null> {
-  return new Promise(resolve => canvas.toBlob(resolve, type, 0.9))
+function toBlob(canvas: HTMLCanvasElement, type: string, quality = 0.9): Promise<Blob | null> {
+  return new Promise(resolve => canvas.toBlob(resolve, type, quality))
+}
+
+export interface SmallPicture {
+  width: number
+  height: number
+  /** WebP quality, 0 to 1. */
+  quality: number
+}
+
+/** The same picture, smaller. Not a smaller `renderScale`: that would draw the text anew and fit it differently. */
+function shrink(canvas: HTMLCanvasElement, { width, height, quality }: SmallPicture): Promise<Blob | null> {
+  const small = document.createElement('canvas')
+  small.width = width
+  small.height = height
+  const context = small.getContext('2d')!
+  context.imageSmoothingQuality = 'high'
+  context.drawImage(canvas, 0, 0, width, height)
+  return toBlob(small, 'image/webp', quality)
 }
 
 /**
- * The drawn card as an image (697×1016). Rejects when an asset or the artwork
- * doesn't load in time, or when `signal` aborts.
+ * The drawn card as an image (697×1016), or in the size `small` asks for (the
+ * list images, ADR 0042). Rejects when an asset or the artwork doesn't load in
+ * time, or when `signal` aborts.
  */
-export async function renderPrintingCard(data: PrintingCardData, signal: AbortSignal): Promise<Blob> {
+export async function renderPrintingCard(data: PrintingCardData, signal: AbortSignal, small?: SmallPicture): Promise<Blob> {
   signal.throwIfAborted()
   const canvas = document.createElement('canvas')
   const card = new PrintingCard({
@@ -130,8 +149,8 @@ export async function renderPrintingCard(data: PrintingCardData, signal: AbortSi
   signal.addEventListener('abort', destroy)
   try {
     await card.ready
-    let blob = await toBlob(canvas, 'image/webp')
-    if (blob?.type !== 'image/webp') {
+    let blob = await (small ? shrink(canvas, small) : toBlob(canvas, 'image/webp'))
+    if (!small && blob?.type !== 'image/webp') {
       // Safari has no WebP encoder and answers with a PNG of about 1 MB.
       blob = await toBlob(canvas, 'image/jpeg')
     }

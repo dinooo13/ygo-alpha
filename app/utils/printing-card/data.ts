@@ -9,8 +9,13 @@ import { artworkUrl } from '~/utils/artwork-url'
 import type { CatalogCardDetail } from '~/utils/card-detail'
 import { cardValueKey } from '~/utils/card-values'
 
-export type PrintingCardSource = Pick<CatalogCardDetail, 'card' | 'images'>
-type PrintingCard = CatalogCardDetail['card']
+/** What is drawn on a card; a `CatalogCardDetail` has it. */
+export interface PrintingCardSource {
+  card: Pick<CatalogCardDetail['card'], 'id' | 'name' | 'nameDe' | 'type' | 'frameType' | 'desc' | 'descDe' | 'race'
+    | 'attribute' | 'atk' | 'def' | 'level' | 'linkval' | 'scale' | 'linkMarkers' | 'typeLine'>
+  images: Array<{ id: number }>
+}
+type PrintingCard = PrintingCardSource['card']
 
 /** The library's fields we set, plus two of our own that its subclass reads. */
 export interface PrintingCardData {
@@ -43,7 +48,7 @@ export interface PrintingCardData {
 }
 
 export interface PrintingCardOptions {
-  /** The set code of the chosen printing. */
+  /** The set code of the chosen printing; '' prints none (a list image, ADR 0042). */
   setCode: string
   /** One of the card's artworks (ADR 0041); null or left out = the standard one. */
   artworkId?: number | null
@@ -183,7 +188,7 @@ export function toPrintingCardData(source: PrintingCardSource, { setCode, artwor
 }
 
 /** cyrb53, a small non-cryptographic 53-bit string hash. */
-function hash(text: string): string {
+export function hash(text: string): string {
   let h1 = 0xDEADBEEF
   let h2 = 0x41C6CE57
   for (let i = 0; i < text.length; i++) {

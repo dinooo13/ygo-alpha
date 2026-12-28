@@ -1021,6 +1021,7 @@ describe('deck cover', () => {
       name: 'Dark Magician',
       nameDe: 'Dunkler Magier',
       imageSmall: IMAGE.darkMagicianSmall,
+      imageDe: null,
       imageLarge: IMAGE.darkMagicianLarge,
     })
   })
@@ -1058,7 +1059,7 @@ describe('deck cover', () => {
     const deck = createDeck(db, 'user-a', { name: 'Deck', description: null })
     addCard(deck.id, CARD.decodeTalker, 'extra', '2025-01-01T10:00:00Z')
 
-    expect(coverOf(deck.id)).toEqual({ catalogCardId: CARD.decodeTalker, name: 'Decode Talker', nameDe: null, imageSmall: null, imageLarge: null })
+    expect(coverOf(deck.id)).toEqual({ catalogCardId: CARD.decodeTalker, name: 'Decode Talker', nameDe: null, imageSmall: null, imageDe: null, imageLarge: null })
   })
 
   it('loads covers for several decks at once and skips decks without one', () => {
@@ -1128,6 +1129,7 @@ describe('deck cover', () => {
         name: 'Pot of Greed',
         nameDe: null,
         imageSmall: IMAGE.potOfGreedSmall,
+        imageDe: null,
         imageLarge: 'https://images.example/cards/55144522.jpg',
       })
       expect(updated.coverIsChosen).toBe(true)
@@ -1199,6 +1201,7 @@ describe('deck cover', () => {
         name: 'Pot of Greed',
         nameDe: null,
         imageSmall: IMAGE.potOfGreedSmall,
+        imageDe: null,
         imageLarge: 'https://images.example/cards/55144522.jpg',
       })
 
@@ -1319,6 +1322,7 @@ describe('pickDeckCover', () => {
       name: 'Karte',
       nameDe: null,
       imageSmall: null,
+      imageDe: null,
       imageLarge: null,
       section: 'main',
       type: 'Effect Monster',
@@ -1337,7 +1341,7 @@ describe('pickDeckCover', () => {
       candidate({ catalogCardId: 10, name: 'A' }),
       candidate({ catalogCardId: 20, name: 'B' }),
     ])
-    expect(cover).toEqual({ catalogCardId: 10, name: 'A', nameDe: null, imageSmall: null, imageLarge: null })
+    expect(cover).toEqual({ catalogCardId: 10, name: 'A', nameDe: null, imageSmall: null, imageDe: null, imageLarge: null })
   })
 
   it('ranks Main monsters over Main spells/traps over Extra cards, regardless of order', () => {
