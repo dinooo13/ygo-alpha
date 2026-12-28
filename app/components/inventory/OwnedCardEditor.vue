@@ -77,7 +77,7 @@ const props = defineProps<{
   afterWrite?: (catalogCardId: number) => void
 }>()
 
-/** The printings and artworks of the rows, for the overlay's image; null while they load. */
+/** The printings and artworks of the rows, for the overlay's image; null until they are loaded. */
 const emit = defineEmits<{ printings: [printings: OwnedPrinting[] | null] }>()
 
 const NONE = '__no_collection__'
@@ -92,6 +92,8 @@ const { priceText } = useCardPrice()
 const rows = ref<OwnedRow[]>([])
 const priceDate = ref<string | null>(null)
 const loadState = ref<'loading' | 'ready' | 'error'>('loading')
+/** The first load of this card is over. A retry keeps what the overlay shows. */
+const rowsLoaded = ref(false)
 const errorMessage = ref('')
 const liveMessage = ref('')
 const editingNoteId = ref<string | null>(null)
@@ -104,14 +106,15 @@ const total = computed(() => rows.value.reduce((sum, row) => sum + row.quantity,
 
 // Each printing and artwork once, whatever collections it is in.
 const ownedPrintings = computed(() => {
-  if (loadState.value === 'loading') {
+  if (!rowsLoaded.value) {
     return null
   }
   const printings = new Map<string, OwnedPrinting>()
   for (const { id, setCode, rarity, artworkId } of rows.value) {
     const key = `${setCode}|${rarity}|${artworkId}`
-    const focused = id === props.focusRowId || printings.get(key)?.focused === true
-    printings.set(key, { setCode, rarity, artworkId, focused })
+    const same = printings.get(key)
+    const focused = id === props.focusRowId || same?.focused === true
+    printings.set(key, { setCode, rarity, artworkId, rowIds: [...same?.rowIds ?? [], id], focused })
   }
   return [...printings.values()]
 })
@@ -206,10 +209,12 @@ async function loadRows() {
     rows.value = sortRows(items.map(toOwnedRow))
     priceDate.value = date ?? null
     loadState.value = 'ready'
+    rowsLoaded.value = true
   }
   catch {
     if (request === latest) {
       loadState.value = 'error'
+      rowsLoaded.value = true
     }
   }
 }
@@ -235,6 +240,7 @@ async function focusRowControl(id: string, control: keyof typeof ROW_CONTROLS = 
 
 watch(() => props.catalogCardId, async () => {
   loadState.value = 'loading'
+  rowsLoaded.value = false
   rows.value = []
   await loadRows()
   if (props.focusRowId) {

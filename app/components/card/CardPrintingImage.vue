@@ -134,22 +134,22 @@ function firstArtwork(first: Owned): number | null {
   return copies ? pickedArtwork(copies) : null
 }
 
-/** What a gone option turned into when its row was edited: the new one, else its printing with another artwork. */
-function successor(gone: PrintingItem, list: PrintingItem[], oldList: PrintingItem[]): string | undefined {
-  return (list.find(item => !oldList.some(({ value }) => value === item.value))
-    // The label is the set code and the rarity.
-    ?? list.find(item => gone.setCode && item.setCode && item.label === gone.label))?.value
-}
-
+// The option of each inventory row, by the row's id.
+const rowValues = computed(() => new Map(callerPrintings.value.flatMap(owned =>
+  (owned.rowIds ?? []).map(id => [id, itemValue(owned)] as const))))
 const focusedValue = computed(() => focused.value[0] ? itemValue(focused.value[0]) : null)
 
-watch([() => props.detail, printings, focusedValue], ([detail, list, row], [oldDetail, oldList, oldRow]) => {
+watch([() => props.detail, printings, focusedValue, rowValues], ([detail, list, row, rows], [oldDetail, oldList, oldRow, oldRows]) => {
   const values = new Set([STANDARD, ...list.map(item => item.value)])
   const followsRow = row !== null && oldRow === selection.value && row !== oldRow
   if (detail !== oldDetail || !oldList?.length || !values.has(selection.value) || followsRow) {
-    const gone = detail === oldDetail && !followsRow ? oldList?.find(item => item.value === selection.value) : undefined
+    // The first of the shown rows that is still there. Not for the opened one,
+    // which comes first anyway.
+    const shownRow = detail === oldDetail && !followsRow
+      ? [...oldRows ?? []].find(([id, value]) => value === selection.value && rows.has(id))
+      : undefined
     const first = props.variant === 'deck' ? undefined : preferred.value.find(owned => values.has(itemValue(owned)))
-    selection.value = (gone && successor(gone, list, oldList!)) ?? (first ? itemValue(first) : STANDARD)
+    selection.value = shownRow ? rows.get(shownRow[0])! : first ? itemValue(first) : STANDARD
     if (detail !== oldDetail) {
       viewedArtwork.value = first ? firstArtwork(first) : null
     }

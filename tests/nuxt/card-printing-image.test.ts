@@ -549,33 +549,40 @@ describe('CardPrintingImage', () => {
     })
 
     // Fabian's report: only the artwork changed, and "Standardbild" was chosen.
-    it.each([
-      ['another entry has the printing with neither set code nor artwork', { ...SDY, artworkId: ALT }, PLAIN, null],
-      ['another entry is known only by its artwork', { ...SDY, artworkId: null }, { ...PLAIN, artworkId: ALT }, ALT_2],
-      ['the entry it was opened from has no printing', { ...SDY, artworkId: null }, { ...PLAIN, focused: true }, ALT],
-    ])('inventory: keeps showing the printing whose artwork changes, when %s', async (_name, printing, other, artworkId) => {
-      const { focused: _focused, ...owned } = printing
-      const { focused: _otherFocused, ...ownedOther } = other
-      // As the server lists them: copies without both only count next to a picked artwork.
-      const ownedPrintings = printing.artworkId === null && other.artworkId === null ? [owned] : [owned, ownedOther]
-      const { wrapper, selected } = await mountImage({ ...several(ownedPrintings), variant: 'inventory', ownedPrintings: [other, printing] })
-      expect(selected()).toBe('SDY-006 (UR)')
+    // Each entry is [set code, artwork]; the first one is shown, then edited.
+    describe('inventory: keeps showing the entry that is edited', () => {
+      type Entry = [setCode: string | null, artworkId: number | null]
+      const standard = 46986414
+      it.each<[string, Entry[], Entry]>([
+        ['its artwork, next to copies of which nothing is known', [['SDY-006', ALT], [null, null]], ['SDY-006', null]],
+        ['its artwork, next to copies known only by theirs', [['SDY-006', null], [null, ALT]], ['SDY-006', ALT_2]],
+        ['its artwork, to one another entry has', [['SDY-006', ALT], ['SDY-006', null], ['SDY-006', ALT_2]], ['SDY-006', ALT_2]],
+        ['its printing, to one another entry has', [['SDY-006', null], ['LC01-EN005', null], ['LOB-005', null]], ['LOB-005', null]],
+        ['its artwork, back to the standard one', [[null, ALT], ['SDY-006', null]], [null, null]],
+        ['its artwork, without a printing', [[null, ALT], ['SDY-006', null], [null, ALT_2]], [null, ALT_2]],
+        ['its printing, to none', [['LOB-005', null], ['SDY-006', null]], [null, null]],
+      ])('%s', async (_name, entries, edited) => {
+        const owned = (list: Entry[], opened: boolean) => list.map(([setCode, artworkId], index) =>
+          ({ setCode, rarity: setCode && 'ur', artworkId, rowIds: [`row-${index}`], focused: opened && index === 0 }))
+        // Opened from the entry's row, and from the gallery, where the server
+        // lists it first.
+        for (const opened of [true, false]) {
+          const ownedPrintings = owned(entries, opened)
+          const { wrapper } = await mountImage({
+            ...several(ownedPrintings.map(({ setCode, rarity, artworkId }) => ({ setCode, rarity, artworkId }))),
+            variant: 'inventory',
+            ownedPrintings,
+          })
+          const shows = ([setCode, artworkId]: Entry) => expect(drawn())
+            .toMatchObject({ cardNumber: setCode ?? '', artwork: `/api/catalog/artwork/${artworkId ?? standard}` })
+          shows(entries[0]!)
 
-      await wrapper.setProps({ ownedPrintings: [other, { ...printing, artworkId }] })
-      await flushPromises()
-      expect(selected()).toBe('SDY-006 (UR)')
-      expect(drawn()).toMatchObject({ cardNumber: 'SDY-006', artwork: `/api/catalog/artwork/${artworkId ?? 46986414}` })
-    })
-
-    it('inventory: keeps showing the printing when its new artwork is another entry\'s', async () => {
-      const alt = { ...SDY, artworkId: ALT }
-      const { wrapper, choose, selected, items } = await mountImage(inventory({ ...PLAIN, focused: true }, SDY, alt))
-      await choose('SDY-006 (UR)')
-      await wrapper.setProps({ ownedPrintings: [{ ...PLAIN, focused: true }, alt] })
-      await flushPromises()
-      expect(items()).toHaveLength(2)
-      expect(selected()).toBe('SDY-006 (UR)')
-      expect(drawn().artwork).toBe(`/api/catalog/artwork/${ALT}`)
+          await wrapper.setProps({ ownedPrintings: owned([edited, ...entries.slice(1)], opened) })
+          await flushPromises()
+          shows(edited)
+          wrapper.unmount()
+        }
+      })
     })
 
     it('inventory: an entry without a printing shows its own artwork, also the standard one next to a picked one', async () => {

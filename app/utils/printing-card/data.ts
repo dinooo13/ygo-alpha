@@ -48,7 +48,7 @@ export interface PrintingCardData {
 }
 
 export interface PrintingCardOptions {
-  /** The set code of the chosen printing; '' prints none (a list image, ADR 0042). */
+  /** The set code of the chosen printing; '' prints none (the German standard image, a list image of ADR 0042). */
   setCode: string
   /** One of the card's artworks (ADR 0041); null or left out = the standard one. */
   artworkId?: number | null
