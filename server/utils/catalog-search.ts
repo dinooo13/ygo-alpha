@@ -205,7 +205,7 @@ export async function getCatalogCardDetail(db: Db, id: number) {
 }
 
 export async function getCatalogFacets(db: Db) {
-  const [types, attributes, races, levels, sets] = await Promise.all([
+  const [types, attributes, races, levels, sets, rarities] = await Promise.all([
     db
       .selectDistinct({ value: catalogCard.type })
       .from(catalogCard)
@@ -244,7 +244,13 @@ export async function getCatalogFacets(db: Db) {
       })
       .from(catalogSet)
       .orderBy(asc(catalogSet.name)),
+    db
+      .selectDistinct({ value: catalogPrinting.rarityKey })
+      .from(catalogPrinting)
+      .innerJoin(catalogCard, eq(catalogPrinting.cardId, catalogCard.id))
+      .where(activeCatalogCard()),
   ])
+  const rarityKeys = new Set(rarities.map(item => item.value))
 
   // A set without a printing of an active card would find nothing in the set
   // filter, so the facet leaves it out. The rows stay because a format's
@@ -259,5 +265,6 @@ export async function getCatalogFacets(db: Db) {
     levels: levels.flatMap(item => item.value === null ? [] : [item.value]),
     sets: sets.filter(set => set.hasCards).map(toOption),
     setsWithoutCards: sets.filter(set => !set.hasCards).map(toOption),
+    rarities: RARITIES.filter(({ key }) => rarityKeys.has(key)).map(({ key }) => key),
   }
 }

@@ -59,7 +59,9 @@
       "level": "Level/Rank",
       "kind": "Card kind",
       "printing": "Printing",
-      "artwork": "Artwork"
+      "artwork": "Artwork",
+      "property": "Spell/Trap property",
+      "rarity": "Rarity"
     },
     "value": {
       "type": {
@@ -159,6 +161,11 @@
       "union": "Union",
       "spirit": "Spirit",
       "toon": "Toon"
+    },
+    "moreFilters": {
+      "label": "More filters",
+      "active": "More filters, {count} active | More filters, {count} active",
+      "any": "Any"
     }
   }
 }

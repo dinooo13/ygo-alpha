@@ -19,16 +19,36 @@
       "placeholder": "Im Inventar suchen...",
       "label": "Inventar durchsuchen",
       "inText": "Auch im Kartentext suchen",
+      "inNotes": "Auch in Notizen suchen",
       "reset": "Reset",
       "sortLabel": "Sortierung",
       "sort": {
         "recent": "Zuletzt geändert",
         "nameAsc": "Name (A-Z)",
         "nameDesc": "Name (Z-A)",
-        "quantity": "Anzahl",
+        "priceDesc": "Preis (absteigend)",
+        "priceAsc": "Preis (aufsteigend)",
+        "valueDesc": "Gesamtwert (absteigend)",
+        "valueAsc": "Gesamtwert (aufsteigend)",
+        "quantityDesc": "Anzahl (absteigend)",
+        "quantityAsc": "Anzahl (aufsteigend)",
+        "setCode": "Set-Code (A-Z)",
         "newest": "Neueste"
       },
-      "set": "Set / Printing"
+      "set": "Set / Printing",
+      "notes": "Nur mit Notiz",
+      "noPrice": "Nur ohne Preis",
+      "priceMin": "Von",
+      "priceMax": "Bis",
+      "priceMinLabel": "Preis pro Karte ab, in Euro",
+      "priceMaxLabel": "Preis pro Karte bis, in Euro",
+      "copies": {
+        "label": "Kopien der Karte",
+        "help": "Zählt alle Kopien, über alle Printings und Sammlungen.",
+        "any": "Beliebig viele",
+        "duplicates": "Duplikate (mehr als {count})",
+        "singletons": "Einzelstücke (genau 1)"
+      }
     },
     "gallery": {
       "loadFailed": "Die Suche konnte nicht geladen werden",

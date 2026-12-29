@@ -19,16 +19,36 @@
       "placeholder": "Search your inventory...",
       "label": "Search inventory",
       "inText": "Also search card text",
+      "inNotes": "Also search notes",
       "reset": "Reset",
       "sortLabel": "Sort by",
       "sort": {
         "recent": "Recently changed",
         "nameAsc": "Name (A-Z)",
         "nameDesc": "Name (Z-A)",
-        "quantity": "Quantity",
+        "priceDesc": "Price (high to low)",
+        "priceAsc": "Price (low to high)",
+        "valueDesc": "Total value (high to low)",
+        "valueAsc": "Total value (low to high)",
+        "quantityDesc": "Quantity (high to low)",
+        "quantityAsc": "Quantity (low to high)",
+        "setCode": "Set code (A-Z)",
         "newest": "Newest"
       },
-      "set": "Set / printing"
+      "set": "Set / printing",
+      "notes": "Only with a note",
+      "noPrice": "Only without a price",
+      "priceMin": "From",
+      "priceMax": "To",
+      "priceMinLabel": "Price per card from, in euros",
+      "priceMaxLabel": "Price per card to, in euros",
+      "copies": {
+        "label": "Copies of the card",
+        "help": "Counts all copies, across all printings and collections.",
+        "any": "Any number",
+        "duplicates": "Duplicates (more than {count})",
+        "singletons": "Singletons (exactly 1)"
+      }
     },
     "gallery": {
       "loadFailed": "Couldn't load the search",

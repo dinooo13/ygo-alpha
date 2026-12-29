@@ -237,7 +237,7 @@ describe('filters in "Liste" (#145)', () => {
     const select = component.findComponent(InventorySearchPanel).findComponent({ name: 'USelect' })
     expect(select.props('modelValue')).toBe('recent')
     expect((select.props('items') as Array<{ label: string }>).map(item => item.label))
-      .toEqual(['Zuletzt geändert', 'Name (A-Z)', 'Name (Z-A)', 'Anzahl', 'Neueste'])
+      .toEqual(['Zuletzt geändert', 'Name (A-Z)', 'Name (Z-A)', 'Anzahl (absteigend)', 'Anzahl (aufsteigend)', 'Set-Code (A-Z)', 'Neueste'])
     expect(lastQuery('/api/inventory')).toMatchObject({ sort: 'recent', page: 2 })
     expect(lastQuery('/api/inventory/search')).toMatchObject({ sort: 'name' })
 

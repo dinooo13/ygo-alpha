@@ -4,6 +4,7 @@ import { activeCatalogCard, cardNameMatches, cardTextMatches } from './card-name
 import { cardKindClause, parseCardKinds } from './card-kind-sql'
 import { parseQueryFlag } from './query-flag'
 import type { CardKind } from '../../shared/card-kind'
+import { isRarityKey } from '../../shared/rarity'
 
 export type CatalogSort = 'name' | '-name' | 'newest'
 
@@ -17,6 +18,8 @@ export interface CardListQuery {
   races: string[]
   levels: number[]
   setId?: string
+  // Rarity keys: the card has a printing in one of them, in `setId` when that is given.
+  rarities: string[]
   sort: CatalogSort
   page: number
   pageSize: number
@@ -63,6 +66,7 @@ export function parseCardListQuery(rawQuery: RawCardListQuery): CardListQuery {
       .map(value => Number.parseInt(value, 10))
       .filter(Number.isFinite),
     setId: getFirst(rawQuery.setId),
+    rarities: getValues(rawQuery.rarity).filter(isRarityKey),
     sort: sort && SORTS.has(sort as CatalogSort) ? sort as CatalogSort : 'name',
     page,
     pageSize: Math.min(requestedPageSize, MAX_PAGE_SIZE),
@@ -104,11 +108,12 @@ export function buildCardListWhere(filters: CardListQuery): SQL {
     conditions.push(inArray(catalogCard.level, filters.levels))
   }
 
-  if (filters.setId) {
+  if (filters.setId || filters.rarities.length > 0) {
     conditions.push(sql`exists (
       select 1 from ${catalogPrinting}
       where ${eq(catalogPrinting.cardId, catalogCard.id)}
-        and ${eq(catalogPrinting.setId, filters.setId)}
+        ${filters.setId ? sql`and ${eq(catalogPrinting.setId, filters.setId)}` : sql``}
+        ${filters.rarities.length > 0 ? sql`and ${inArray(catalogPrinting.rarityKey, filters.rarities)}` : sql``}
     )`)
   }
 

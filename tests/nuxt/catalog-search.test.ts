@@ -122,9 +122,9 @@ function seedCatalog(db: ReturnType<typeof createTestDb>) {
   ]).run()
 
   db.insert(schema.catalogPrinting).values([
-    { id: 'LOB-001', cardId: 1, setId: 'legend-of-blue-eyes', setCode: 'LOB-001', rarity: 'Ultra Rare', price: '10.00' },
-    { id: 'SDK-001', cardId: 1, setId: 'structure-deck-kaiba', setCode: 'SDK-001', rarity: 'Common', price: '1.00' },
-    { id: 'LOB-005', cardId: 2, setId: 'legend-of-blue-eyes', setCode: 'LOB-005', rarity: 'Ultra Rare', price: '8.00' },
+    { id: 'LOB-001', cardId: 1, setId: 'legend-of-blue-eyes', setCode: 'LOB-001', rarity: 'Ultra Rare', rarityKey: 'ur', price: '10.00' },
+    { id: 'SDK-001', cardId: 1, setId: 'structure-deck-kaiba', setCode: 'SDK-001', rarity: 'Common', rarityKey: 'c', price: '1.00' },
+    { id: 'LOB-005', cardId: 2, setId: 'legend-of-blue-eyes', setCode: 'LOB-005', rarity: 'Ultra Rare', rarityKey: 'ur', price: '8.00' },
   ]).run()
 
   db.insert(schema.catalogCardImage).values([
@@ -174,6 +174,17 @@ describe('catalog search utilities', () => {
     expect(result.items.map(card => card.name)).toEqual(['Blue-Eyes White Dragon'])
   })
 
+  it('filters by the rarity of a printing, in the chosen set (#239)', async () => {
+    const ids = async (query: Record<string, string>) =>
+      (await searchCatalog(db, parseCardListQuery(query))).items.map(card => card.id).sort()
+
+    expect(await ids({ rarity: 'ur' })).toEqual([1, 2])
+    expect(await ids({ rarity: 'c' })).toEqual([1])
+    expect(await ids({ rarity: 'c', setId: 'structure-deck-kaiba' })).toEqual([1])
+    // Card 1 has a Common, but not in this set.
+    expect(await ids({ rarity: 'c', setId: 'legend-of-blue-eyes' })).toEqual([])
+  })
+
   it('returns card detail with printings and images', async () => {
     const detail = await getCatalogCardDetail(db, 1)
 
@@ -209,6 +220,7 @@ describe('catalog search utilities', () => {
       { id: 'structure-deck-kaiba', name: 'Structure Deck: Kaiba' },
     ])
     expect(facets.setsWithoutCards).toEqual([])
+    expect(facets.rarities).toEqual(['c', 'ur'])
   })
 
   it('returns a Link monster\'s rating in the list payload', async () => {

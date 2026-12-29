@@ -59,7 +59,9 @@
       "level": "Stufe/Rang",
       "kind": "Kartenart",
       "printing": "Printing",
-      "artwork": "Artwork"
+      "artwork": "Artwork",
+      "property": "Zauber-/Fallenart",
+      "rarity": "Seltenheit"
     },
     "value": {
       "type": {
@@ -159,6 +161,11 @@
       "union": "Union",
       "spirit": "Spirit",
       "toon": "Toon"
+    },
+    "moreFilters": {
+      "label": "Mehr Filter",
+      "active": "Mehr Filter, {count} aktiv | Mehr Filter, {count} aktiv",
+      "any": "Alle"
     }
   }
 }

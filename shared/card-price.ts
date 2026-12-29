@@ -55,3 +55,13 @@ export function cardmarketHomeUrl(locale: AppLocale): string {
 export function cardmarketProductUrl(productId: number, locale: AppLocale): string {
   return `${cardmarketHomeUrl(locale)}/Products?idProduct=${productId}`
 }
+
+/**
+ * An amount of euros as typed or in a URL ("5", "1,5", "0.78") in cents;
+ * `null` when it is none. Three digits after the separator are refused, not
+ * guessed: "1.234" is a thousand in German.
+ */
+export function parseEuros(text: string): number | null {
+  const match = /^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(text.trim())
+  return match ? Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0')) : null
+}

@@ -2,6 +2,7 @@
 import { cardFrame } from '~~/shared/card-frame'
 import { isCardKind } from '~~/shared/card-kind'
 import type { CardKind } from '~~/shared/card-kind'
+import { isSpellTrapProperty } from '~~/shared/card-property'
 import { isPreviousHistoryEntry } from '~/utils/history-entry'
 import { csvQueryValue as csv, queryList } from '~/utils/query-list'
 import { cardLevel } from '~/utils/card-level'
@@ -13,6 +14,7 @@ interface CatalogFacets {
   races: string[]
   levels: number[]
   sets: Array<{ id: string, name: string }>
+  rarities: string[]
 }
 
 interface CatalogCardSummary {
@@ -57,6 +59,7 @@ const attribute = ref<string[]>(queryList(route.query.attribute))
 const race = ref<string[]>(queryList(route.query.race))
 const level = ref<number[]>(queryList(route.query.level).map(value => Number.parseInt(value, 10)).filter(Number.isFinite))
 const setId = ref(typeof route.query.setId === 'string' ? route.query.setId : '')
+const rarity = ref<string[]>(queryList(route.query.rarity))
 const sort = ref(typeof route.query.sort === 'string' ? route.query.sort : 'name')
 // "Auch im Kartentext suchen" (owner feedback in #148); kept in the URL even without a search text.
 const inText = ref(route.query.inText === '1')
@@ -73,8 +76,11 @@ watch(searchInput, (value) => {
 })
 
 const filtersActive = computed(() =>
-  Boolean(debouncedSearch.value.trim() || kind.value.length || type.value.length || attribute.value.length || race.value.length || level.value.length || setId.value),
+  Boolean(debouncedSearch.value.trim() || kind.value.length || type.value.length || attribute.value.length || race.value.length || level.value.length || setId.value || rarity.value.length),
 )
+
+// The badge on "Mehr Filter" (#239): the filters set in there.
+const moreFiltersActive = computed(() => [rarity.value.length > 0, race.value.some(isSpellTrapProperty)].filter(Boolean).length)
 
 const cardQuery = computed(() => ({
   q: debouncedSearch.value.trim() || undefined,
@@ -86,13 +92,14 @@ const cardQuery = computed(() => ({
   race: csv(race.value),
   level: csv(level.value),
   setId: setId.value || undefined,
+  rarity: csv(rarity.value),
   sort: sort.value,
   page: page.value,
   pageSize: PAGE_SIZE,
 }))
 
 const { data: facets } = await useFetch<CatalogFacets>('/api/catalog/facets', {
-  default: () => ({ types: [], attributes: [], races: [], levels: [], sets: [] }),
+  default: () => ({ types: [], attributes: [], races: [], levels: [], sets: [], rarities: [] }),
 })
 
 const sortItems = computed(() => [
@@ -176,11 +183,11 @@ watch(pending, (value) => {
   }
 })
 
-watch([kind, type, attribute, race, level, setId, sort, debouncedSearch, inText], () => {
+watch([kind, type, attribute, race, level, setId, rarity, sort, debouncedSearch, inText], () => {
   page.value = 1
 }, { deep: true })
 
-watch([debouncedSearch, inText, kind, type, attribute, race, level, setId, sort, page], async () => {
+watch([debouncedSearch, inText, kind, type, attribute, race, level, setId, rarity, sort, page], async () => {
   await router.replace({
     query: {
       ...route.query,
@@ -192,6 +199,7 @@ watch([debouncedSearch, inText, kind, type, attribute, race, level, setId, sort,
       race: csv(race.value),
       level: csv(level.value),
       setId: setId.value || undefined,
+      rarity: csv(rarity.value),
       sort: sort.value === 'name' ? undefined : sort.value,
       page: page.value > 1 ? String(page.value) : undefined,
     },
@@ -243,6 +251,7 @@ function resetFilters() {
   race.value = []
   level.value = []
   setId.value = ''
+  rarity.value = []
   sort.value = 'name'
   page.value = 1
 }
@@ -299,7 +308,7 @@ async function onAddedToInventory() {
           :label="t('catalog.search.inText')"
         />
 
-        <div class="grid grid-cols-2 gap-3 lg:grid-cols-[repeat(6,minmax(0,1fr))_auto]">
+        <div class="grid grid-cols-2 gap-3 lg:grid-cols-[repeat(6,minmax(0,1fr))_auto_auto]">
           <CardFacetFilters
             v-model:kind="kind"
             v-model:type="type"
@@ -307,6 +316,7 @@ async function onAddedToInventory() {
             v-model:race="race"
             v-model:level="level"
             :facets="facets"
+            monster-races
           />
 
           <USelectMenu
@@ -317,6 +327,20 @@ async function onAddedToInventory() {
             :placeholder="t('catalog.filters.set')"
             class="min-w-0 w-full"
           />
+
+          <CardMoreFilters
+            :active="moreFiltersActive"
+            button-class="min-w-0 justify-center"
+          >
+            <CardRarityFilter
+              v-model="rarity"
+              :rarities="facets.rarities ?? []"
+            />
+            <CardPropertyFilter
+              v-model:race="race"
+              :races="facets.races"
+            />
+          </CardMoreFilters>
 
           <UButton
             icon="i-lucide-rotate-ccw"

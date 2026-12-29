@@ -1,44 +1,26 @@
-import { and, asc, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm'
-import type { SQL } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm'
 import { getQuery } from 'h3'
 import { useDb } from '../../../db'
 import { catalogCard, collection, ownedCard } from '../../../db/schema'
+import { shownPriceDate } from '../../../utils/card-prices'
 import { assertCollectionOwnedByUser } from '../../../utils/collections'
 import {
   buildInventorySearchWhere,
+  inventorySearchOrderBy,
   loadInventoryCardDisplay,
   loadMostOwnedArtworks,
   parseInventorySearchQuery,
   UNASSIGNED_COLLECTION_ID,
 } from '../../../utils/inventory-search'
-import type { InventorySearchSort } from '../../../utils/inventory-search'
 import { requireUser } from '../../../utils/session'
-import { cardSortKey } from '../../../utils/card-translation-sql'
 import { resolveCardLocale } from '../../../utils/ui-locale'
-import type { AppLocale } from '../../../../shared/locale'
 
 const totalQuantitySql = sql<number>`sum(${ownedCard.quantity})`
-
-// "By name" sorts by the name in the card language (ADR 0015).
-function buildOrderBy(sort: InventorySearchSort, cardLocale: AppLocale): SQL[] {
-  const nameKey = cardSortKey(cardLocale)
-  switch (sort) {
-    case '-name':
-      return [desc(nameKey)]
-    case 'quantity':
-      return [desc(totalQuantitySql), asc(nameKey)]
-    case 'newest':
-      return [desc(catalogCard.tcgDate)]
-    case 'name':
-    default:
-      return [asc(nameKey)]
-  }
-}
 
 export default defineEventHandler(async (event) => {
   const user = await requireUser(event)
   const db = useDb()
-  const filters = parseInventorySearchQuery(getQuery(event))
+  const filters = parseInventorySearchQuery(getQuery(event), shownPriceDate(db) !== null)
 
   if (filters.collectionId && filters.collectionId !== UNASSIGNED_COLLECTION_ID) {
     assertCollectionOwnedByUser(db, user.id, filters.collectionId)
@@ -55,7 +37,7 @@ export default defineEventHandler(async (event) => {
     .innerJoin(catalogCard, eq(ownedCard.catalogCardId, catalogCard.id))
     .where(where)
     .groupBy(ownedCard.catalogCardId)
-    .orderBy(...buildOrderBy(filters.sort, await resolveCardLocale(event)))
+    .orderBy(...inventorySearchOrderBy(filters.sort, await resolveCardLocale(event)))
     .limit(filters.pageSize)
     .offset((filters.page - 1) * filters.pageSize)
     .all()
