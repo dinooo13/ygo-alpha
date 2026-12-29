@@ -282,9 +282,7 @@ export function normalizeRarity(text: string | null | undefined): string | null 
   if (!compact) {
     return null
   }
-  const direct = ALIASES[compact]
-  if (direct) {
-    return direct
-  }
-  return compact.endsWith('rare') ? ALIASES[compact.slice(0, -'rare'.length)] ?? null : null
+  // Only its own keys: "constructor" would find a function of every object.
+  const alias = (spelling: string) => Object.hasOwn(ALIASES, spelling) ? ALIASES[spelling]! : null
+  return alias(compact) ?? (compact.endsWith('rare') ? alias(compact.slice(0, -'rare'.length)) : null)
 }

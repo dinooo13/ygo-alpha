@@ -132,6 +132,32 @@ describe('ImportModal', () => {
     expect(document.querySelector('[data-testid="inventory-import-preview"]')).toBeNull()
   })
 
+  it('drops the answer for a file when the dialog was closed meanwhile', async () => {
+    let answer = (_: InventoryImportPreview) => {}
+    const fetchMock = stubFetch({ preview: () => new Promise((resolve) => { answer = resolve }) })
+    const wrapper = await mountWithFile(csv())
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ open: true })
+    answer(planned({ added: { total: 1, items: [magician] } }))
+    await nextTick()
+    await nextTick()
+
+    expect(document.querySelector('[data-testid="inventory-import-preview"]')).toBeNull()
+    expect(button('Datei wählen')?.disabled).toBe(false)
+  })
+
+  it('imports once, however often the form is sent', async () => {
+    const fetchMock = stubFetch({ preview: () => planned({ added: { total: 1, items: [magician] } }), run: () => new Promise(() => {}) })
+    await mountWithFile(csv())
+    await vi.waitFor(() => expect(button('1 Eintrag importieren')).toBeDefined())
+    const form = document.querySelector('form')!
+    form.dispatchEvent(new Event('submit', { cancelable: true }))
+    form.dispatchEvent(new Event('submit', { cancelable: true }))
+
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/inventory/import')).toHaveLength(1)
+  })
+
   it('doesn\'t send a file that is too large', async () => {
     const fetchMock = stubFetch({ preview: () => planned() })
     await mountWithFile(csv('x'.repeat(INVENTORY_IMPORT_MAX_BYTES + 1)))

@@ -123,8 +123,10 @@ function currentQuery() {
 }
 
 function menuItem(component: Awaited<ReturnType<typeof mountInApp>>, label: string) {
-  const groups = (component.findComponent(UDropdownMenu).props() as { items: Array<Array<{ label: string, onSelect: () => void }>> }).items
-  const item = groups[0]!.find(entry => entry.label === label)
+  // The page has a second menu, for the backup.
+  const item = component.findAllComponents(UDropdownMenu)
+    .flatMap(menu => (menu.props() as { items: Array<Array<{ label: string, onSelect: () => void }>> }).items.flat())
+    .find(entry => entry.label === label)
   expect(item).toBeTruthy()
   return item!
 }

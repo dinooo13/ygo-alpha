@@ -28,8 +28,13 @@ const errorMessage = ref('')
 const isChecking = ref(false)
 const isImporting = ref(false)
 let text = ''
+/** Goes up with every opening and every file, so that a late answer for an earlier one is dropped. */
+let session = 0
 
 function reset() {
+  session += 1
+  isChecking.value = false
+  fileName.value = ''
   preview.value = null
   updateDifferent.value = false
   errorMessage.value = ''
@@ -50,8 +55,12 @@ async function onFile(event: Event) {
       errorMessage.value = t('inventory.import.fileTooLarge')
       return
     }
-    text = await readTextFile(file)
-    await check()
+    const current = session
+    const content = await readTextFile(file)
+    if (current === session) {
+      text = content
+      await check()
+    }
   }
   catch {
     errorMessage.value = t('inventory.import.fileUnreadable')
@@ -63,16 +72,24 @@ async function onFile(event: Event) {
 }
 
 async function check() {
+  const current = session
   isChecking.value = true
   try {
-    preview.value = await $fetch<InventoryImportPreview>('/api/inventory/import/preview', { method: 'POST', body: { text } })
+    const answer = await $fetch<InventoryImportPreview>('/api/inventory/import/preview', { method: 'POST', body: { text } })
+    if (current === session) {
+      preview.value = answer
+    }
   }
   catch (error) {
-    preview.value = null
-    errorMessage.value = apiError(error, 'inventory.import.checkFailed')
+    if (current === session) {
+      preview.value = null
+      errorMessage.value = apiError(error, 'inventory.import.checkFailed')
+    }
   }
   finally {
-    isChecking.value = false
+    if (current === session) {
+      isChecking.value = false
+    }
   }
 }
 
@@ -81,9 +98,10 @@ const toWrite = computed(() => preview.value
   : 0)
 
 async function submit() {
-  if (!preview.value || toWrite.value === 0) {
+  if (!preview.value || toWrite.value === 0 || isChecking.value || isImporting.value) {
     return
   }
+  const current = session
   isImporting.value = true
   errorMessage.value = ''
   try {
@@ -97,10 +115,18 @@ async function submit() {
       color: 'success',
     })
     emit('imported')
-    open.value = false
+    if (current === session) {
+      open.value = false
+    }
   }
   catch (error) {
-    errorMessage.value = apiError(error, 'inventory.import.failed')
+    const message = apiError(error, 'inventory.import.failed')
+    if (!open.value || current !== session) {
+      // The dialog was closed meanwhile.
+      toast.add({ title: message, color: 'error' })
+      return
+    }
+    errorMessage.value = message
     if (apiErrorCode(error) === 'import_outdated') {
       await check()
     }
@@ -189,6 +215,7 @@ const remarkLists = computed(() => preview.value
             </p>
             <p
               v-if="preview.newCollections.length > 0"
+              tabindex="0"
               class="max-h-24 overflow-y-auto text-sm break-words text-muted"
             >
               {{ t('inventory.import.newCollections', { names: preview.newCollections.join(', ') }, preview.newCollections.length) }}

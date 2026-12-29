@@ -39,7 +39,7 @@ every deck as you build it. The assistant plans with the cards in your binder, n
   from the set code you type, or you choose it on the row.
 - **Filter by type, attribute, monster type, level and set**, and search card text as well as names.
 - **Keep a backup.** Export the whole inventory as a CSV file, edit it if you like, and import it again,
-  here or in another installation. You see every change before it is saved.
+  here or in another installation. It shows what will change before anything is saved.
 - **English and German.** Search finds a card by either name, and cards show the official German names and
   texts if you prefer them.
 

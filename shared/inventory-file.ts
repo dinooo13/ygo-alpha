@@ -56,23 +56,30 @@ export interface CsvRecord {
   cells: string[]
 }
 
-/** A quote that is opened on `line` and never closed: nothing after it can be read. */
+/**
+ * A quote that is opened on `line` and never closed, or closed in the middle of
+ * a cell. Then it was most likely never closed either and has swallowed the
+ * lines up to the next quote, so nothing from there on can be trusted.
+ */
 export class CsvOpenQuoteError extends Error {
   constructor(readonly line: number) {
-    super(`The quote opened on line ${line} is never closed`)
+    super(`The quotes from line ${line} on don't match up`)
   }
 }
 
 /**
- * Reads a CSV text with any of the three delimiters, the one the first line has
- * most of. Empty records are left out. Stops after `maxRecords`.
+ * Reads a CSV text with any of the three delimiters, the one the first line with
+ * text has most of. Empty records are left out. Stops after `maxRecords`.
  */
 export function readCsv(text: string, maxRecords = Number.POSITIVE_INFINITY): CsvRecord[] {
   let pos = text.startsWith('\uFEFF') ? 1 : 0
-  const firstBreak = text.search(/[\r\n]/)
-  const firstLine = text.slice(pos, firstBreak === -1 ? undefined : firstBreak)
-  const count = (delimiter: string) => firstLine.split(delimiter).length
-  const delimiter = DELIMITERS.reduce((best, candidate) => count(candidate) > count(best) ? candidate : best)
+  const counts = new Map<string, number>(DELIMITERS.map(delimiter => [delimiter, 0]))
+  for (let index = Math.max(text.search(/\S/), 0); index < text.length && !/[\r\n]/.test(text[index]!); index += 1) {
+    if (counts.has(text[index]!)) {
+      counts.set(text[index]!, counts.get(text[index]!)! + 1)
+    }
+  }
+  const delimiter = DELIMITERS.reduce((best, candidate) => counts.get(candidate)! > counts.get(best)! ? candidate : best)
   const cellEnd = new RegExp(`[${delimiter}\r\n]`, 'g')
 
   const records: CsvRecord[] = []
@@ -81,7 +88,8 @@ export function readCsv(text: string, maxRecords = Number.POSITIVE_INFINITY): Cs
     const record: CsvRecord = { line, cells: [] }
     for (;;) {
       let cell = ''
-      if (text[pos] === '"') {
+      const quotedFrom = text[pos] === '"' ? line : null
+      if (quotedFrom !== null) {
         pos += 1
         for (;;) {
           const quote = text.indexOf('"', pos)
@@ -100,7 +108,11 @@ export function readCsv(text: string, maxRecords = Number.POSITIVE_INFINITY): Cs
       }
       cellEnd.lastIndex = pos
       const end = cellEnd.exec(text)?.index ?? text.length
-      record.cells.push(cell + text.slice(pos, end))
+      const rest = text.slice(pos, end)
+      if (quotedFrom !== null && rest.trim() !== '') {
+        throw new CsvOpenQuoteError(quotedFrom)
+      }
+      record.cells.push(cell + rest)
       pos = end
       if (text[pos] !== delimiter) {
         break
