@@ -427,8 +427,8 @@ const hasActiveSearchFilters = computed(() => Boolean(filters.value.q) || hasAct
 const hasAnyFilter = computed(() => hasActiveSearchFilters.value || Boolean(collectionId.value))
 
 const searchPageSize = 24
-// Note: in "Galerie" a collection keeps every card with at least one copy
-// in it, and the totals/breakdown still span all collections — "Liste"
+// Note: in "Galerie" a collection keeps every card with at least one matching
+// copy in it, and the totals/breakdown still span all collections — "Liste"
 // filters row by row (see server/utils/inventory-search.ts vs. inventory.ts).
 const searchQuery = computed(() => ({
   ...sharedQuery.value,
