@@ -278,6 +278,9 @@ describe('checking a file', () => {
       [2, 'card_id_invalid'], [3, 'card_unknown'], [4, 'set_code_invalid'], [5, 'rarity_unknown'], [6, 'artwork_invalid'],
       [7, 'product_invalid'], [8, 'collection_too_long'], [9, 'quantity_invalid'], [10, 'quantity_invalid'], [12, 'too_many_cells'],
     ])
+    // Entries that only differ in artwork or product can be told apart.
+    expect(preview(file({ card_id: darkMagician, artwork_id: CATALOG_FIXTURE_ALIAS_ARTWORK_ID }, { card_id: darkMagician, cardmarket_product_id: 7 })).added.items)
+      .toMatchObject([{ artworkNumber: 2, productId: null }, { artworkNumber: null, productId: 7 }])
     // An unknown card goes by the file's name for it, a known one by the catalog's.
     expect(problems.items[1]!.card).toEqual({ name: 'Bar', nameDe: null })
     expect(problems.items[2]!.card).toMatchObject({ name: 'Dark Magician' })

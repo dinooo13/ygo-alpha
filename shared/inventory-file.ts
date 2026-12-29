@@ -140,6 +140,9 @@ export interface ImportEntry {
   nameDe: string | null
   setCode: string | null
   rarity: string | null
+  /** `null` = the standard artwork, or one the catalog doesn't list. */
+  artworkNumber: number | null
+  productId: number | null
   /** `null` = no collection. */
   collection: string | null
   quantity: number

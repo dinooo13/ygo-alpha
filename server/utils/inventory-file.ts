@@ -367,6 +367,9 @@ export function planInventoryImport(db: Db, userId: string, text: string): Inven
     ...cards.get(tuple.catalogCardId)!,
     setCode: tuple.setCode,
     rarity: tuple.rarity,
+    // Counted like everywhere else: the standard artwork is number 1.
+    artworkNumber: (artworks.get(tuple.catalogCardId)?.indexOf(tuple.artworkId ?? 0) ?? -1) + 1 || null,
+    productId: tuple.productId,
     collection,
     quantity,
   })

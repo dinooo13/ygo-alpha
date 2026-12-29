@@ -24,7 +24,7 @@ afterEach(async () => {
 enableAutoUnmount(afterEach)
 
 const none = { total: 0, items: [] }
-const magician = { line: 2, name: 'Dark Magician', nameDe: 'Dunkler Magier', setCode: 'LOB-005', rarity: 'ur', collection: 'Box 1', quantity: 3 }
+const magician = { line: 2, name: 'Dark Magician', nameDe: 'Dunkler Magier', setCode: 'LOB-005', rarity: 'ur', artworkNumber: 2, productId: 7, collection: 'Box 1', quantity: 3 }
 
 function planned(overrides: Partial<InventoryImportPreview> = {}): InventoryImportPreview {
   return {
@@ -78,7 +78,7 @@ describe('ImportModal', () => {
     expect(text()).toContain('130 Einträge mit 200 Kopien')
     expect(text()).toContain('Diese Sammlung wird angelegt: Box 1')
     expect(text()).toContain('Dunkler Magier')
-    expect(text()).toContain('LOB-005 (UR) · Box 1')
+    expect(text()).toContain('LOB-005 (UR) · Artwork 2 · Produkt-Nr. 7 · Box 1')
     expect(text()).toContain('… und 129 weitere')
     expect(text()).toContain('Anzahl 1 → 3 · Notiz wird entfernt')
     expect(text()).toContain('1 Eintrag ist schon genau so da.')
