@@ -50,7 +50,8 @@ mark the old as superseded.
 | [0040](0040-automatic-catalog-update.md) | A daily catalog update and one update at a time | Accepted |
 | [0041](0041-artwork-of-owned-copies.md) | The artwork of owned copies | Accepted (Cardmarket product added to the identity by [0044](0044-picked-cardmarket-product.md)) |
 | [0042](0042-german-list-images.md) | Drawn German images in the lists | Accepted |
-| [0043](0043-cardmarket-prices.md) | Cardmarket prices for owned printings | Accepted (picking the exact product: [0044](0044-picked-cardmarket-product.md)) |
+| [0043](0043-cardmarket-prices.md) | Cardmarket prices for owned printings | Accepted (picking the exact product: [0044](0044-picked-cardmarket-product.md); prices on the dashboard, also of cards not owned: [0050](0050-dashboard-overview.md)) |
 | [0044](0044-picked-cardmarket-product.md) | The Cardmarket product of owned copies | Accepted |
 | [0045](0045-rarity-effects.md) | The look of a rarity on the drawn card | Accepted (Grand Master Rare and extended art: [0046](0046-extended-art.md)) |
 | [0046](0046-extended-art.md) | Extended art on the drawn card | Accepted |
+| [0050](0050-dashboard-overview.md) | The dashboard's numbers over all decks and cards | Accepted |

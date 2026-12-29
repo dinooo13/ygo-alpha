@@ -1,42 +1,76 @@
 <script setup lang="ts">
+import type { DashboardResponse } from '~~/shared/dashboard'
+
 const { t, n } = useI18n()
 const formatCount = useCount()
+const { priceText } = useCardPrice()
 usePageTitle('dashboard.title')
 
-// Cheap counts for the onboarding cards (UX review #2) — each list endpoint
-// already reports a `total`, so a `pageSize: 1` request is enough; no need
-// for a dedicated stats endpoint. The inventory count comes from the shared
-// collections fetch (`useCollections`): `allCount` sums copies, whereas
-// `/api/inventory`'s `total` counts distinct rows.
-const { data: collections } = await useCollections()
-
-const { data: decksData } = await useFetch<{ total: number }>('/api/decks', {
-  key: 'dashboard-decks-count',
-  query: { page: 1, pageSize: 1 },
+// Side by side, so no request waits for another. The profile is the layout's.
+const dashboardFetch = useFetch<DashboardResponse>('/api/dashboard', {
+  key: 'dashboard',
   headers: import.meta.server ? useRequestHeaders(['cookie']) : undefined,
-  default: () => ({ total: 0 }),
 })
+const statusFetch = useAssistantStatus()
+const profileFetch = useOwnProfile()
+await Promise.all([dashboardFetch, statusFetch, profileFetch])
+const { data: dashboard, refresh, pending } = dashboardFetch
+const { data: assistantStatus } = statusFetch
+const { data: ownProfile } = profileFetch
 
-const { data: tournamentsData } = await useFetch<{ total: number }>('/api/tournaments', {
-  key: 'dashboard-tournaments-count',
-  query: { page: 1, pageSize: 1 },
-  headers: import.meta.server ? useRequestHeaders(['cookie']) : undefined,
-  default: () => ({ total: 0 }),
-})
-
-// The "duelist card" greeting (ADR 0016); shares the layout's profile fetch.
-const { data: ownProfile } = await useOwnProfile()
+// The "duelist card" greeting (ADR 0016).
 const greeting = computed(() => ownProfile.value?.displayName
   ? t('dashboard.hero.greeting', { name: ownProfile.value.displayName })
   : t('dashboard.hero.greetingNoName'))
 
-const inventoryCount = computed(() => collections.value?.allCount ?? 0)
-const deckCount = computed(() => decksData.value?.total ?? 0)
-const tournamentCount = computed(() => tournamentsData.value?.total ?? 0)
+const inventoryCount = computed(() => dashboard.value?.inventory.count ?? 0)
+const deckCount = computed(() => dashboard.value?.decks.total ?? 0)
+const tournamentCount = computed(() => dashboard.value?.tournaments.total ?? 0)
 
-const isFirstRun = computed(() => inventoryCount.value === 0 && deckCount.value === 0 && tournamentCount.value === 0)
+const isFirstRun = computed(() => dashboard.value && inventoryCount.value === 0 && deckCount.value === 0 && tournamentCount.value === 0)
+
+const inventoryValue = computed(() => dashboard.value?.inventory.value ?? null)
+const tournament = computed(() => dashboard.value?.tournaments.current ?? null)
+const tournamentBadge = computed(() => {
+  if (!tournament.value) {
+    return { color: 'neutral' as const, label: t('dashboard.cards.tournaments.none') }
+  }
+  const { status, round, plannedRounds } = tournament.value
+  if (status === 'registration') {
+    return { color: 'info' as const, label: t('dashboard.cards.tournaments.registration') }
+  }
+  const current = n(round, 'integer')
+  return {
+    color: 'success' as const,
+    label: plannedRounds === null
+      ? t('dashboard.cards.tournaments.roundOpen', { current })
+      : t('dashboard.cards.tournaments.round', { current, planned: n(plannedRounds, 'integer') }),
+  }
+})
+
+const deckBadges = computed(() => {
+  const decks = dashboard.value?.decks
+  if (!decks || decks.total === 0) {
+    return [{ key: 'none', color: 'neutral' as const, label: t('dashboard.cards.decks.none') }]
+  }
+  return [
+    // Without a format there is nothing to say about being legal.
+    ...decks.withFormat > 0
+      ? [{ key: 'legal', color: decks.legal > 0 ? 'success' as const : 'neutral' as const, label: formatCount('dashboard.cards.decks.legal', decks.legal) }]
+      : [],
+    ...decks.incomplete > 0
+      ? [{ key: 'incomplete', color: 'warning' as const, label: formatCount('dashboard.cards.decks.incomplete', decks.incomplete) }]
+      : decks.physical > 0
+        ? [{ key: 'complete', color: 'success' as const, label: t('decks.list.status.complete') }]
+        : [],
+  ]
+})
+
+const showsPrices = computed(() => Boolean(dashboard.value?.priceDate) && (
+  (inventoryValue.value?.cents ?? 0) > 0 || dashboard.value!.missing.items.some(({ price }) => price !== null)))
 
 interface OnboardingCard {
+  key: 'inventory' | 'decks' | 'tournaments'
   icon: string
   title: string
   count: number
@@ -50,6 +84,7 @@ const cards = computed<OnboardingCard[]>(() => [
   {
     icon: 'i-lucide-archive',
     title: t('dashboard.cards.inventory.title'),
+    key: 'inventory',
     count: inventoryCount.value,
     description: formatCount('dashboard.cards.inventory.count', inventoryCount.value),
     cta: t('dashboard.cards.inventory.cta'),
@@ -59,6 +94,7 @@ const cards = computed<OnboardingCard[]>(() => [
   {
     icon: 'i-lucide-layers',
     title: t('dashboard.cards.decks.title'),
+    key: 'decks',
     count: deckCount.value,
     description: formatCount('dashboard.cards.decks.count', deckCount.value),
     cta: t('dashboard.cards.decks.cta'),
@@ -68,6 +104,7 @@ const cards = computed<OnboardingCard[]>(() => [
   {
     icon: 'i-lucide-trophy',
     title: t('dashboard.cards.tournaments.title'),
+    key: 'tournaments',
     count: tournamentCount.value,
     description: formatCount('dashboard.cards.tournaments.count', tournamentCount.value),
     cta: t('dashboard.cards.tournaments.cta'),
@@ -147,7 +184,19 @@ const cards = computed<OnboardingCard[]>(() => [
       />
     </section>
 
-    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    <UAlert
+      v-if="!dashboard"
+      color="error"
+      variant="subtle"
+      icon="i-lucide-triangle-alert"
+      :title="t('dashboard.error')"
+      :actions="[{ label: t('common.retry'), color: 'neutral', variant: 'outline', loading: pending, onClick: () => refresh() }]"
+    />
+
+    <div
+      v-if="dashboard"
+      class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+    >
       <article
         v-for="card in cards"
         :key="card.to"
@@ -183,6 +232,53 @@ const cards = computed<OnboardingCard[]>(() => [
           {{ card.description }}
         </p>
 
+        <!-- One line under the count (#240), always there, so the three cards look alike. -->
+        <div class="mt-3 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+          <template v-if="card.key === 'inventory'">
+            <p
+              v-if="inventoryValue"
+              data-testid="dashboard-value"
+            >
+              {{ t('dashboard.cards.inventory.value') }}
+              <span class="font-numeric font-semibold tracking-[0.04em] text-highlighted tabular-nums">{{ inventoryValue.cents > 0 ? priceText(inventoryValue) : t('dashboard.noPrice') }}</span>
+            </p>
+            <p v-if="inventoryValue && inventoryValue.unpriced > 0">
+              {{ formatCount('inventory.price.unpriced', inventoryValue.unpriced) }}
+            </p>
+          </template>
+          <template v-else-if="card.key === 'decks'">
+            <UBadge
+              v-for="badge in deckBadges"
+              :key="badge.key"
+              :color="badge.color"
+              variant="subtle"
+              :label="badge.label"
+              :data-status="badge.key"
+            />
+          </template>
+          <template v-else>
+            <UBadge
+              :color="tournamentBadge.color"
+              variant="subtle"
+              :label="tournamentBadge.label"
+              data-testid="dashboard-tournament"
+            />
+            <p
+              v-if="tournament"
+              class="min-w-0"
+            >
+              <NuxtLink
+                :to="`/tournaments/${tournament.id}`"
+                class="tap-area relative z-10 rounded-sm break-words text-default hover:text-primary hover:underline"
+              >{{ tournament.name }}</NuxtLink>
+              <template v-if="tournament.deckName">
+                {{ ` ${t('dashboard.cards.tournaments.deck', { deck: tournament.deckName })}` }}
+              </template>
+            </p>
+          </template>
+        </div>
+
+        <div class="flex-1" />
         <UButton
           class="relative z-10 mt-5 justify-center"
           color="neutral"
@@ -192,5 +288,38 @@ const cards = computed<OnboardingCard[]>(() => [
         />
       </article>
     </div>
+
+    <div
+      v-if="dashboard"
+      class="space-y-2"
+    >
+      <!-- Without prices there is no third widget; with three in two columns, the last one is wide. -->
+      <div
+        class="grid gap-4 md:grid-cols-2"
+        :class="dashboard.priceDate ? 'xl:grid-cols-3 md:max-xl:*:last:col-span-2' : ''"
+      >
+        <DashboardRecentDecks :decks="dashboard.decks.recent" />
+        <DashboardMissingCards
+          :missing="dashboard.missing"
+          :has-physical-decks="dashboard.decks.physical > 0"
+          :hide-prices="!dashboard.priceDate"
+        />
+        <DashboardTopCards
+          v-if="dashboard.priceDate"
+          :cards="dashboard.topCards"
+          :has-inventory="inventoryCount > 0"
+        />
+      </div>
+      <InventoryPriceSource
+        v-if="dashboard.priceDate && showsPrices"
+        :date="dashboard.priceDate"
+        class="block text-end"
+      />
+    </div>
+
+    <DashboardAssistantBar
+      v-if="assistantStatus?.chat"
+      :has-decks="deckCount > 0"
+    />
   </div>
 </template>

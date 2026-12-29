@@ -11,22 +11,86 @@
       "inventory": {
         "title": "Inventory",
         "count": "{count} card in stock | {count} cards in stock",
-        "cta": "Add cards"
+        "cta": "Add cards",
+        "value": "Trend value"
       },
       "decks": {
         "title": "Decks",
         "count": "{count} deck created | {count} decks created",
-        "cta": "Create deck"
+        "cta": "Create deck",
+        "legal": "{count} legal | {count} legal",
+        "incomplete": "{count} incomplete | {count} incomplete",
+        "none": "No decks yet"
       },
       "tournaments": {
         "title": "Tournaments",
         "count": "{count} tournament | {count} tournaments",
-        "cta": "Create tournament"
+        "cta": "Create tournament",
+        "none": "No upcoming events",
+        "registration": "Registration open",
+        "round": "Round {current} of {planned}",
+        "roundOpen": "Round {current}",
+        "deck": "with {deck}"
       }
     },
     "hero": {
       "greeting": "Welcome back, {name}",
       "greetingNoName": "Welcome back"
+    },
+    "error": "The overview couldn't be loaded.",
+    "noPrice": "—",
+    "decks": {
+      "title": "Recent decks",
+      "link": "View all",
+      "owned": "{owned}/{total} owned",
+      "ready": "Ready",
+      "empty": {
+        "title": "No decks yet",
+        "description": "The decks you worked on last appear here, with their format and missing cards."
+      }
+    },
+    "missing": {
+      "title": "Missing cards",
+      "link": "Wishlist",
+      "total": "Your physical decks are {count} copy short | Your physical decks are {count} copies short",
+      "copies": "×{count}",
+      "decks": "{name} +{more}",
+      "more": "and {count} more card | and {count} more cards",
+      "wish": "Add {name} to the wishlist (×{count})",
+      "unwish": "Remove {name} from the wishlist",
+      "complete": {
+        "title": "All decks complete!",
+        "description": "You have enough free copies for every physical deck."
+      },
+      "empty": {
+        "title": "Nothing missing",
+        "description": "Once a physical deck has cards in it, you see here which ones you still need."
+      }
+    },
+    "topCards": {
+      "title": "Top valued cards",
+      "link": "View collection",
+      "empty": {
+        "title": "No cards yet",
+        "description": "Your most valuable cards appear here, with their trend price."
+      },
+      "unpriced": {
+        "title": "No prices",
+        "description": "Cards with a set code have a price. Add it to the copies in your inventory."
+      }
+    },
+    "assistant": {
+      "title": "Ask the assistant",
+      "label": "Question for the assistant",
+      "placeholder": "Ask the assistant…",
+      "submit": "Take the question to a new chat",
+      "chips": {
+        "missing": "What am I missing for my deck?",
+        "legality": "Are my decks legal?",
+        "build": "Build me a deck from my cards",
+        "starter": "Which cards fit a beginner's deck?",
+        "formats": "Which formats are there?"
+      }
     }
   }
 }

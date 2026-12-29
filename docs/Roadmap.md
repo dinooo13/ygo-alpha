@@ -761,6 +761,14 @@ the deck tiles (`/decks` and the profile page); `POST /api/decks` takes
 and inventory steppers queue their writes (`useQueuedWrites`) and keep the
 keyboard focus; quick entry uses the quantity stepper.
 
+Round 7 (#240): the dashboard shows what there is to do. The three counter
+cards add the inventory's trend value, how many decks are legal and
+incomplete, and the tournament that is open or running. Below them: the last
+three decks and how ready they are, the cards the physical decks lack (with a
+price and a button for the wishlist), and the most valuable printings. A bar at
+the end takes a question to a new chat with the assistant. See
+[ADR 0050](adr/0050-dashboard-overview.md).
+
 ## Recommended Build Order
 
 1. Card catalog and personal inventory
