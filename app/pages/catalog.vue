@@ -3,6 +3,7 @@ import { cardFrame } from '~~/shared/card-frame'
 import { isCardKind } from '~~/shared/card-kind'
 import type { CardKind } from '~~/shared/card-kind'
 import { isSpellTrapProperty } from '~~/shared/card-property'
+import { isRarityKey } from '~~/shared/rarity'
 import { isPreviousHistoryEntry } from '~/utils/history-entry'
 import { csvQueryValue as csv, queryList } from '~/utils/query-list'
 import { cardLevel } from '~/utils/card-level'
@@ -59,7 +60,7 @@ const attribute = ref<string[]>(queryList(route.query.attribute))
 const race = ref<string[]>(queryList(route.query.race))
 const level = ref<number[]>(queryList(route.query.level).map(value => Number.parseInt(value, 10)).filter(Number.isFinite))
 const setId = ref(typeof route.query.setId === 'string' ? route.query.setId : '')
-const rarity = ref<string[]>(queryList(route.query.rarity))
+const rarity = ref<string[]>(queryList(route.query.rarity).filter(isRarityKey))
 const sort = ref(typeof route.query.sort === 'string' ? route.query.sort : 'name')
 // "Auch im Kartentext suchen" (owner feedback in #148); kept in the URL even without a search text.
 const inText = ref(route.query.inText === '1')

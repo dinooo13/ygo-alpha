@@ -42,6 +42,7 @@
       "priceMax": "Bis",
       "priceMinLabel": "Preis pro Karte ab, in Euro",
       "priceMaxLabel": "Preis pro Karte bis, in Euro",
+      "priceHint": "Bitte einen Betrag wie 1,50 eingeben.",
       "copies": {
         "label": "Kopien der Karte",
         "help": "Zählt alle Kopien, über alle Printings und Sammlungen.",

@@ -427,7 +427,7 @@ them in its URL. The clauses are in `inventoryFilterClauses`
 | `sort=quantity`, `quantity-asc`, `set-code` | Quantity high to low, low to high; set code A-Z, unknown ones last. |
 | `rarity=ur,__unknown__` | Rarity keys, and the copies without one. |
 | `copies=duplicates`, `singletons` | More than 3 copies, or exactly 1, **of the card**: all its printings and collections count, whatever the other filters leave. |
-| `notes=1`, `inNotes=1` | Only entries with a note; `q` also searches the notes. |
+| `notes=1`, `inNotes=1` | Only entries with a note; `q` also searches the notes (upper and lower case count for umlauts: SQLite's `LIKE` folds ASCII only, as in ADR 0015). |
 | `noPrice=1`, `priceMin=1.5`, `priceMax=20` | Entries without a price, or with one in this range (euros, both ends included). |
 
 - Price sorts and filters use `stackCentsSql()`, the price `GET /api/inventory`

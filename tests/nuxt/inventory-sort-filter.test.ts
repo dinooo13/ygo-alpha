@@ -163,6 +163,21 @@ describe('inventory sorts and filters (#239)', () => {
     expect(list({ rarity: 'c', collectionId: '__none__' })).toEqual(['comet'])
   })
 
+  it('in a collection, wants a copy in there that matches, and still counts the others', () => {
+    // In "binder": ash-c, for 0.10 with a note. ash-ur is in no collection.
+    for (const query of [{ rarity: 'ur' }, { priceMin: '5' }, { noPrice: '1' }, { q: 'x', inNotes: '1' }]) {
+      expect(list({ ...query, collectionId: 'binder' })).toEqual([])
+      expect(gallery({ ...query, collectionId: 'binder' })).toEqual([])
+    }
+    expect(gallery({ rarity: 'c', collectionId: 'binder' })).toEqual(['Ash'])
+    expect(gallery({ notes: '1', collectionId: 'binder' })).toEqual(['Ash'])
+
+    const where = buildInventorySearchWhere('anna', parseInventorySearchQuery({ collectionId: 'binder' }))
+    expect(db.select({ id: schema.ownedCard.id }).from(schema.ownedCard)
+      .innerJoin(schema.catalogCard, eq(schema.ownedCard.catalogCardId, schema.catalogCard.id))
+      .where(where).all().map(row => row.id).sort()).toEqual(['ash-c', 'ash-ur'])
+  })
+
   it('offers the rarities the user owns, in their usual order', () => {
     expect(loadInventorySearchFacets(db, 'anna')).toMatchObject({ rarities: ['c', 'sr', 'ur'], hasUnknownRarity: true })
     expect(loadInventorySearchFacets(db, 'ben')).toMatchObject({ rarities: ['gr'], hasUnknownRarity: false })
