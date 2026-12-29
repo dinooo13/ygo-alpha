@@ -15,7 +15,7 @@ const count = useCount()
 </script>
 
 <template>
-  <UPopover :content="{ align: 'end', collisionPadding: 16 }">
+  <UPopover :content="{ align: 'start', collisionPadding: 16 }">
     <UButton
       icon="i-lucide-sliders-horizontal"
       color="neutral"

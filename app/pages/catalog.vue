@@ -308,7 +308,7 @@ async function onAddedToInventory() {
           :label="t('catalog.search.inText')"
         />
 
-        <div class="grid grid-cols-2 gap-3 lg:grid-cols-[repeat(6,minmax(0,1fr))_auto_auto]">
+        <div class="grid grid-cols-2 gap-3 lg:grid-cols-4 2xl:grid-cols-[repeat(6,minmax(0,1fr))_auto_auto]">
           <CardFacetFilters
             v-model:kind="kind"
             v-model:type="type"

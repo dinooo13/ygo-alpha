@@ -131,103 +131,98 @@ function resetFilters() {
 </script>
 
 <template>
-  <div class="space-y-3">
-    <div class="flex flex-wrap items-center gap-2">
-      <CardFacetFilters
-        v-model:kind="filters.kind"
-        v-model:type="filters.type"
-        v-model:attribute="filters.attribute"
+  <div class="flex flex-wrap items-center gap-2">
+    <CardFacetFilters
+      v-model:kind="filters.kind"
+      v-model:type="filters.type"
+      v-model:attribute="filters.attribute"
+      v-model:race="filters.race"
+      v-model:level="filters.level"
+      :facets="facets"
+      menu-class="w-36"
+      monster-races
+    />
+    <USelectMenu
+      v-if="(facets.sets?.length ?? 0) > 0 || filters.set.length > 0"
+      v-model="filters.set"
+      multiple
+      value-key="value"
+      :items="setItems"
+      :placeholder="t('inventory.search.set')"
+      :aria-label="t('inventory.search.set')"
+      class="w-48"
+    />
+    <CardMoreFilters :active="activeCount">
+      <CardRarityFilter
+        v-model="filters.rarity"
+        :rarities="facets.rarities ?? []"
+        :unknown="facets.hasUnknownRarity"
+      />
+      <CardPropertyFilter
         v-model:race="filters.race"
-        v-model:level="filters.level"
-        :facets="facets"
-        menu-class="w-36"
-        monster-races
+        :races="facets.races"
       />
-      <USelectMenu
-        v-if="(facets.sets?.length ?? 0) > 0 || filters.set.length > 0"
-        v-model="filters.set"
-        multiple
-        value-key="value"
-        :items="setItems"
-        :placeholder="t('inventory.search.set')"
-        :aria-label="t('inventory.search.set')"
-        class="w-48"
-      />
-      <CardMoreFilters :active="activeCount">
-        <CardRarityFilter
-          v-model="filters.rarity"
-          :rarities="facets.rarities ?? []"
-          :unknown="facets.hasUnknownRarity"
-        />
-        <CardPropertyFilter
-          v-model:race="filters.race"
-          :races="facets.races"
-        />
-        <UFormField
-          :label="t('inventory.search.copies.label')"
-          :help="t('inventory.search.copies.help')"
-        >
-          <USelect
-            v-model="copies"
-            :items="copiesItems"
-            :aria-label="t('inventory.search.copies.label')"
-            class="w-full"
-          />
-        </UFormField>
-        <fieldset
-          v-if="prices"
-          class="space-y-2"
-        >
-          <legend class="mb-1 text-sm font-medium text-default">
-            {{ t('inventory.price.perCard') }}
-          </legend>
-          <div class="flex items-center gap-2">
-            <UInput
-              v-for="field in (['priceMin', 'priceMax'] as const)"
-              :key="field"
-              v-model="filters[field]"
-              inputmode="decimal"
-              :disabled="filters.noPrice"
-              :placeholder="t(`inventory.search.${field}`)"
-              :aria-label="t(`inventory.search.${field}Label`)"
-              :color="isBadPrice(filters[field]) ? 'error' : undefined"
-              :highlight="isBadPrice(filters[field])"
-              :aria-invalid="isBadPrice(filters[field]) || undefined"
-              trailing-icon="i-lucide-euro"
-              class="min-w-0 flex-1"
-            />
-          </div>
-          <UCheckbox
-            v-model="filters.noPrice"
-            :label="t('inventory.search.noPrice')"
-          />
-        </fieldset>
-        <UCheckbox
-          v-model="filters.notes"
-          :label="t('inventory.search.notes')"
-        />
-      </CardMoreFilters>
-      <UButton
-        icon="i-lucide-rotate-ccw"
-        color="neutral"
-        variant="ghost"
-        :label="t('inventory.search.reset')"
-        @click="resetFilters"
-      />
-    </div>
-
-    <div class="flex justify-end">
       <UFormField
-        :label="t('inventory.search.sortLabel')"
-        class="flex items-center gap-2"
+        :label="t('inventory.search.copies.label')"
+        :help="t('inventory.search.copies.help')"
       >
         <USelect
-          v-model="sort"
-          :items="sortItems"
-          :aria-label="t('inventory.search.sortLabel')"
-          class="w-52"
+          v-model="copies"
+          :items="copiesItems"
+          :aria-label="t('inventory.search.copies.label')"
+          class="w-full"
         />
       </UFormField>
-    </div>
+      <fieldset
+        v-if="prices"
+        class="space-y-2"
+      >
+        <legend class="mb-1 text-sm font-medium text-default">
+          {{ t('inventory.price.perCard') }}
+        </legend>
+        <div class="flex items-center gap-2">
+          <UInput
+            v-for="field in (['priceMin', 'priceMax'] as const)"
+            :key="field"
+            v-model="filters[field]"
+            inputmode="decimal"
+            :disabled="filters.noPrice"
+            :placeholder="t(`inventory.search.${field}`)"
+            :aria-label="t(`inventory.search.${field}Label`)"
+            :color="isBadPrice(filters[field]) ? 'error' : undefined"
+            :highlight="isBadPrice(filters[field])"
+            :aria-invalid="isBadPrice(filters[field]) || undefined"
+            trailing-icon="i-lucide-euro"
+            class="min-w-0 flex-1"
+          />
+        </div>
+        <UCheckbox
+          v-model="filters.noPrice"
+          :label="t('inventory.search.noPrice')"
+        />
+      </fieldset>
+      <UCheckbox
+        v-model="filters.notes"
+        :label="t('inventory.search.notes')"
+      />
+    </CardMoreFilters>
+    <UButton
+      icon="i-lucide-rotate-ccw"
+      color="neutral"
+      variant="ghost"
+      :label="t('inventory.search.reset')"
+      @click="resetFilters"
+    />
+    <UFormField
+      :label="t('inventory.search.sortLabel')"
+      class="ms-auto flex items-center gap-2"
+    >
+      <USelect
+        v-model="sort"
+        :items="sortItems"
+        :aria-label="t('inventory.search.sortLabel')"
+        class="w-60"
+      />
+    </UFormField>
   </div>
 </template>

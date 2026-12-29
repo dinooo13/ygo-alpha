@@ -828,13 +828,13 @@ async function deleteSelection() {
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-3">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
         <UInput
           v-model="filters.q"
           icon="i-lucide-search"
           :placeholder="t('inventory.search.placeholder')"
           :aria-label="t('inventory.search.label')"
-          class="w-full max-w-xl"
+          class="w-full max-w-xl sm:w-auto sm:min-w-64 sm:flex-1"
         />
         <UCheckbox
           v-model="filters.inText"
