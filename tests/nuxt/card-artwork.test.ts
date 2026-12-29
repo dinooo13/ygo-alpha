@@ -2,16 +2,18 @@
 // Our own copy of the card artworks (ADR 0038): what is fetched, how often,
 // and that only complete JPEGs and PNGs are ever stored. The host is a local server.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
-import { createServer, type RequestListener, type Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { createServer, IncomingMessage, ServerResponse, type RequestListener, type Server } from 'node:http'
+import { Socket, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
+import { createEvent } from 'h3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as schema from '../../server/db/schema'
 import { artworkType, copyArtworks, createArtworkStore } from '../../server/utils/card-artwork'
+import { sendImageFile } from '../../server/utils/image-file'
 
 /** The start, a metadata segment that ends like an embedded thumbnail, then the image data and its end. */
 const JPEG_HEAD = Buffer.from('ffd8ffe10008ffd80000ffd9', 'hex')
@@ -94,14 +96,19 @@ describe('ensure', () => {
     expect(readFileSync(join(dir, '7.jpg')).equals(JPEG)).toBe(true)
   })
 
-  it('stores a PNG that the host calls a JPEG', async () => {
-    const store = storeWith(() => new Response(PNG, { headers: { 'content-type': 'image/jpeg' } }))
+  it.each([
+    ['a PNG that the host calls a JPEG', PNG, 'image/jpeg', 'image/png'],
+    ['a PNG', PNG, 'image/png', 'image/png'],
+    ['a JPEG', JPEG, 'image/jpeg', 'image/jpeg'],
+  ])('stores %s and sends it as what it is', async (_name, image, hostType, type) => {
+    const store = storeWith(() => new Response(new Uint8Array(image), { headers: { 'content-type': hostType } }))
+    const request = new IncomingMessage(new Socket())
+    const event = createEvent(request, new ServerResponse(request))
 
-    const stored = readFileSync(await store.ensure(db, 7))
+    const sent = await sendImageFile(event, await store.ensure(db, 7), { type: artworkType, cacheControl: 'private' })
 
-    expect(stored.equals(PNG)).toBe(true)
-    expect(artworkType(stored)).toBe('image/png')
-    expect(artworkType(JPEG)).toBe('image/jpeg')
+    expect(sent?.equals(image)).toBe(true)
+    expect(event.node.res.getHeader('content-type')).toBe(type)
   })
 
   it.each([0, -1, 1.5, Number.NaN, Infinity, 999, 12345678901])('never asks the host for %s', async (id) => {
