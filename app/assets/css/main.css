@@ -562,6 +562,14 @@
     transition: transform 360ms var(--ease-summon);
   }
 
+  /* `CardCopies`: each copy covers the one before it but for `--copy-step`, and
+     casts its shadow on it. */
+  .card-copies > * + * {
+    margin-left: calc(var(--copy-step) - 2.5rem);
+    border-radius: 4.5% / 3.1%;
+    box-shadow: -2px 1px 5px rgb(0 0 0 / 0.55);
+  }
+
   /* A 3px meter under a deck section count; `--fill` is the share. */
   .deck-meter {
     position: relative;

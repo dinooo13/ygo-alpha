@@ -17,7 +17,8 @@ function sectionName(section: DeckSection): string {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <!-- A container for `CardCopies`. -->
+  <div class="@container space-y-6">
     <section
       v-for="section in DECK_SECTIONS"
       :key="section"
@@ -55,11 +56,11 @@ function sectionName(section: DeckSection): string {
             :type="row.type"
             :frame-type="row.frameType"
           />
-          <CardThumb
+          <CardCopies
+            :quantity="row.quantity"
             :src="row.imageSmall"
             :src-de="row.imageDe"
             :alt="cardName(row)"
-            size="sm"
             :src-large="row.imageLarge"
             enlargeable
           />
