@@ -255,6 +255,7 @@ describe('the round trip', () => {
     const text = exportInventory(db, 'user-a', { cardLocale: 'en', uiLocale: 'en' })
 
     expect(preview(text)).toMatchObject({ added: { total: 0 }, same: 1 })
+    expect(preview(file({ card_id: darkMagician, artwork_id: darkMagician, quantity: 2 })).different.items).toMatchObject([{ artworkNumber: null }])
   })
 })
 
@@ -320,18 +321,31 @@ describe('a backup from before a card was renumbered', () => {
   const { oddEyesPendulumDragonOld: old } = CATALOG_FIXTURE_RETIRED_IDS
   const { oddEyesPendulumDragon: renumbered } = CATALOG_FIXTURE_IDS
 
+  function sync() {
+    const active = db.select({ id: schema.catalogCard.id }).from(schema.catalogCard).where(isNull(schema.catalogCard.retiredAt)).all()
+    applyCatalogRetirement(db, { seenIds: new Set(active.map(({ id }) => id)), now: new Date(), restored: 0 })
+  }
+
   it('means the entries the sync has moved to the new card', () => {
     own('user-a', old, { quantity: 2 })
     own('user-a', old, { quantity: 3, artworkId: renumbered })
     own('user-a', old, { quantity: 4, setCode: 'GONE-EN001', productId: 7, rarity: 'c' })
     const text = exportInventory(db, 'user-a', { cardLocale: 'en', uiLocale: 'en' })
-    const active = db.select({ id: schema.catalogCard.id }).from(schema.catalogCard).where(isNull(schema.catalogCard.retiredAt)).all()
-    applyCatalogRetirement(db, { seenIds: new Set(active.map(({ id }) => id)), now: new Date(), restored: 0 })
+    sync()
 
     expect(inventoryOf('user-a').every(row => row.includes(`"card":${renumbered}`))).toBe(true)
     expect(preview(text)).toMatchObject({ added: { total: 0 }, different: { total: 0 }, same: 3, notInFile: 0 })
     // Elsewhere the two artworks stay two entries as well.
     expect(preview(text, 'user-b')).toMatchObject({ added: { total: 3 }, addedCopies: 9 })
+  })
+
+  it('means the same entry when its artworks were told apart only after the backup', () => {
+    own('user-a', old, { quantity: 2 })
+    const text = exportInventory(db, 'user-a', { cardLocale: 'en', uiLocale: 'en' })
+    own('user-a', old, { artworkId: 777 })
+    sync()
+
+    expect(preview(text)).toMatchObject({ added: { total: 0 }, same: 1, notInFile: 1 })
   })
 
   it('means the entry that still has the old number, if there is one', () => {
@@ -455,7 +469,7 @@ describe('checking a file', () => {
 
     await expect(readImportBody(event({ 'content-length': String(3 * INVENTORY_IMPORT_MAX_BYTES) }))).rejects.toMatchObject({ statusCode: 413 })
     await expect(readImportBody(event({}))).rejects.toMatchObject({ statusCode: 411 })
-    await expect(readImportBody(event({ 'transfer-encoding': 'chunked' }))).rejects.toMatchObject({ statusCode: 411 })
+    await expect(readImportBody(event({ 'content-length': '10', 'transfer-encoding': 'chunked' }))).rejects.toMatchObject({ statusCode: 411 })
   })
 
   it('refuses a file that is too large, and a body without a file', () => {
