@@ -18,30 +18,43 @@
 
 > **Disclaimer:** YGO Alpha is an unofficial fan project and is not affiliated with or endorsed by Konami. Yu-Gi-Oh! is a trademark of Konami.
 
-![The deck list: every deck with its cover card, card-type breakdown, format, legality and how many cards you still need](docs/screenshots/decks.webp)
+![The dashboard: what the inventory is worth, which decks are ready, the cards they still lack with prices, and the most valuable cards](docs/screenshots/dashboard.webp)
 
-YGO Alpha answers the questions every player asks sooner or later: *Which cards do I own, and which box are
-they in? Can I build this deck from my own cards? Is it legal in the format we play? And who's winning
-tonight?*
+YGO Alpha answers the questions every player asks sooner or later: *Which cards do I own, which box are they
+in, and what are they worth? Can I build this deck from my own cards? Is it legal in the format we play? And
+who's winning tonight?*
 
 You add your cards once, and the rest of the app builds on them. Decks know which cards you own. Formats check
 every deck as you build it. The assistant plans with the cards in your binder, not with a netdeck you'd have to buy.
+The dashboard sums it up: which decks are ready, which cards they still lack, and what your best cards are worth.
 
 ## Features
 
 ### Know what you own
 
-![Inventory in gallery view: card art, type and attribute, total copies and which collection holds them](docs/screenshots/inventory.webp)
+![Inventory in gallery view, sorted by price: card art, printings, total copies, which collection holds them, and the value of everything](docs/screenshots/inventory.webp)
 
 - **One inventory, split into collections the way you store your cards:** binders, boxes, a trade pile.
-  Search all of them at once or one at a time.
-- **Record the printing if you care:** set code and rarity per stack, optional. Quick entry picks it up
-  from the set code you type, or you choose it on the row.
-- **Filter by type, attribute, monster type, level and set**, and search card text as well as names.
+  Search all of them at once or one at a time. Move copies between them, or let a deck pull its cards into one.
+- **Record the printing if you care:** set code, rarity and artwork, all optional.
+- **See what it's worth.** Cardmarket's trend price for each printing with a set code, and the value of every
+  collection. Only you see prices. (Self-hosting? They are [off until you turn them on](#get-started).)
+- **Find anything.** Filter by card kind, attribute, level, set, rarity or price, list the cards you have more
+  than three of, search card texts and your own notes, and sort by price or total value.
 - **Keep a backup.** Export the whole inventory as a CSV file, edit it if you like, and import it again,
   here or in another installation. It shows what will change before anything is saved.
 - **English and German.** Search finds a card by either name, and cards show the official German names and
   texts if you prefer them.
+
+### See your printing, foil and all
+
+<p align="center">
+  <img src="docs/screenshots/card-detail.webp" alt="Card detail: Slifer the Sky Dragon drawn as a Starlight Rare with its set code, next to the owned copies, their price and the card text" width="70%">
+</p>
+
+Open a card and it is drawn as the printing you own: with its set code, the artwork you picked and the look of
+its rarity, from a stamped gold name to Ghost, Starlight and Ultimate Rare. The foil follows your
+mouse. With German as the card language, the whole card is in German.
 
 ### Add a stack of cards in seconds
 
@@ -50,25 +63,31 @@ every deck as you build it. The assistant plans with the cards in your binder, n
 Paste or type a list, one card per line: `3x Dark Magician`, `Pot of Greed x2`, `Blue-Eyes White Dragon (SDK-001)`,
 or the 8-digit passcode from the card. Quick entry matches each line to the catalog, shows how sure the match
 is, catches typos, and saves nothing until you've checked the list. A set code also keeps the printing; when
-the code comes in several rarities, quick entry asks which one you have, and any other rarity is one click away. To add a card from a photo, send the photo
-to the assistant.
+the code comes in several rarities, quick entry asks which one you have. Whole deck lists work too. To add a card
+from a photo, send the photo to the assistant.
 
 ### Every card, one search away
 
-![The catalog searching for "dark magician", with card art, type, attribute and level](docs/screenshots/catalog.webp)
+![The catalog searching for "dark magician", with card art, type, attribute, level and how many copies you own](docs/screenshots/catalog.webp)
 
-The full card catalog, synced from YGOPRODeck, with filters for type, attribute, monster type, level/rank
-and set. Add any card to your inventory or your wishlist in one click.
+The full card catalog, synced from YGOPRODeck, with filters for card kind, type, attribute, monster type,
+level/rank, set and rarity. Every card shows how many copies you own, and goes to your inventory or your wishlist from there.
 
 ### Build decks from the cards you actually have
 
-![The deck editor with the GOAT rule check, Main Deck counts, limited-card badges and the inventory panel](docs/screenshots/deck-editor.webp)
+![The deck editor with the GOAT rule check, owned and free copies on every card, limited-card badges and the inventory panel](docs/screenshots/deck-editor.webp)
 
 - **Main, Extra and Side Deck**, with a live count and a breakdown by card type.
-- **Owned vs. used on every card** (`2/2`, `1/3`). The deck list shows how many cards you're still missing.
+- **Knows what's free, not just what you own.** A physical deck holds its cards, so you see when a copy already sits
+  in another deck, and in which one. A virtual deck is for trying things out and holds nothing.
 - **Add from your inventory**, or switch on the whole catalog to plan a deck you don't own yet.
+- **Missing cards go to your wishlist in one step**, and the wishlist copies as text for a Cardmarket wants list.
+- **Import and export** YDK files, `ydke://` links, YGO Omega codes and plain text lists.
+- **Draw test hands**, going first or second, without leaving the editor.
 
 ### Formats and live legality checks
+
+![The deck list: every deck with its format, whether it is legal, and how many cards are missing or in other decks](docs/screenshots/decks.webp)
 
 Pick a format and the rule check shows at once whether the deck is legal. Forbidden, limited and
 semi-limited cards are badged right in the list.
@@ -93,12 +112,15 @@ It works with any OpenAI-compatible model (OpenAI, OpenRouter, Ollama, LM Studio
 
 ### Run your locals
 
-![A running Swiss tournament: round 3 pairings with quick result buttons, and standings with OMW%, GW% and OGW%](docs/screenshots/tournament.webp)
+![A running Swiss tournament: round 3 pairings with quick result buttons, and standings with points, OMW%, GW% and OGW%](docs/screenshots/tournament.webp)
 
-- **Swiss or round robin**, for players with an account or for guests added by name.
+- **Swiss, or a round-robin league** with a league table and a crosstable, for players with an account or for guests
+  added by name.
 - **Deck registration takes a snapshot**, so later edits don't change what was played.
-- **One-click results** (`2:0`, `0:2`, draw) and **standings with official-style tiebreakers**
-  (points, OMW%, GW%, OGW%).
+- **One-click results** (`2:0`, `2:1`, `1:2`, `0:2`) and, in Swiss, **standings with official-style tiebreakers**
+  (OMW%, GW%, OGW%).
+- **Your scoring:** let a 2:0 count more than a 2:1, or play classic 3 points per win. You also choose whether
+  sitting out a round gives points.
 
 ### Share with your playgroup
 
@@ -106,7 +128,8 @@ It works with any OpenAI-compatible model (OpenAI, OpenRouter, Ollama, LM Studio
 
 Every player gets a profile at `/players/<handle>`. You can share each deck, each collection and your whole
 inventory on its own: private, link only, or public, plus access for specific players. Shared views are
-read-only and never show how many copies you own. A public wishlist lets friends know what you're looking for.
+read-only and leave out your notes and prices, and a shared deck doesn't say which of its cards you own. A public
+wishlist lets friends know what you're looking for.
 
 ### At the table, too
 
