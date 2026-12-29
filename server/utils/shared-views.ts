@@ -292,7 +292,7 @@ export function listSharedInventory(db: Db, ownerUserId: string, options: Shared
  * One collection of `ownerUserId`, aggregated per catalog card.
  *
  * MUST NOT reuse buildInventorySearchWhere(collectionId): that helper's
- * collection filter is an EXISTS correlated only on catalog_card_id, so it
+ * collection filter only decides which cards qualify, so it
  * sums a card's copies across *all* collections (documented in
  * server/utils/inventory-search.ts). In a shared view that would disclose
  * quantities from collections the viewer was never granted. Use a strict

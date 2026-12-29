@@ -1106,7 +1106,7 @@ export function listOwnedCards(db: Db, userId: string, options: InventoryListOpt
     ...inventoryFilterClauses(userId, { ...parseInventorySearchQuery({}), ...options, q }),
   ]
   // Row-level filters: unlike the aggregated search (inventory-search.ts),
-  // which keeps every copy of a card that has at least one copy in the
+  // which keeps every matching copy of a card that has at least one in the
   // collection, the list shows only the rows actually assigned to it.
   if (options.collectionId === UNASSIGNED_COLLECTION_ID) {
     clauses.push(isNull(ownedCard.collectionId))

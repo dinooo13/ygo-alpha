@@ -57,7 +57,7 @@ export default defineEventHandler(async (event) => {
 
   // Breakdown reuses the full search `where` (not just a user/id scope) so a
   // per-collection quantity always sums to the same total as query 1 — the
-  // `collectionId` gate (when present) is an EXISTS check that doesn't
+  // `collectionId` gate (when present) is a check per card that doesn't
   // itself exclude rows from other collections, by design (see
   // buildInventorySearchWhere's doc comment).
   const breakdownRows = db
