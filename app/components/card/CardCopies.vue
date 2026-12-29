@@ -3,8 +3,8 @@
  * A deck row's card, shown as often as it is in the deck (#237): the copies
  * overlap sideways with a little shadow, the last one in front and complete.
  *
- * - At most `MAX_SHOWN_COPIES` images, so a row stays as high as with one card.
- *   With more copies, the front one carries the number.
+ * - At most `MAX_SHOWN_COPIES` images, so a row stays about as high as with one
+ *   card. With more copies, the front one carries the number.
  * - Decorative on top of the row's own count: only the front card has the name
  *   and can be enlarged, the others are hidden from screen readers.
  * - Needs a `@container` around the list. In a narrow one the copies sit closer
