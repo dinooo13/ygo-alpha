@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3'
-import { eq } from 'drizzle-orm'
+import { eq, isNull } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -10,12 +10,14 @@ import {
   seedCatalogFixture,
 } from '../../server/db/fixtures/catalog-fixture'
 import * as schema from '../../server/db/schema'
+import { applyCatalogRetirement } from '../../server/utils/catalog-retire'
 import {
   exportInventory,
   importInventory,
   parseImportRequestBody,
   parseImportText,
   planInventoryImport,
+  readImportBody,
 } from '../../server/utils/inventory-file'
 import { CsvOpenQuoteError, csvCellText, INVENTORY_FILE_COLUMNS, INVENTORY_IMPORT_MAX_BYTES, INVENTORY_IMPORT_MAX_ROWS, readCsv, writeCsv } from '../../shared/inventory-file'
 import { normalizeRarity, RARITIES } from '../../shared/rarity'
@@ -133,6 +135,20 @@ describe('the CSV format', () => {
   })
 })
 
+describe('a quote that is closed in the middle of a cell', () => {
+  it('is an error, because it was opened on an earlier line and swallowed the ones between', () => {
+    const text = 'a,note\r\n1,"Binder\r\n2,\r\n3,"Box"\r\n'
+
+    expect(() => readCsv(text)).toThrow(expect.objectContaining({ line: 2 }))
+    expect(() => readCsv(text)).toThrow(CsvOpenQuoteError)
+    expect(readCsv('a,b\n"1" ,2').at(-1)!.cells).toEqual(['1 ', '2'])
+  })
+})
+
+it('finds the delimiter in the first line that has text', () => {
+  expect(readCsv('\uFEFF\r\n \r\na;b,c;d\r\n').map(({ line, cells }) => [line, cells])).toEqual([[3, ['a', 'b,c', 'd']]])
+})
+
 describe('exportInventory', () => {
   it('has every entry of the user and nobody else\'s', () => {
     const box = addCollection('user-a', 'Box 1')
@@ -203,6 +219,37 @@ describe('the round trip', () => {
     expect(db.select().from(schema.ownedCard).all()).toEqual(before)
   })
 
+  it('takes rows that are the same entry as one', () => {
+    // What deleting the collection "Box" leaves behind (ON DELETE SET NULL).
+    const box = addCollection('user-a', 'Box')
+    own('user-a', darkMagician, { quantity: 3, note: 'loose' })
+    own('user-a', darkMagician, { quantity: 2, note: 'boxed', collectionId: box })
+    db.delete(schema.collection).where(eq(schema.collection.id, box)).run()
+    const text = exportInventory(db, 'user-a', { cardLocale: 'en', uiLocale: 'en' })
+
+    expect(readCsv(text)).toHaveLength(2)
+    expect(preview(text)).toMatchObject({ added: { total: 0 }, different: { total: 0 }, same: 1, notInFile: 0 })
+    expect(runImport(text, true)).toEqual({ added: 0, updated: 0 })
+    expect(inventoryOf('user-a')).toHaveLength(2)
+
+    const edited = text.replace(',5,', ',6,')
+    expect(preview(edited).different.items).toMatchObject([{ ownedQuantity: 5, quantity: 6, note: 'same' }])
+    expect(runImport(edited, true)).toEqual({ added: 0, updated: 1 })
+    expect(db.select().from(schema.ownedCard).all()).toMatchObject([{ quantity: 6, note: 'loose\nboxed' }])
+    expect(exportInventory(db, 'user-a', { cardLocale: 'en', uiLocale: 'en' })).toBe(edited)
+  })
+
+  it('writes hundreds of entries', () => {
+    for (let index = 0; index < 1100; index += 1) {
+      own('user-a', potOfGreed, { productId: index + 1, note: `Nr. ${index}` })
+    }
+    const text = exportInventory(db, 'user-a', { cardLocale: 'en', uiLocale: 'en' })
+
+    expect(preview(text, 'user-b').added).toMatchObject({ total: 1100, items: { length: 100 } })
+    expect(runImport(text, false, 'user-b')).toEqual({ added: 1100, updated: 0 })
+    expect(inventoryOf('user-b')).toEqual(inventoryOf('user-a'))
+  })
+
   it('still means the same entry when its artwork has become the standard one', () => {
     own('user-a', darkMagician, { artworkId: darkMagician })
     const text = exportInventory(db, 'user-a', { cardLocale: 'en', uiLocale: 'en' })
@@ -256,9 +303,71 @@ describe('importing into an inventory that has entries', () => {
     expect(() => importInventory(db, 'user-a', { text: file({ card_id: potOfGreed }), token, updateDifferent: true })).toThrow(outdated)
     expect(inventoryOf('user-a')).toHaveLength(1)
   })
+
+  it('doesn\'t overwrite an entry that was changed after the preview', () => {
+    const id = own('user-a', darkMagician, { quantity: 2 })
+    const text = file({ card_id: darkMagician, quantity: 5 })
+    const { token } = preview(text)
+    db.update(schema.ownedCard).set({ quantity: 3 }).where(eq(schema.ownedCard.id, id)).run()
+
+    expect(() => importInventory(db, 'user-a', { text, token, updateDifferent: true }))
+      .toThrow(expect.objectContaining({ statusCode: 409 }))
+    expect(db.select().from(schema.ownedCard).all()).toMatchObject([{ quantity: 3 }])
+  })
+})
+
+describe('a backup from before a card was renumbered', () => {
+  const { oddEyesPendulumDragonOld: old } = CATALOG_FIXTURE_RETIRED_IDS
+  const { oddEyesPendulumDragon: renumbered } = CATALOG_FIXTURE_IDS
+
+  it('means the entries the sync has moved to the new card', () => {
+    own('user-a', old, { quantity: 2 })
+    own('user-a', old, { quantity: 3, artworkId: renumbered })
+    own('user-a', old, { quantity: 4, setCode: 'GONE-EN001', productId: 7, rarity: 'c' })
+    const text = exportInventory(db, 'user-a', { cardLocale: 'en', uiLocale: 'en' })
+    const active = db.select({ id: schema.catalogCard.id }).from(schema.catalogCard).where(isNull(schema.catalogCard.retiredAt)).all()
+    applyCatalogRetirement(db, { seenIds: new Set(active.map(({ id }) => id)), now: new Date(), restored: 0 })
+
+    expect(inventoryOf('user-a').every(row => row.includes(`"card":${renumbered}`))).toBe(true)
+    expect(preview(text)).toMatchObject({ added: { total: 0 }, different: { total: 0 }, same: 3, notInFile: 0 })
+    // Elsewhere the two artworks stay two entries as well.
+    expect(preview(text, 'user-b')).toMatchObject({ added: { total: 3 }, addedCopies: 9 })
+  })
+
+  it('means the entry that still has the old number, if there is one', () => {
+    own('user-a', old, { quantity: 2 })
+    const text = exportInventory(db, 'user-a', { cardLocale: 'en', uiLocale: 'en' })
+
+    expect(preview(text)).toMatchObject({ added: { total: 0 }, same: 1, notInFile: 0, notices: { total: 0 } })
+  })
 })
 
 describe('checking a file', () => {
+  it('doesn\'t take the name of a built-in property for a rarity', () => {
+    const text = file({ card_id: darkMagician, rarity: 'constructor' }, { card_id: darkMagician, rarity: 'Constructor Rare' })
+
+    expect(preview(text)).toMatchObject({ added: { total: 0 }, problems: { items: [{ code: 'rarity_unknown' }, { code: 'rarity_unknown' }] } })
+  })
+
+  it('says so when lines add up to unusually many copies', () => {
+    const text = file({ card_id: darkMagician, quantity: 600 }, { card_id: darkMagician, quantity: 600 }, { card_id: darkMagician, quantity: 1 })
+
+    expect(preview(text).notices.items.filter(({ code }) => code === 'quantity_large')).toMatchObject([{ line: 3, value: '1200' }])
+  })
+
+  // Each of these took minutes before (the server does nothing else meanwhile).
+  it.each([
+    ['a header with millions of cells', () => `${','.repeat(4_000_000)}${HEADER}\n${'1\n'.repeat(INVENTORY_IMPORT_MAX_ROWS)}`],
+    ['thousands of lines for one entry', () => file(...Array.from({ length: INVENTORY_IMPORT_MAX_ROWS }, (_, index) =>
+      ({ card_id: darkMagician, note: `${index} ${'x'.repeat(180)}` })))],
+  ])('is done in seconds with %s', (_, text) => {
+    const content = text()
+    expect(content.length).toBeLessThan(INVENTORY_IMPORT_MAX_BYTES)
+    const start = performance.now()
+    preview(content)
+    expect(performance.now() - start).toBeLessThan(10_000)
+  })
+
   it('reports every line it can\'t match and imports the others', () => {
     const text = file(
       { card_id: 'abc', card_name: 'Foo' },
@@ -339,6 +448,14 @@ describe('checking a file', () => {
     [`${HEADER}\n${'1\n'.repeat(INVENTORY_IMPORT_MAX_ROWS + 1)}`, 'import_too_many_rows'],
   ])('refuses %.40j', (text, code) => {
     expect(() => preview(text)).toThrow(expect.objectContaining({ statusCode: 400, data: expect.objectContaining({ code }) }))
+  })
+
+  it('refuses a body that is too large or has no length before reading it', async () => {
+    const event = (headers: Record<string, string>) => ({ node: { req: { headers } } }) as unknown as Parameters<typeof readImportBody>[0]
+
+    await expect(readImportBody(event({ 'content-length': String(3 * INVENTORY_IMPORT_MAX_BYTES) }))).rejects.toMatchObject({ statusCode: 413 })
+    await expect(readImportBody(event({}))).rejects.toMatchObject({ statusCode: 411 })
+    await expect(readImportBody(event({ 'transfer-encoding': 'chunked' }))).rejects.toMatchObject({ statusCode: 411 })
   })
 
   it('refuses a file that is too large, and a body without a file', () => {

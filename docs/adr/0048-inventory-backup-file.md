@@ -39,15 +39,24 @@ to edit, and perhaps to import into another installation, "as .csv or maybe
    there already is never added again. If its quantity or note differ, it stays
    as it is, unless the user ticks the box that takes over the file's. Entries
    the file doesn't have always stay. Several lines for one entry are added up,
-   with a notice.
+   with a notice. Several rows for one entry in the inventory (deleting a
+   collection can leave them) count as one, in the export and in the import;
+   taking over the file's quantity makes them one row.
 6. **A backup must be able to come back whole.** An entry can hold a set code or
    an artwork that the catalog has dropped since, and a merged one more than 999
    copies (0017). The import keeps those as they are, with a notice, up to 99,999
    copies. A product is not checked at all: a pick only counts while it fits
    (0044). A card or a rarity we don't know leaves the line out.
-7. **An old card number finds its card**, like a typed passcode (0019, 0024).
+7. **An old card number finds its card**, like a typed passcode (0019, 0024). In
+   a backup from before a card was renumbered, a line means the entry that the
+   sync has made of it since: where the file tells artworks of the card apart,
+   an empty `artwork_id` means the old standard artwork (0041, 5), and a set code
+   the new card doesn't have also finds the entry without one.
 8. **The file is untrusted.** At most 5 MB and 20,000 lines; a longer one can be
-   split, because an import only adds. A cell that a spreadsheet would run as a
+   split, because an import only adds. A request without a length is refused, as
+   it could be endless. A quote that is closed in the middle of a cell refuses
+   the file and names the line: it was most likely never closed and has swallowed
+   the lines after it. A cell that a spreadsheet would run as a
    formula gets a `'` in front, and the import takes exactly that one off again.
 9. **Made for Excel, too.** The file is UTF-8 with a byte order mark, and has
    `;` between the cells when the interface is German, else a comma: Excel in
@@ -64,6 +73,4 @@ to edit, and perhaps to import into another installation, "as .csv or maybe
 - Changing a line's set code, rarity, artwork, product or collection in the file
   makes it another entry. The import adds it and leaves the old one; the preview
   says how many entries aren't in the file.
-- In a backup from before a card was renumbered, "standard artwork" means the
-  new card's one. The sync is more careful with stored entries (0041, 5).
 - The import runs in the request and blocks the server while it does.

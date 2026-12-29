@@ -39,13 +39,15 @@ import { cardNameDeSql } from './card-translation-sql'
 import { chunkRows } from './catalog-sync'
 import { COLLECTION_NAME_MAX_LENGTH, insertCollection } from './collections'
 import { joinNotes, listOrderBy } from './inventory'
-import type { OwnedCardRow, OwnedCardTuple } from './inventory'
+import type { OwnedCardTuple } from './inventory'
 
 type Db = ReturnType<typeof useDb>
 
 const ID_CHUNK_SIZE = 500
 /** How many entries or lines of each kind the preview lists; it counts all of them. */
 const PREVIEW_LIST_LENGTH = 100
+/** More of the lines that are left out: only the preview says which ones they are. */
+const PREVIEW_PROBLEMS_LENGTH = 1000
 /** The longest set codes have about a dozen characters. */
 const SET_CODE_MAX_LENGTH = 30
 /** How much of a bad cell the preview quotes. */
@@ -53,6 +55,38 @@ const QUOTED_VALUE_LENGTH = 60
 
 function badRequest(message: string, code: string, params?: Record<string, unknown>): never {
   throw createError({ statusCode: 400, statusMessage: message, data: { code, params } })
+}
+
+/** What a user has of one entry. */
+interface OwnedEntry {
+  ids: string[]
+  quantity: number
+  note: string | null
+}
+
+/**
+ * The entries behind a user's rows, which have to be sorted by id within an
+ * entry. Two rows can be the same entry: when a collection is deleted, its cards
+ * end up next to equal ones without a collection.
+ */
+function groupEntries<Row extends OwnedCardTuple & { id: string, quantity: number, note: string | null }>(rows: Row[]) {
+  const groups = new Map<string, Row[]>()
+  for (const row of rows) {
+    const key = tupleKey(row)
+    const group = groups.get(key)
+    if (group) {
+      group.push(row)
+    }
+    else {
+      groups.set(key, [row])
+    }
+  }
+  return new Map([...groups].map(([key, group]): [string, OwnedEntry & { row: Row }] => [key, {
+    row: group[0]!,
+    ids: group.map(({ id }) => id),
+    quantity: group.reduce((sum, { quantity }) => sum + quantity, 0),
+    note: joinNotes(...group.map(({ note }) => noteText(note))),
+  }]))
 }
 
 /**
@@ -63,7 +97,9 @@ function badRequest(message: string, code: string, params?: Record<string, unkno
 export function exportInventory(db: Db, userId: string, options: { cardLocale: AppLocale, uiLocale: AppLocale }): string {
   const rows = db
     .select({
-      cardId: ownedCard.catalogCardId,
+      id: ownedCard.id,
+      catalogCardId: ownedCard.catalogCardId,
+      collectionId: ownedCard.collectionId,
       name: catalogCard.name,
       nameDe: cardNameDeSql(),
       setCode: ownedCard.setCode,
@@ -83,16 +119,16 @@ export function exportInventory(db: Db, userId: string, options: { cardLocale: A
 
   return writeCsv([
     [...INVENTORY_FILE_COLUMNS],
-    ...rows.map(row => [
-      row.cardId,
+    ...[...groupEntries(rows).values()].map(({ row, quantity, note }) => [
+      row.catalogCardId,
       (options.cardLocale === 'de' ? row.nameDe : null) ?? row.name,
       row.setCode,
       row.rarity,
       row.artworkId,
       row.productId,
       row.collection,
-      row.quantity,
-      row.note,
+      quantity,
+      note,
     ]),
   // A German Excel opens a file with commas in a single column.
   ], options.uiLocale === 'de' ? ';' : ',')
@@ -106,7 +142,7 @@ interface PlannedEntry {
   collection: string | null
   quantity: number
   note: string | null
-  existing: OwnedCardRow | null
+  existing: OwnedEntry | null
 }
 
 export interface InventoryImportPlan {
@@ -134,7 +170,9 @@ function readRows(text: string): FileRow[] {
 
   const [header, ...lines] = records
   const names = (header?.cells ?? []).map(cell => cell.trim().toLowerCase())
-  const missing = INVENTORY_FILE_COLUMNS.filter(column => column !== INVENTORY_FILE_OPTIONAL_COLUMN && !names.includes(column))
+  // Looked up once: a header can have millions of cells.
+  const columns = INVENTORY_FILE_COLUMNS.map(column => ({ column, index: names.indexOf(column) }))
+  const missing = columns.filter(({ column, index }) => column !== INVENTORY_FILE_OPTIONAL_COLUMN && index === -1).map(({ column }) => column)
   if (missing.length > 0) {
     badRequest('The file lacks columns', 'import_columns_missing', { columns: missing.join(', ') })
   }
@@ -150,9 +188,9 @@ function readRows(text: string): FileRow[] {
     // A spreadsheet can leave out empty cells at the end of a line. More cells
     // than columns mean that they are not where they belong.
     extraCells: cells.slice(names.length).some(cell => cell.trim() !== ''),
-    ...Object.fromEntries(INVENTORY_FILE_COLUMNS.map(column => [
+    ...Object.fromEntries(columns.map(({ column, index }) => [
       column,
-      csvCellText(cells[names.indexOf(column)]?.trim() ?? '').trim(),
+      csvCellText(cells[index]?.trim() ?? '').trim(),
     ])) as Record<InventoryFileColumn, string>,
   }))
 }
@@ -210,6 +248,10 @@ function loadCards(db: Db, ids: number[]) {
  * the forms (ADR 0034, ADR 0041): an entry can have one the catalog has dropped
  * since, and a backup has to bring that entry back. It is reported too. A
  * product is never checked: it only counts while it fits (ADR 0044).
+ *
+ * A file from before a card was renumbered has its old number. The sync has
+ * moved the user's entries to the new card since (`remapOwnedCards`), so the
+ * lines are read the way the sync did that.
  */
 export function planInventoryImport(db: Db, userId: string, text: string): InventoryImportPlan {
   const rows = readRows(text)
@@ -218,16 +260,17 @@ export function planInventoryImport(db: Db, userId: string, text: string): Inven
 
   const fileIds = [...new Set(rows.map(row => wholeNumber(row.card_id)).filter(id => id !== null && id !== undefined))]
   const cardIds = resolvePasscodes(db, fileIds)
-  const { cards, setCodes, artworks } = loadCards(db, [...new Set(cardIds.values())])
+  const { cards, setCodes, artworks } = loadCards(db, [...new Set([...fileIds, ...cardIds.values()])])
+  // Cards of which the file tells artworks apart.
+  const artworkPicked = new Set(rows.filter(row => wholeNumber(row.artwork_id)).map(row => wholeNumber(row.card_id)))
 
   const collections = new Map(db.select({ id: collection.id, name: collection.name }).from(collection)
     .where(eq(collection.userId, userId)).all().map(row => [foldName(row.name), row]))
   const newCollections = new Map<string, { id: string, name: string }>()
 
-  const owned = db.select().from(ownedCard).where(eq(ownedCard.userId, userId)).orderBy(asc(ownedCard.id)).all()
-  const ownedByTuple = new Map(owned.map(row => [tupleKey(row), row]))
+  const owned = groupEntries(db.select().from(ownedCard).where(eq(ownedCard.userId, userId)).orderBy(asc(ownedCard.id)).all())
 
-  const entries = new Map<string, PlannedEntry>()
+  const entries = new Map<string, PlannedEntry & { notes: Array<string | null> }>()
   for (const row of rows) {
     const { line } = row
     const fileId = wholeNumber(row.card_id)
@@ -287,22 +330,30 @@ export function planInventoryImport(db: Db, userId: string, text: string): Inven
     const listedSetCode = setCodes.get(`${catalogCardId}|${row.set_code.toUpperCase()}`)
     const [standardArtwork, ...otherArtworks] = artworks.get(catalogCardId) ?? []
     const asInFile: OwnedCardTuple = {
-      catalogCardId,
+      catalogCardId: fileId,
       collectionId: inCollection?.id ?? null,
       setCode: row.set_code || null,
       rarity,
       artworkId: fileArtworkId,
       productId,
     }
-    // An entry can hold a set code or an artwork the way the catalog wrote it
-    // before; then the file means that entry, and not a second one.
-    const tuple = ownedByTuple.has(tupleKey(asInFile))
-      ? asInFile
-      : {
-          ...asInFile,
-          setCode: listedSetCode ?? asInFile.setCode,
-          artworkId: fileArtworkId === standardArtwork ? null : fileArtworkId,
-        }
+    const renumbered = catalogCardId !== fileId
+    // The old card's standard artwork has the old number.
+    const artworkId = fileArtworkId ?? (renumbered && artworkPicked.has(fileId) && otherArtworks.includes(fileId) ? fileId : null)
+    const today: OwnedCardTuple = {
+      ...asInFile,
+      catalogCardId,
+      setCode: listedSetCode ?? asInFile.setCode,
+      artworkId: artworkId === standardArtwork ? null : artworkId,
+    }
+    // An entry can hold a number, a set code or an artwork the way the catalog
+    // had it before, and the sync drops a set code the new card doesn't have.
+    // Then the file means that entry, and not a second one.
+    const tuple = [
+      asInFile,
+      today,
+      ...renumbered && listedSetCode === undefined ? [{ ...today, setCode: null, productId: null }] : [],
+    ].find(candidate => owned.has(tupleKey(candidate))) ?? today
 
     const key = tupleKey(tuple)
     const entry = entries.get(key)
@@ -314,22 +365,23 @@ export function planInventoryImport(db: Db, userId: string, text: string): Inven
       newCollections.set(folded, inCollection)
     }
 
-    if (catalogCardId !== fileId) {
+    if (tuple.catalogCardId !== fileId) {
       notices.push(remark('card_renumbered', String(catalogCardId)))
     }
-    if (row.set_code !== '' && listedSetCode === undefined) {
+    if (tuple.setCode !== null && listedSetCode === undefined) {
       notices.push(remark('set_code_unlisted', row.set_code))
     }
     if (tuple.artworkId !== null && tuple.artworkId !== standardArtwork && !otherArtworks.includes(tuple.artworkId)) {
       notices.push(remark('artwork_unlisted', String(tuple.artworkId)))
     }
-    if (quantity > MAX_OWNED_QUANTITY) {
-      notices.push(remark('quantity_large', String(quantity)))
+    const before = entry?.quantity ?? 0
+    if (before <= MAX_OWNED_QUANTITY && before + quantity > MAX_OWNED_QUANTITY) {
+      notices.push(remark('quantity_large', String(before + quantity)))
     }
     if (entry) {
       notices.push(remark('same_entry', String(entry.line)))
       entry.quantity += quantity
-      entry.note = joinNotes(entry.note, noteText(row.note))
+      entry.notes.push(noteText(row.note))
     }
     else {
       entries.set(key, {
@@ -337,16 +389,19 @@ export function planInventoryImport(db: Db, userId: string, text: string): Inven
         tuple,
         collection: inCollection?.name ?? null,
         quantity,
-        note: noteText(row.note),
-        existing: ownedByTuple.get(key) ?? null,
+        note: null,
+        notes: [noteText(row.note)],
+        existing: owned.get(key) ?? null,
       })
     }
   }
 
-  const planned = [...entries.values()]
+  // Joined at the end, and not line by line: that would take forever for a file
+  // with thousands of lines for one entry.
+  const planned: PlannedEntry[] = [...entries.values()].map(({ notes, ...entry }) => ({ ...entry, note: joinNotes(...notes) }))
   const added = planned.filter(entry => entry.existing === null)
   const known = planned.filter(entry => entry.existing !== null)
-  const different = known.filter(entry => entry.quantity !== entry.existing!.quantity || entry.note !== noteText(entry.existing!.note))
+  const different = known.filter(entry => entry.quantity !== entry.existing!.quantity || entry.note !== entry.existing!.note)
   const newCollectionNames = [...newCollections.values()].map(({ name }) => name)
 
   // Everything that would be written and what is there now, without the ids the
@@ -358,7 +413,7 @@ export function planInventoryImport(db: Db, userId: string, text: string): Inven
       collection,
       quantity,
       note,
-      existing && [existing.id, existing.quantity, existing.note],
+      existing && [existing.ids, existing.quantity, existing.note],
     ])),
   ])).digest('hex')
 
@@ -374,7 +429,7 @@ export function planInventoryImport(db: Db, userId: string, text: string): Inven
     quantity,
   })
   const shownDifference = (entry: PlannedEntry): ImportDifference => {
-    const ownedNote = noteText(entry.existing!.note)
+    const ownedNote = entry.existing!.note
     return {
       ...shown(entry),
       ownedQuantity: entry.existing!.quantity,
@@ -393,16 +448,16 @@ export function planInventoryImport(db: Db, userId: string, text: string): Inven
       addedCopies: added.reduce((sum, entry) => sum + entry.quantity, 0),
       different: firstOf(different, shownDifference),
       same: known.length - different.length,
-      notInFile: owned.length - known.length,
+      notInFile: owned.size - known.length,
       newCollections: newCollectionNames,
-      problems: firstOf(problems),
-      notices: firstOf(notices),
+      problems: firstOf(problems, item => item, PREVIEW_PROBLEMS_LENGTH),
+      notices: firstOf(notices, item => item),
     },
   }
 }
 
-function firstOf<T, R = T>(list: T[], show: (item: T) => R = item => item as unknown as R): ImportList<R> {
-  return { total: list.length, items: list.slice(0, PREVIEW_LIST_LENGTH).map(show) }
+function firstOf<T, R>(list: T[], show: (item: T) => R, length = PREVIEW_LIST_LENGTH): ImportList<R> {
+  return { total: list.length, items: list.slice(0, length).map(show) }
 }
 
 export interface InventoryImportRequest {
@@ -415,8 +470,13 @@ export interface InventoryImportRequest {
 
 /** The body of an import request. One that is far too large is refused before it is read. */
 export async function readImportBody(event: H3Event): Promise<unknown> {
+  // Without a length (a chunked body) reading would have no limit.
+  const length = getRequestHeader(event, 'content-length')
+  if (!length || getRequestHeader(event, 'transfer-encoding')) {
+    throw createError({ statusCode: 411, statusMessage: 'Content-Length is required' })
+  }
   // In JSON a character of the file can take two bytes (a quote, a line break).
-  if (Number(getRequestHeader(event, 'content-length')) > 2 * INVENTORY_IMPORT_MAX_BYTES + 1000) {
+  if (Number(length) > 2 * INVENTORY_IMPORT_MAX_BYTES + 1000) {
     fileTooLarge()
   }
   return readBody(event)
@@ -478,7 +538,12 @@ export function importInventory(db: Db, userId: string, request: InventoryImport
 
     const updates = request.updateDifferent ? plan.different : []
     for (const { existing, quantity, note } of updates) {
-      txDb.update(ownedCard).set({ quantity, note, updatedAt: now }).where(eq(ownedCard.id, existing!.id)).run()
+      // More rows of the same entry are in its quantity already.
+      const [id, ...others] = existing!.ids
+      txDb.update(ownedCard).set({ quantity, note, updatedAt: now }).where(eq(ownedCard.id, id!)).run()
+      for (const chunk of chunkRows(others, ID_CHUNK_SIZE)) {
+        txDb.delete(ownedCard).where(inArray(ownedCard.id, chunk)).run()
+      }
     }
     return { added: rows.length, updated: updates.length }
   })

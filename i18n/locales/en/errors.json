@@ -85,7 +85,7 @@
       "import_columns_missing": "The file lacks columns: {columns}. Use a file from the export as a template.",
       "import_empty": "The file has no entries.",
       "import_too_many_rows": "Please import at most {max} lines at once. You can split the file.",
-      "import_open_quote": "The quote on line {line} is never closed.",
+      "import_open_quote": "The quotes from line {line} on don't match up. Maybe one is missing.",
       "import_outdated": "Your inventory has changed in the meantime. Nothing was imported. Please look at the changes again."
     }
   }

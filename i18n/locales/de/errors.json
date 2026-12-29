@@ -85,7 +85,7 @@
       "import_columns_missing": "In der Datei fehlen Spalten: {columns}. Nimm eine Datei aus dem Export als Vorlage.",
       "import_empty": "Die Datei enthält keine Einträge.",
       "import_too_many_rows": "Bitte höchstens {max} Zeilen auf einmal importieren. Du kannst die Datei aufteilen.",
-      "import_open_quote": "Das Anführungszeichen in Zeile {line} wird nie geschlossen.",
+      "import_open_quote": "Die Anführungszeichen ab Zeile {line} gehen nicht auf. Vielleicht fehlt eines.",
       "import_outdated": "Dein Inventar hat sich inzwischen geändert. Es wurde nichts importiert. Sieh dir die Änderungen noch einmal an."
     }
   }
