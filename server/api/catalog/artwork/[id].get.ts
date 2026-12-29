@@ -2,7 +2,7 @@ import { createError, defineEventHandler, setResponseHeader } from 'h3'
 import { useDb } from '../../../db'
 import { hasAdminToken } from '../../../utils/admin-token'
 import { artworkIdParam } from '../../../utils/artwork-param'
-import { ArtworkError, useArtworkStore } from '../../../utils/card-artwork'
+import { ArtworkError, artworkType, useArtworkStore } from '../../../utils/card-artwork'
 import { sendImageFile } from '../../../utils/image-file'
 import { requireUser } from '../../../utils/session'
 
@@ -35,5 +35,5 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 502, statusMessage: 'Artwork unavailable' })
   }
 
-  return sendImageFile(event, path, { type: 'image/jpeg', cacheControl: 'private, max-age=2592000' })
+  return sendImageFile(event, path, { type: artworkType, cacheControl: 'private, max-age=2592000' })
 })

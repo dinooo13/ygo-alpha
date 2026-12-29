@@ -1,6 +1,6 @@
 // @vitest-environment node
 // Our own copy of the card artworks (ADR 0038): what is fetched, how often,
-// and that only complete JPEGs are ever stored. The host is a local server.
+// and that only complete JPEGs and PNGs are ever stored. The host is a local server.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer, type RequestListener, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -11,11 +11,13 @@ import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as schema from '../../server/db/schema'
-import { copyArtworks, createArtworkStore } from '../../server/utils/card-artwork'
+import { artworkType, copyArtworks, createArtworkStore } from '../../server/utils/card-artwork'
 
 /** The start, a metadata segment that ends like an embedded thumbnail, then the image data and its end. */
 const JPEG_HEAD = Buffer.from('ffd8ffe10008ffd80000ffd9', 'hex')
 const JPEG = Buffer.concat([JPEG_HEAD, Buffer.from('ffda0002', 'hex'), Buffer.alloc(5000, 7), Buffer.from('ffd9', 'hex')])
+/** The signature, some data, and the empty last chunk. */
+const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(5000, 7), Buffer.from('0000000049454e44ae426082', 'hex')])
 const UPSTREAM = 'https://images.ygoprodeck.com'
 const MB = 1024 * 1024
 
@@ -92,6 +94,16 @@ describe('ensure', () => {
     expect(readFileSync(join(dir, '7.jpg')).equals(JPEG)).toBe(true)
   })
 
+  it('stores a PNG that the host calls a JPEG', async () => {
+    const store = storeWith(() => new Response(PNG, { headers: { 'content-type': 'image/jpeg' } }))
+
+    const stored = readFileSync(await store.ensure(db, 7))
+
+    expect(stored.equals(PNG)).toBe(true)
+    expect(artworkType(stored)).toBe('image/png')
+    expect(artworkType(JPEG)).toBe('image/jpeg')
+  })
+
   it.each([0, -1, 1.5, Number.NaN, Infinity, 999, 12345678901])('never asks the host for %s', async (id) => {
     const store = storeWith(jpegResponse)
 
@@ -109,8 +121,9 @@ describe('ensure', () => {
     ['status 206', (_req, res) => res.writeHead(206, { 'content-type': 'image/jpeg' }).end(JPEG)],
     ['another type', (_req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(JPEG)],
     ['no type', (_req, res) => res.writeHead(200).end(JPEG)],
-    ['no JPEG', (_req, res) => res.writeHead(200, { 'content-type': 'image/jpeg' }).end('<html></html>')],
+    ['no image', (_req, res) => res.writeHead(200, { 'content-type': 'image/jpeg' }).end('<html></html>')],
     ['half a JPEG', (_req, res) => res.writeHead(200, { 'content-type': 'image/jpeg' }).end(JPEG.subarray(0, 2000))],
+    ['half a PNG', (_req, res) => res.writeHead(200, { 'content-type': 'image/jpeg' }).end(PNG.subarray(0, 2000))],
     ['a JPEG that ends after its thumbnail', (_req, res) => res.writeHead(200, { 'content-type': 'image/jpeg' }).end(JPEG_HEAD)],
     ['an empty body', (_req, res) => res.writeHead(200, { 'content-type': 'image/jpeg' }).end()],
     ['more than 2 MB', (_req, res) => {

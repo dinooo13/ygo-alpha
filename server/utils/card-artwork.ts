@@ -1,5 +1,6 @@
 // Our own copy of the card artworks (ADR 0038): `card-artwork/<id>.jpg` next to
-// the database, each fetched once from YGOPRODeck when it is first needed.
+// the database, each fetched once from YGOPRODeck when it is first needed. As
+// there, a file can be a PNG despite its name.
 //
 // The state (downloads in progress, recent failures, the limiter) is per
 // process. A second process on the same folder can at worst fetch an artwork
@@ -64,6 +65,23 @@ function isCompleteJpeg(image: Buffer): boolean {
   return image[at] === 0xFF && image.includes(Buffer.from('ffd9', 'hex'), at)
 }
 
+const PNG_SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex')
+/** The empty last chunk, with its checksum. */
+const PNG_END = Buffer.from('0000000049454e44ae426082', 'hex')
+
+function isPng(image: Buffer): boolean {
+  return image.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)
+}
+
+function isCompletePng(image: Buffer): boolean {
+  return isPng(image) && image.includes(PNG_END, PNG_SIGNATURE.length)
+}
+
+/** The content type of a stored artwork; its name doesn't tell. */
+export function artworkType(image: Buffer): 'image/png' | 'image/jpeg' {
+  return isPng(image) ? 'image/png' : 'image/jpeg'
+}
+
 async function download(id: number, fetchImpl: typeof fetch): Promise<Buffer> {
   const signal = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)
   const response = await fetchImpl(`${UPSTREAM}/${id}.jpg`, { redirect: 'error', signal })
@@ -85,8 +103,9 @@ async function download(id: number, fetchImpl: typeof fetch): Promise<Buffer> {
     chunks.push(chunk)
   }
   const image = Buffer.concat(chunks)
-  if (!isCompleteJpeg(image)) {
-    throw new Error('the answer is not a complete JPEG')
+  // YGOPRODeck has PNGs too, and calls them image/jpeg.
+  if (!isCompleteJpeg(image) && !isCompletePng(image)) {
+    throw new Error('the answer is not a complete JPEG or PNG')
   }
   return image
 }

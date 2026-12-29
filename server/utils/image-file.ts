@@ -35,7 +35,7 @@ export function removeAbandonedFiles(dir: string): void {
 }
 
 /** Answers with the file, or with 304 when the browser already has it. Throws when it can't be read. */
-export async function sendImageFile(event: H3Event, path: string, { type, cacheControl }: { type: string, cacheControl: string }): Promise<Buffer | null> {
+export async function sendImageFile(event: H3Event, path: string, { type, cacheControl }: { type: string | ((image: Buffer) => string), cacheControl: string }): Promise<Buffer | null> {
   const { size, mtimeMs } = await stat(path)
   const etag = `"${size.toString(16)}-${Math.floor(mtimeMs).toString(16)}"`
   const known = getRequestHeader(event, 'if-none-match')?.split(',').map(tag => tag.trim().replace(/^W\//, ''))
@@ -47,6 +47,6 @@ export async function sendImageFile(event: H3Event, path: string, { type, cacheC
     return null
   }
 
-  setResponseHeader(event, 'content-type', type)
+  setResponseHeader(event, 'content-type', typeof type === 'string' ? type : type(image))
   return image
 }
