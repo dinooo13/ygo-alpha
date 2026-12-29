@@ -8,8 +8,9 @@
  * - Decorative on top of the row's own count: only the front card has the name
  *   and can be enlarged, the others are hidden from screen readers.
  * - Needs a `@container` around the list. In a narrow one the copies sit closer
- *   and always take the width of three: names have little room there, and one
- *   that wraps as the count changes would move the stepper under the finger.
+ *   and always take the width of three, so a longer name doesn't wrap as the
+ *   count changes. `narrow="down"` lets them overlap downwards there instead,
+ *   for rows with a second line: the name keeps all its width.
  */
 const MAX_SHOWN_COPIES = 3
 
@@ -20,6 +21,7 @@ const props = defineProps<{
   srcLarge?: string | null
   srcDe?: string | null
   enlargeable?: boolean
+  narrow?: 'down'
 }>()
 
 const copiesBehind = computed(() => Math.max(0, Math.min(props.quantity, MAX_SHOWN_COPIES) - 1))
@@ -27,7 +29,9 @@ const copiesBehind = computed(() => Math.max(0, Math.min(props.quantity, MAX_SHO
 
 <template>
   <div
-    class="card-copies relative flex min-w-16 shrink-0 [--copy-step:0.75rem] @2xl:min-w-0 @2xl:[--copy-step:1.375rem]"
+    class="card-copies shrink-0 @2xl:min-w-0 @2xl:[--copy-step:1.375rem]"
+    :class="narrow === 'down' ? '@lg:min-w-16' : 'min-w-16'"
+    :data-narrow="narrow"
     data-testid="card-copies"
   >
     <CardThumb
