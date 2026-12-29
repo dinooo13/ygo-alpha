@@ -123,6 +123,10 @@ describe('WishlistCopyWantsButton', () => {
 
   it.each([
     ['the wishlist cannot be read', () => stubWants(() => Promise.reject(new Error('offline'))), 'Die Wunschliste konnte nicht geladen werden.'],
+    ['neither the wishlist can be read nor a clipboard exists', () => {
+      stubWants(() => Promise.reject(new Error('offline')))
+      Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })
+    }, 'Die Wunschliste konnte nicht geladen werden.'],
     ['the clipboard refuses', () => {
       stubWants()
       writeText.mockRejectedValue(new Error('denied'))
