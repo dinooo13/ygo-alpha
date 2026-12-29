@@ -131,7 +131,7 @@ It works with any OpenAI-compatible model (OpenAI, OpenRouter, Ollama, LM Studio
 Every player gets a profile at `/players/<handle>`. You can share each deck, each collection and your whole
 inventory on its own: private, link only, or public, plus access for specific players. Shared views are
 read-only and leave out your prices and the notes on your cards, and a shared deck doesn't say which of its cards you
-own. A public wishlist, notes included, lets friends know what you're looking for.
+own. A public wishlist lets friends know what you're looking for; its notes aren't private.
 
 ### At the table, too
 
@@ -191,8 +191,8 @@ other address, login fails. `YGO_ALPHA_PORT`, `YGO_ALPHA_DATA_DIR` and `YGO_ALPH
 port, the folder for the SQLite database and the user the app runs as. The [Docker guide](docs/DEVELOPMENT.md#docker)
 explains them, with a Synology example, how to update, and how to build the image from source instead. With
 `NUXT_INVITE_CODE` set, only people who know the code can register; without it, anyone can. Migrations run on startup. For the assistant, set an OpenAI-compatible endpoint,
-key and model in `.env` (see [`.env.example`](.env.example)); there you can also give each player a usage budget.
-The app works without one, only the assistant is turned off.
+key and model in `.env` (see [`.env.example`](.env.example)). Without them, only the assistant is turned off; the rest
+of the app works. If you like, give each player a usage budget there, too.
 
 The [**Developer guide**](docs/DEVELOPMENT.md) covers configuration, German card data, the rule engine in
 detail, tests and the project structure.
