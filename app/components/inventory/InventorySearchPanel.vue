@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import type { CardKind } from '~~/shared/card-kind'
 import type { CardFacetOptions } from '~/components/card/CardFacetFilters.vue'
-import { INVENTORY_GALLERY_SORTS, INVENTORY_LIST_SORTS, inventoryGallerySort, inventoryListSort } from '~~/shared/inventory'
-import type { InventoryListSort, InventoryView } from '~~/shared/inventory'
+import { parseEuros } from '~~/shared/card-price'
+import { INVENTORY_COPIES_FILTERS, INVENTORY_GALLERY_SORTS, INVENTORY_LIST_SORTS, inventoryGallerySort, inventoryListSort, offeredSorts, PLAYSET } from '~~/shared/inventory'
+import type { InventoryCopiesFilter, InventoryListSort, InventoryView } from '~~/shared/inventory'
+import { isSpellTrapProperty } from '~~/shared/card-property'
 import { UNKNOWN_PRINTING_FILTER } from '~~/shared/printing'
 
 export interface InventorySearchFilters {
@@ -13,6 +15,17 @@ export interface InventorySearchFilters {
   level: number[]
   /** Set ids and/or `UNKNOWN_PRINTING_FILTER` ("Printing unbekannt", ADR 0034). */
   set: string[]
+  /** Rarity keys and/or `UNKNOWN_PRINTING_FILTER`. */
+  rarity: string[]
+  /** By all copies of the card; unset = any number. */
+  copies?: InventoryCopiesFilter
+  /** Only copies with a note. */
+  notes: boolean
+  /** Only copies without a price; the range below then doesn't count. */
+  noPrice: boolean
+  /** Euros as typed; '' = no limit. */
+  priceMin: string
+  priceMax: string
   /** Unset = the view's default ("recently changed" in "Liste", the name in "Galerie"). */
   sort?: InventoryListSort
 }
@@ -21,12 +34,16 @@ export interface InventorySearchFilters {
 export interface InventorySearchFacetOptions extends CardFacetOptions {
   sets?: Array<{ id: string, name: string }>
   hasUnknownPrinting?: boolean
+  rarities?: string[]
+  hasUnknownRarity?: boolean
 }
 
 const props = defineProps<{
   facets: InventorySearchFacetOptions
   /** Decides the sorts on offer: only "Liste" has "recently changed". */
   view: InventoryView
+  /** Prices are shown (ADR 0043): without them nothing sorts or filters by price. */
+  prices: boolean
 }>()
 
 const { t } = useI18n()
@@ -45,13 +62,19 @@ const sortLabels: Record<InventoryListSort, string> = {
   'recent': 'inventory.search.sort.recent',
   'name': 'inventory.search.sort.nameAsc',
   '-name': 'inventory.search.sort.nameDesc',
-  'quantity': 'inventory.search.sort.quantity',
+  '-price': 'inventory.search.sort.priceDesc',
+  'price': 'inventory.search.sort.priceAsc',
+  '-value': 'inventory.search.sort.valueDesc',
+  'value': 'inventory.search.sort.valueAsc',
+  'quantity': 'inventory.search.sort.quantityDesc',
+  'quantity-asc': 'inventory.search.sort.quantityAsc',
+  'set-code': 'inventory.search.sort.setCode',
   'newest': 'inventory.search.sort.newest',
 }
-const sortItems = computed(() => (props.view === 'list' ? INVENTORY_LIST_SORTS : INVENTORY_GALLERY_SORTS)
+const sortItems = computed(() => offeredSorts<InventoryListSort>(props.view === 'list' ? INVENTORY_LIST_SORTS : INVENTORY_GALLERY_SORTS, props.prices)
   .map(value => ({ label: t(sortLabels[value]), value })))
 
-const viewSort = (value?: InventoryListSort) => props.view === 'list' ? inventoryListSort(value) : inventoryGallerySort(value)
+const viewSort = (value?: InventoryListSort) => props.view === 'list' ? inventoryListSort(value, props.prices) : inventoryGallerySort(value, props.prices)
 const sort = computed<InventoryListSort>({
   get: () => viewSort(filters.value.sort),
   // The view's default is stored as unset, so the other view gets its own.
@@ -60,9 +83,35 @@ const sort = computed<InventoryListSort>({
   },
 })
 
+// reka-ui reserves the empty value for "no selection".
+const ANY_COPIES = 'any'
+const copiesItems = computed(() => [
+  { label: t('inventory.search.copies.any'), value: ANY_COPIES },
+  ...INVENTORY_COPIES_FILTERS.map(value => ({ label: t(`inventory.search.copies.${value}`, { count: PLAYSET }), value })),
+])
+const copies = computed({
+  get: () => filters.value.copies ?? ANY_COPIES,
+  set: (value: string) => {
+    filters.value.copies = INVENTORY_COPIES_FILTERS.find(filter => filter === value)
+  },
+})
+
+const isBadPrice = (text: string) => text.trim() !== '' && parseEuros(text) === null
+const hasPriceFilter = computed(() => props.prices
+  && (filters.value.noPrice || [filters.value.priceMin, filters.value.priceMax].some(text => parseEuros(text) !== null)))
+
+// The badge on "Mehr Filter": the filters set in there, the price as one.
+const activeCount = computed(() => [
+  filters.value.rarity.length > 0,
+  filters.value.race.some(isSpellTrapProperty),
+  filters.value.copies,
+  hasPriceFilter.value,
+  filters.value.notes,
+].filter(Boolean).length)
+
 function resetFilters() {
   // Mutate the shared filters object in place (rather than reassigning
-  // `filters.value`) so fields owned by the parent (q, inText, page) that
+  // `filters.value`) so fields owned by the parent (q, inText, inNotes, page) that
   // this panel doesn't render controls for are left untouched. The
   // collection is the page's scope (URL), not a filter — Reset keeps it.
   filters.value.kind = []
@@ -71,6 +120,12 @@ function resetFilters() {
   filters.value.race = []
   filters.value.level = []
   filters.value.set = []
+  filters.value.rarity = []
+  filters.value.copies = undefined
+  filters.value.notes = false
+  filters.value.noPrice = false
+  filters.value.priceMin = ''
+  filters.value.priceMax = ''
   filters.value.sort = undefined
 }
 </script>
@@ -86,6 +141,7 @@ function resetFilters() {
         v-model:level="filters.level"
         :facets="facets"
         menu-class="w-36"
+        monster-races
       />
       <USelectMenu
         v-if="(facets.sets?.length ?? 0) > 0 || filters.set.length > 0"
@@ -97,6 +153,60 @@ function resetFilters() {
         :aria-label="t('inventory.search.set')"
         class="w-48"
       />
+      <CardMoreFilters :active="activeCount">
+        <CardRarityFilter
+          v-model="filters.rarity"
+          :rarities="facets.rarities ?? []"
+          :unknown="facets.hasUnknownRarity"
+        />
+        <CardPropertyFilter
+          v-model:race="filters.race"
+          :races="facets.races"
+        />
+        <UFormField
+          :label="t('inventory.search.copies.label')"
+          :help="t('inventory.search.copies.help')"
+        >
+          <USelect
+            v-model="copies"
+            :items="copiesItems"
+            :aria-label="t('inventory.search.copies.label')"
+            class="w-full"
+          />
+        </UFormField>
+        <fieldset
+          v-if="prices"
+          class="space-y-2"
+        >
+          <legend class="mb-1 text-sm font-medium text-default">
+            {{ t('inventory.price.perCard') }}
+          </legend>
+          <div class="flex items-center gap-2">
+            <UInput
+              v-for="field in (['priceMin', 'priceMax'] as const)"
+              :key="field"
+              v-model="filters[field]"
+              inputmode="decimal"
+              :disabled="filters.noPrice"
+              :placeholder="t(`inventory.search.${field}`)"
+              :aria-label="t(`inventory.search.${field}Label`)"
+              :color="isBadPrice(filters[field]) ? 'error' : undefined"
+              :highlight="isBadPrice(filters[field])"
+              :aria-invalid="isBadPrice(filters[field]) || undefined"
+              trailing-icon="i-lucide-euro"
+              class="min-w-0 flex-1"
+            />
+          </div>
+          <UCheckbox
+            v-model="filters.noPrice"
+            :label="t('inventory.search.noPrice')"
+          />
+        </fieldset>
+        <UCheckbox
+          v-model="filters.notes"
+          :label="t('inventory.search.notes')"
+        />
+      </CardMoreFilters>
       <UButton
         icon="i-lucide-rotate-ccw"
         color="neutral"
@@ -115,7 +225,7 @@ function resetFilters() {
           v-model="sort"
           :items="sortItems"
           :aria-label="t('inventory.search.sortLabel')"
-          class="w-40"
+          class="w-52"
         />
       </UFormField>
     </div>

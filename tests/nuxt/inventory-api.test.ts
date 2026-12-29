@@ -158,6 +158,13 @@ describe('inventory validation', () => {
       race: [],
       level: [],
       set: [],
+      inNotes: false,
+      rarity: [],
+      copies: undefined,
+      notes: false,
+      noPrice: false,
+      priceMin: undefined,
+      priceMax: undefined,
       sort: 'recent',
     })
     for (const catalogCardId of ['abc', '0', '-3', '1.5', '']) {

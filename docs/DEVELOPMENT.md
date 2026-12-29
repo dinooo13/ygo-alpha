@@ -414,6 +414,33 @@ is its frame (`catalog_card.frame_type`, with the type-line keywords of
 Toon, Union and Gemini monsters; Pendulum is a second kind next to the frame.
 The exact `type=` filter stays as the finer one and combines with it (AND).
 
+### Inventory sorting and "Mehr Filter"
+
+`GET /api/inventory` ("Liste", one row per entry) and `GET /api/inventory/search`
+("Galerie", one tile per card) take the same parameters, and `/inventory` has
+them in its URL. The clauses are in `inventoryFilterClauses`
+(`server/utils/inventory-search.ts`), the names in `shared/inventory.ts`.
+
+| Parameter | Meaning |
+| --- | --- |
+| `sort=-price`, `price`, `-value`, `value` | Price of one copy, or price × quantity; `-` is high to low. Without a price always last. |
+| `sort=quantity`, `quantity-asc`, `set-code` | Quantity high to low, low to high; set code A-Z, unknown ones last. |
+| `rarity=ur,__unknown__` | Rarity keys, and the copies without one. |
+| `copies=duplicates`, `singletons` | More than 3 copies, or exactly 1, **of the card**: all its printings and collections count, whatever the other filters leave. |
+| `notes=1`, `inNotes=1` | Only entries with a note; `q` also searches the notes. |
+| `noPrice=1`, `priceMin=1.5`, `priceMax=20` | Entries without a price, or with one in this range (euros, both ends included). |
+
+- Price sorts and filters use `stackCentsSql()`, the price `GET /api/inventory`
+  shows ("ab 0,78 €" counts as 0.78). While prices are off, the server ignores
+  them, since an order would tell what the prices are
+  ([ADR 0043](adr/0043-cardmarket-prices.md)).
+- In the gallery a card's copies can differ: high to low goes by the dearest
+  copy, low to high by the cheapest, the total value adds up all of them.
+- "Zauber-/Fallenart" (`CardPropertyFilter`) is part of `race=`, where YGOPRODeck
+  keeps it; `CardFacetFilters` with `monster-races` leaves it out of "Monsterart".
+- The catalog has the same popover (`CardMoreFilters`) with `rarity=` (a printing
+  in that rarity, in the chosen set if there is one) and "Zauber-/Fallenart".
+
 ## Decks
 
 Decks live under `/decks`: the list page searches by deck name *or* by a card

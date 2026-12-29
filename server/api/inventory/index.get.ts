@@ -1,6 +1,6 @@
 import { getQuery } from 'h3'
 import { useDb } from '../../db'
-import { withPrices } from '../../utils/card-prices'
+import { shownPriceDate, withPrices } from '../../utils/card-prices'
 import { requireCollectionOwnedByUser } from '../../utils/collections'
 import { listOwnedCards, parseInventoryListQuery } from '../../utils/inventory'
 import { requireUser } from '../../utils/session'
@@ -16,8 +16,8 @@ import { UNASSIGNED_COLLECTION_ID } from '../../../shared/inventory'
  */
 export default defineEventHandler(async (event) => {
   const user = await requireUser(event)
-  const options = parseInventoryListQuery(getQuery(event))
   const db = useDb()
+  const options = parseInventoryListQuery(getQuery(event), shownPriceDate(db) !== null)
 
   // `__none__` ("Ohne Sammlung") is not a collection row, so there is
   // nothing to check ownership of.

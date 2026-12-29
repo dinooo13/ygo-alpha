@@ -29,6 +29,11 @@ describe('parseCardListQuery', () => {
     expect(parsed.sort).toBe('-name')
   })
 
+  it('takes only known rarities (#239)', () => {
+    expect(parseCardListQuery({ rarity: 'ur,foo,qcscr' }).rarities).toEqual(['ur', 'qcscr'])
+    expect(parseCardListQuery({}).rarities).toEqual([])
+  })
+
   // One flag rule with the inventory (#148, server/utils/query-flag.ts).
   it('reads "Auch im Kartentext suchen" from `1` and `true`', () => {
     expect(parseCardListQuery({ inText: '1' }).inText).toBe(true)

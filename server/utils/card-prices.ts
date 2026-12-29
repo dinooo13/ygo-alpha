@@ -46,6 +46,23 @@ function fittingCandidates(cardId: SQLWrapper | number, setCode: SQLWrapper | st
   )!
 }
 
+const { productId: candidateId } = cardmarketCandidate
+/** Of the products that fit a stack: the price of the picked one, and the lowest. */
+const pickedCentsSql = sql<number | null>`max(CASE WHEN ${candidateId} = ${ownedCard.productId} THEN ${cardmarketPrice.trendCents} END)`
+const lowestCentsSql = sql<number>`min(${cardmarketPrice.trendCents})`
+
+/**
+ * The cents of `loadStackPrices` for the `owned_card` row of the outer query,
+ * NULL without a price: to sort and filter by the price that is shown.
+ */
+export function stackCentsSql(): SQL<number | null> {
+  return sql<number | null>`(
+    SELECT coalesce(${pickedCentsSql}, ${lowestCentsSql}) FROM ${cardmarketCandidate}
+    LEFT JOIN ${cardmarketPrice} ON ${cardmarketPrice.productId} = ${candidateId}
+    WHERE ${fittingCandidates(ownedCard.catalogCardId, ownedCard.setCode, ownedCard.rarity)}
+  )`
+}
+
 /**
  * The price of each of a user's stacks that has one, by `owned_card.id`; with
  * `ids` only of those. A stack without a set code has none. A picked product
@@ -54,22 +71,20 @@ function fittingCandidates(cardId: SQLWrapper | number, setCode: SQLWrapper | st
  * stack with a pick: the user said it is another product.
  */
 export function loadStackPrices(db: Db, userId: string, ids?: string[]): Map<string, CardPrice> {
-  const { trendCents } = cardmarketPrice
-  const { productId } = cardmarketCandidate
   const rows = db
     .select({
       id: ownedCard.id,
       picked: ownedCard.productId,
-      pickedCents: sql<number | null>`max(CASE WHEN ${productId} = ${ownedCard.productId} THEN ${trendCents} END)`,
-      lowestCents: sql<number>`min(${trendCents})`,
-      products: sql<number>`count(DISTINCT ${productId})`,
+      pickedCents: pickedCentsSql,
+      lowestCents: lowestCentsSql,
+      products: sql<number>`count(DISTINCT ${candidateId})`,
     })
     .from(ownedCard)
     .innerJoin(cardmarketCandidate, fittingCandidates(ownedCard.catalogCardId, ownedCard.setCode, ownedCard.rarity))
-    .leftJoin(cardmarketPrice, eq(cardmarketPrice.productId, productId))
+    .leftJoin(cardmarketPrice, eq(cardmarketPrice.productId, candidateId))
     .where(and(eq(ownedCard.userId, userId), isNotNull(ownedCard.setCode), ids && inArray(ownedCard.id, ids)))
     .groupBy(ownedCard.id)
-    .having(sql`min(${trendCents}) IS NOT NULL`)
+    .having(sql`${lowestCentsSql} IS NOT NULL`)
     .all()
   return new Map(rows.map(({ id, picked, pickedCents, lowestCents, products }) => [id, pickedCents !== null
     ? { cents: pickedCents, from: false }

@@ -6,15 +6,15 @@ import type { useDb } from '../db'
 import { catalogCard, catalogCardImage, catalogPrinting, ownedCard } from '../db/schema'
 import { CARD_TEXT_EXCERPT_LENGTH, inventoryListSort, MAX_OWNED_QUANTITY, UNASSIGNED_COLLECTION_ID } from '../../shared/inventory'
 import type { InventoryListSort } from '../../shared/inventory'
-import type { CardKind } from '../../shared/card-kind'
 import type { AppLocale } from '../../shared/locale'
 import { activeCatalogCard, cardNameMatches, escapedLike, escapeLikeTerm } from './card-name-search'
 import { ownedArtworkDroppedSql, ownedArtworkIdSql, ownedArtworkNumberSql, ownedImageUrlSql, primaryImageFirst, primaryImageUrlSql } from './card-image-sql'
 import { resolvePasscode } from './card-passcode'
 import { cardDescDeSql, cardNameDeSql, cardSortKey } from './card-translation-sql'
-import { assertProductFits, productFits } from './card-prices'
+import { assertProductFits, productFits, stackCentsSql } from './card-prices'
 import { assertCollectionOwnedByUser } from './collections'
-import { inventoryCardFilterClauses, ownedSetNameSql, parseInventorySearchQuery, printingSetFilterClause } from './inventory-search'
+import { inventoryFilterClauses, ownedSetNameSql, parseInventorySearchQuery } from './inventory-search'
+import type { InventoryFilters } from './inventory-search'
 import { artworkForNewCopies } from '../../shared/artwork'
 import { isRarityKey } from '../../shared/rarity'
 
@@ -66,8 +66,8 @@ export interface InventoryUpdateInput extends Partial<InventoryInput> {
  */
 export type UnknownPrintingPolicy = 'reject' | 'drop'
 
-export interface InventoryListOptions {
-  q?: string
+// The filters are the aggregated search's (#145).
+export interface InventoryListOptions extends Partial<InventoryFilters> {
   page?: number
   pageSize?: number
   // A collection id owned by the caller, or `UNASSIGNED_COLLECTION_ID`.
@@ -75,16 +75,6 @@ export interface InventoryListOptions {
   // Only the rows of this catalog card, for the inventory's detail panel
   // (`InventoryOwnedCardEditor`).
   catalogCardId?: number
-  // Set ids and/or `UNKNOWN_PRINTING_FILTER`: only the stacks with a set code
-  // of one of these sets (or without a set code), ADR 0034.
-  set?: string[]
-  // The search panel's card filters, as in the aggregated search (#145).
-  inText?: boolean
-  kind?: CardKind[]
-  type?: string[]
-  attribute?: string[]
-  race?: string[]
-  level?: number[]
   // Defaults to `recent` (most recently changed first).
   sort?: InventoryListSort
 }
@@ -1048,25 +1038,18 @@ export function moveOwnedCards(db: Db, userId: string, inputs: InventoryMoveInpu
  * one card, for the inventory's detail panel) is ignored unless it is a
  * positive integer, so a malformed value never turns into a 400.
  */
-export function parseInventoryListQuery(query: Record<string, unknown>): InventoryListOptions {
+export function parseInventoryListQuery(query: Record<string, unknown>, prices = false): InventoryListOptions {
   const catalogCardId = typeof query.catalogCardId === 'string' ? Number(query.catalogCardId) : Number.NaN
-  // The card filters parse like the aggregated search's (CSV and/or
-  // repeated params).
-  const { inText, kind, type, attribute, race, level, set } = parseInventorySearchQuery(query)
+  // The filters parse like the aggregated search's (CSV and/or repeated
+  // params, and those by price only with `prices`).
+  const { collectionId: _collectionId, scoped: _scoped, sort: _sort, page: _page, pageSize: _pageSize, ...filters } = parseInventorySearchQuery(query, prices)
   return {
-    q: typeof query.q === 'string' ? query.q : undefined,
+    ...filters,
     page: typeof query.page === 'string' ? Number(query.page) : undefined,
     pageSize: typeof query.pageSize === 'string' ? Number(query.pageSize) : undefined,
     collectionId: typeof query.collectionId === 'string' && query.collectionId ? query.collectionId : undefined,
     catalogCardId: Number.isInteger(catalogCardId) && catalogCardId > 0 ? catalogCardId : undefined,
-    inText,
-    kind,
-    type,
-    attribute,
-    race,
-    level,
-    set,
-    sort: inventoryListSort(query.sort),
+    sort: inventoryListSort(query.sort, prices),
   }
 }
 
@@ -1074,7 +1057,8 @@ export function parseInventoryListQuery(query: Record<string, unknown>): Invento
  * The order of the inventory list. "By name" sorts by the name in the card
  * language (ADR 0015); all rows of a card stay together, by set code (unknown
  * last), rarity, artwork (standard first) and product (not picked first). The other sorts break their ties the same way. "Newest" is
- * the card's release date, as in the aggregated search.
+ * the card's release date, as in the aggregated search. Price and value are the
+ * stack's own; stacks without a price come last both ways.
  */
 export function listOrderBy(sort: InventoryListSort, cardLocale: AppLocale): SQL[] {
   const nameKey = cardSortKey(cardLocale)
@@ -1092,8 +1076,20 @@ export function listOrderBy(sort: InventoryListSort, cardLocale: AppLocale): SQL
       return [asc(nameKey), ...rowsOfCard]
     case '-name':
       return [desc(nameKey), ...rowsOfCard]
+    case 'price':
+      return [sql`${stackCentsSql()} ASC NULLS LAST`, asc(nameKey), ...rowsOfCard]
+    case '-price':
+      return [sql`${stackCentsSql()} DESC NULLS LAST`, asc(nameKey), ...rowsOfCard]
+    case 'value':
+      return [sql`${stackCentsSql()} * ${ownedCard.quantity} ASC NULLS LAST`, asc(nameKey), ...rowsOfCard]
+    case '-value':
+      return [sql`${stackCentsSql()} * ${ownedCard.quantity} DESC NULLS LAST`, asc(nameKey), ...rowsOfCard]
     case 'quantity':
       return [desc(ownedCard.quantity), asc(nameKey), ...rowsOfCard]
+    case 'quantity-asc':
+      return [asc(ownedCard.quantity), asc(nameKey), ...rowsOfCard]
+    case 'set-code':
+      return [sql`${ownedCard.setCode} ASC NULLS LAST`, asc(nameKey), ...rowsOfCard]
     case 'newest':
       return [desc(catalogCard.tcgDate), asc(nameKey), ...rowsOfCard]
     case 'recent':
@@ -1107,15 +1103,7 @@ export function listOwnedCards(db: Db, userId: string, options: InventoryListOpt
   const q = options.q?.trim()
   const clauses = [
     eq(ownedCard.userId, userId),
-    ...inventoryCardFilterClauses({
-      q,
-      inText: options.inText ?? false,
-      kind: options.kind ?? [],
-      type: options.type ?? [],
-      attribute: options.attribute ?? [],
-      race: options.race ?? [],
-      level: options.level ?? [],
-    }),
+    ...inventoryFilterClauses(userId, { ...parseInventorySearchQuery({}), ...options, q }),
   ]
   // Row-level filters: unlike the aggregated search (inventory-search.ts),
   // which keeps every copy of a card that has at least one copy in the
@@ -1128,10 +1116,6 @@ export function listOwnedCards(db: Db, userId: string, options: InventoryListOpt
   }
   if (options.catalogCardId !== undefined) {
     clauses.push(eq(ownedCard.catalogCardId, options.catalogCardId))
-  }
-  const printingClause = printingSetFilterClause(options.set ?? [])
-  if (printingClause) {
-    clauses.push(printingClause)
   }
   const where = and(...clauses)
 

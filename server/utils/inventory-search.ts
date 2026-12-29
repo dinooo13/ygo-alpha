@@ -1,16 +1,20 @@
-import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import type { useDb } from '../db'
 import { catalogCard, catalogCardImage, catalogPrinting, catalogSet, ownedCard } from '../db/schema'
 import { cardKindClause, parseCardKinds } from './card-kind-sql'
-import { cardNameMatches, cardTextMatches } from './card-name-search'
+import { cardNameMatches, cardTextMatches, escapedLike, escapeLikeTerm } from './card-name-search'
 import { imageUrlSql, ownedArtworkIdSql, primaryImageUrlSql } from './card-image-sql'
-import { cardNameDeSql } from './card-translation-sql'
+import { stackCentsSql } from './card-prices'
+import { cardNameDeSql, cardSortKey } from './card-translation-sql'
 import { parseQueryFlag } from './query-flag'
-import { inventoryGallerySort, UNASSIGNED_COLLECTION_ID } from '../../shared/inventory'
-import type { InventoryGallerySort } from '../../shared/inventory'
+import { parseEuros } from '../../shared/card-price'
+import { inventoryCopiesFilter, inventoryGallerySort, PLAYSET, UNASSIGNED_COLLECTION_ID } from '../../shared/inventory'
+import type { InventoryCopiesFilter, InventoryGallerySort } from '../../shared/inventory'
+import type { AppLocale } from '../../shared/locale'
 import type { CardKind } from '../../shared/card-kind'
 import { UNKNOWN_PRINTING_FILTER } from '../../shared/printing'
+import { isRarityKey, RARITIES } from '../../shared/rarity'
 
 export { UNASSIGNED_COLLECTION_ID }
 
@@ -25,6 +29,8 @@ const MAX_PAGE_SIZE = 60
 export interface InventorySearchFilters {
   q?: string
   inText: boolean
+  // `q` also finds the stacks whose note contains it.
+  inNotes: boolean
   // The grouped "Kartenart" filter (shared/card-kind.ts), next to the exact `type`.
   kind: CardKind[]
   type: string[]
@@ -35,6 +41,17 @@ export interface InventorySearchFilters {
   // only the stacks whose set code is in one of these sets, or that have no
   // set code. A row filter, so the quantities count those stacks only.
   set: string[]
+  // Rarity keys and/or `UNKNOWN_PRINTING_FILTER`, a row filter like `set`.
+  rarity: string[]
+  // By all copies of the card, whatever the other filters leave of them.
+  copies?: InventoryCopiesFilter
+  // Only the stacks with a note.
+  notes: boolean
+  // Only the stacks without a price, or with one in this range (euro cents,
+  // both ends included). Never set while prices are off (ADR 0043).
+  noPrice: boolean
+  priceMin?: number
+  priceMax?: number
   // A collection id owned by the caller, or `UNASSIGNED_COLLECTION_ID`.
   collectionId?: string
   // With a real `collectionId`: only that collection's copies count, in the
@@ -85,6 +102,10 @@ function toTrimmedString(raw: unknown): string | undefined {
   return trimmed === '' ? undefined : trimmed
 }
 
+function toCents(raw: unknown): number | undefined {
+  return parseEuros(toTrimmedString(raw) ?? '') ?? undefined
+}
+
 function toPositiveInt(raw: unknown, fallback: number): number {
   const value = Array.isArray(raw) ? raw[0] : raw
   if (value === undefined || value === null || value === '') {
@@ -105,47 +126,59 @@ function clampInt(value: number, min: number, max: number): number {
  * is `set` since ADR 0034) are ignored and
  * invalid paging falls back to defaults, matching the project's hand-rolled
  * (no Zod) validation style.
+ *
+ * `prices` says whether prices are shown (`shownPriceDate`). While they are
+ * off, the sorts and filters by price are ignored too: an order would tell
+ * what the prices are (ADR 0043).
  */
-export function parseInventorySearchQuery(rawQuery: Record<string, unknown>): InventorySearchFilters {
+export function parseInventorySearchQuery(rawQuery: Record<string, unknown>, prices = false): InventorySearchFilters {
   const pageSize = clampInt(toPositiveInt(rawQuery.pageSize, DEFAULT_PAGE_SIZE), 1, MAX_PAGE_SIZE)
 
   return {
     q: toTrimmedString(rawQuery.q),
     inText: parseQueryFlag(rawQuery.inText),
+    inNotes: parseQueryFlag(rawQuery.inNotes),
     kind: parseCardKinds(toStringArray(rawQuery.kind)),
     type: toStringArray(rawQuery.type),
     attribute: toStringArray(rawQuery.attribute),
     race: toStringArray(rawQuery.race),
     level: toIntArray(rawQuery.level),
     set: toStringArray(rawQuery.set),
+    rarity: toStringArray(rawQuery.rarity).filter(key => key === UNKNOWN_PRINTING_FILTER || isRarityKey(key)),
+    copies: inventoryCopiesFilter(toTrimmedString(rawQuery.copies)),
+    notes: parseQueryFlag(rawQuery.notes),
+    noPrice: prices && parseQueryFlag(rawQuery.noPrice),
+    priceMin: prices ? toCents(rawQuery.priceMin) : undefined,
+    priceMax: prices ? toCents(rawQuery.priceMax) : undefined,
     collectionId: toTrimmedString(rawQuery.collectionId),
     scoped: parseQueryFlag(rawQuery.scoped),
-    sort: inventoryGallerySort(Array.isArray(rawQuery.sort) ? rawQuery.sort[0] : rawQuery.sort),
+    sort: inventoryGallerySort(Array.isArray(rawQuery.sort) ? rawQuery.sort[0] : rawQuery.sort, prices),
     page: toPositiveInt(rawQuery.page, DEFAULT_PAGE),
     pageSize,
   }
 }
 
-/** The per-card part of the inventory filters, shared by the search and the "Liste" (#145). */
-export type InventoryCardFilters = Pick<InventorySearchFilters, 'q' | 'inText' | 'kind' | 'type' | 'attribute' | 'race' | 'level'>
+/** All filters but the collection, which the search and the "Liste" treat differently. */
+export type InventoryFilters = Omit<InventorySearchFilters, 'collectionId' | 'scoped' | 'sort' | 'page' | 'pageSize'>
 
 /**
- * The WHERE clauses that filter by catalog card properties: the name (and,
- * with `inText`, the card text) and the kind/type/attribute/race/level facets.
- * The outer query must join `catalog_card` unaliased. Used by the aggregated
- * search below and by the inventory list (`listOwnedCards`).
+ * The WHERE clauses of the filters that the aggregated search below and the
+ * inventory list (`listOwnedCards`) share: the search text, the card's
+ * kind/type/attribute/race/level, and what is known about the stack itself
+ * (set, rarity, note, price). The outer query must join `owned_card` with
+ * `catalog_card`, both unaliased. Those about the stack are row filters: a
+ * card's quantities then count the stacks that match.
  */
-export function inventoryCardFilterClauses(filters: InventoryCardFilters): SQL[] {
+export function inventoryFilterClauses(userId: string, filters: InventoryFilters): SQL[] {
   const clauses: SQL[] = []
 
   if (filters.q) {
     // Bilingual: English and German names (and texts with `inText`), ADR 0015.
-    const nameMatches = cardNameMatches(filters.q)
-    clauses.push(
-      filters.inText
-        ? (or(nameMatches, cardTextMatches(filters.q)) as SQL)
-        : nameMatches,
-    )
+    clauses.push(or(
+      cardNameMatches(filters.q),
+      filters.inText ? cardTextMatches(filters.q) : undefined,
+      filters.inNotes ? escapedLike(ownedCard.note, `%${escapeLikeTerm(filters.q)}%`) : undefined,
+    )!)
   }
 
   const kindClause = cardKindClause(filters.kind)
@@ -165,7 +198,70 @@ export function inventoryCardFilterClauses(filters: InventoryCardFilters): SQL[]
     clauses.push(inArray(catalogCard.level, filters.level) as SQL)
   }
 
+  const setClause = printingSetFilterClause(filters.set)
+  if (setClause) {
+    clauses.push(setClause)
+  }
+  if (filters.rarity.length > 0) {
+    clauses.push(or(
+      inArray(ownedCard.rarity, filters.rarity),
+      filters.rarity.includes(UNKNOWN_PRINTING_FILTER) ? isNull(ownedCard.rarity) : undefined,
+    )!)
+  }
+  if (filters.notes) {
+    clauses.push(isNotNull(ownedCard.note))
+  }
+  if (filters.copies) {
+    const copies = sql`(
+      SELECT sum(oc_copies.quantity) FROM ${ownedCard} AS oc_copies
+      WHERE oc_copies.user_id = ${userId} AND oc_copies.catalog_card_id = ${ownedCard.catalogCardId}
+    )`
+    clauses.push(filters.copies === 'duplicates' ? gt(copies, PLAYSET) : eq(copies, 1))
+  }
+  if (filters.noPrice) {
+    clauses.push(isNull(stackCentsSql()))
+  }
+  if (filters.priceMin !== undefined || filters.priceMax !== undefined) {
+    clauses.push(sql`${stackCentsSql()} BETWEEN ${filters.priceMin ?? 0} AND ${filters.priceMax ?? Number.MAX_SAFE_INTEGER}`)
+  }
+
   return clauses
+}
+
+/**
+ * The order of the aggregated search. A card's copies can differ in price and
+ * set code: high to low goes by its dearest copy, low to high by its cheapest,
+ * the value adds up all copies with a price, and the first set code counts.
+ * Only the stacks that match the filters do. Without a price or set code a
+ * card comes last. "By name" is the name in the card language (ADR 0015).
+ */
+export function inventorySearchOrderBy(sort: InventorySearchSort, cardLocale: AppLocale): SQL[] {
+  const nameKey = cardSortKey(cardLocale)
+  const totalQuantity = sql`sum(${ownedCard.quantity})`
+  const value = sql`sum(${stackCentsSql()} * ${ownedCard.quantity})`
+  const byName = [asc(nameKey), asc(catalogCard.id)]
+  switch (sort) {
+    case 'name':
+      return byName
+    case '-name':
+      return [desc(nameKey), asc(catalogCard.id)]
+    case 'price':
+      return [sql`min(${stackCentsSql()}) ASC NULLS LAST`, ...byName]
+    case '-price':
+      return [sql`max(${stackCentsSql()}) DESC NULLS LAST`, ...byName]
+    case 'value':
+      return [sql`${value} ASC NULLS LAST`, ...byName]
+    case '-value':
+      return [sql`${value} DESC NULLS LAST`, ...byName]
+    case 'quantity':
+      return [desc(totalQuantity), ...byName]
+    case 'quantity-asc':
+      return [asc(totalQuantity), ...byName]
+    case 'set-code':
+      return [sql`min(${ownedCard.setCode}) ASC NULLS LAST`, ...byName]
+    case 'newest':
+      return [desc(catalogCard.tcgDate), ...byName]
+  }
 }
 
 /**
@@ -225,12 +321,7 @@ export function printingSetFilterClause(sets: string[]): SQL | undefined {
  * row filter, and the quantities are that collection's copies only.
  */
 export function buildInventorySearchWhere(userId: string, filters: InventorySearchFilters): SQL {
-  const clauses: SQL[] = [eq(ownedCard.userId, userId), ...inventoryCardFilterClauses(filters)]
-
-  const setClause = printingSetFilterClause(filters.set)
-  if (setClause) {
-    clauses.push(setClause)
-  }
+  const clauses: SQL[] = [eq(ownedCard.userId, userId), ...inventoryFilterClauses(userId, filters)]
 
   if (filters.collectionId) {
     clauses.push(
@@ -259,6 +350,10 @@ export interface InventorySearchFacets {
   sets: Array<{ id: string, name: string }>
   /** Whether some stack has no set code, for the "printing unknown" option. */
   hasUnknownPrinting: boolean
+  /** The keys of the rarities the user owns, in `RARITIES` order. */
+  rarities: string[]
+  /** Whether some stack has no rarity, for the "rarity unknown" option. */
+  hasUnknownRarity: boolean
 }
 
 function isNonEmptyString(value: string | null | undefined): value is string {
@@ -304,6 +399,12 @@ export function loadInventorySearchFacets(db: Db, userId: string): InventorySear
     .where(and(eq(ownedCard.userId, userId), isNull(ownedCard.setCode)))
     .limit(1)
     .get() !== undefined
+  const rarities = new Set(db
+    .selectDistinct({ rarity: ownedCard.rarity })
+    .from(ownedCard)
+    .where(eq(ownedCard.userId, userId))
+    .all()
+    .map(row => row.rarity))
 
   const levels = Array.from(
     new Set(rows.map(row => row.level).filter((level): level is number => level !== null)),
@@ -319,6 +420,8 @@ export function loadInventorySearchFacets(db: Db, userId: string): InventorySear
     levels,
     sets,
     hasUnknownPrinting,
+    rarities: RARITIES.filter(({ key }) => rarities.has(key)).map(({ key }) => key),
+    hasUnknownRarity: rarities.has(null),
   }
 }
 

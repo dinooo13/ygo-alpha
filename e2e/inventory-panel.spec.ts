@@ -427,7 +427,7 @@ test.describe('inventory detail panel', () => {
     await expect(rows).toHaveCount(4)
 
     await sort.click()
-    await page.getByRole('option', { name: 'Anzahl', exact: true }).click()
+    await page.getByRole('option', { name: 'Anzahl (absteigend)', exact: true }).click()
     await expect(rows.first()).toHaveText(CARD.potOfGreed)
     await sort.click()
     await page.getByRole('option', { name: 'Name (A-Z)', exact: true }).click()

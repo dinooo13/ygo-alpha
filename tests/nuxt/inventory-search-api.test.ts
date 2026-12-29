@@ -1,7 +1,6 @@
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
-import type { SQL } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import Database from 'better-sqlite3'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as schema from '../../server/db/schema'
@@ -9,12 +8,12 @@ import { addOwnedCard, validateInventoryInput } from '../../server/utils/invento
 import { assertCollectionOwnedByUser, createCollection } from '../../server/utils/collections'
 import {
   buildInventorySearchWhere,
+  inventorySearchOrderBy,
   loadInventoryCardDisplay,
   loadInventorySearchFacets,
   parseInventorySearchQuery,
   UNASSIGNED_COLLECTION_ID,
 } from '../../server/utils/inventory-search'
-import type { InventorySearchSort } from '../../server/utils/inventory-search'
 import { seedGermanNames } from './fixtures/german-names'
 
 function createTestDb() {
@@ -112,20 +111,6 @@ function runInventorySearch(db: TestDb, userId: string, rawQuery: Record<string,
   const where = buildInventorySearchWhere(userId, filters)
   const totalQuantitySql = sql<number>`sum(${schema.ownedCard.quantity})`
 
-  function buildOrderBy(sort: InventorySearchSort): SQL[] {
-    switch (sort) {
-      case '-name':
-        return [desc(schema.catalogCard.name)]
-      case 'quantity':
-        return [desc(totalQuantitySql), asc(schema.catalogCard.name)]
-      case 'newest':
-        return [desc(schema.catalogCard.tcgDate)]
-      case 'name':
-      default:
-        return [asc(schema.catalogCard.name)]
-    }
-  }
-
   const pageRows = db
     .select({
       catalogCardId: schema.ownedCard.catalogCardId,
@@ -135,7 +120,7 @@ function runInventorySearch(db: TestDb, userId: string, rawQuery: Record<string,
     .innerJoin(schema.catalogCard, eq(schema.ownedCard.catalogCardId, schema.catalogCard.id))
     .where(where)
     .groupBy(schema.ownedCard.catalogCardId)
-    .orderBy(...buildOrderBy(filters.sort))
+    .orderBy(...inventorySearchOrderBy(filters.sort, 'en'))
     .limit(filters.pageSize)
     .offset((filters.page - 1) * filters.pageSize)
     .all()
@@ -645,6 +630,8 @@ describe('inventory search facets', () => {
       levels: [7],
       sets: [],
       hasUnknownPrinting: true,
+      rarities: [],
+      hasUnknownRarity: true,
     })
   })
 
@@ -690,6 +677,8 @@ describe('inventory search facets', () => {
       levels: [],
       sets: [],
       hasUnknownPrinting: false,
+      rarities: [],
+      hasUnknownRarity: false,
     })
   })
 })

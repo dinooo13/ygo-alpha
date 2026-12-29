@@ -275,6 +275,16 @@ Tester-Feedback Dec 2026 (#238): the inventory as a plain text file.
       what is new, what differs and which lines it can't read; it never deletes
       or doubles anything.
 
+Tester-Feedback Dec 2026 (#239): sorting and filtering by what the inventory
+knows by now.
+
+- [x] Sort by price, total value (price × quantity), quantity both ways and set
+      code; cards without a price come last.
+- [x] "Mehr Filter" with the number of active ones: rarity, Spell/Trap property,
+      duplicates and singletons, price range or no price, with a note. The
+      search can include the notes.
+- [x] Rarity and Spell/Trap property in the catalog, too.
+
 ### Phase 2: Faster Card Entry
 
 Goal: Make it faster and easier to add many cards to the inventory.

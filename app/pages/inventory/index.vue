@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { LocationQueryRaw } from 'vue-router'
+import { parseEuros } from '~~/shared/card-price'
 import type { CardPrice } from '~~/shared/card-price'
 import { isCardKind } from '~~/shared/card-kind'
-import { INVENTORY_GALLERY_SORTS, inventoryGallerySort, inventoryListSort, UNASSIGNED_COLLECTION_ID } from '~~/shared/inventory'
+import { INVENTORY_GALLERY_SORTS, inventoryCopiesFilter, UNASSIGNED_COLLECTION_ID } from '~~/shared/inventory'
 import type { InventoryView } from '~~/shared/inventory'
 import type { InventorySearchFilters } from '~/components/inventory/InventorySearchPanel.vue'
 import type { MoveEntry } from '~/components/inventory/MoveCopiesModal.vue'
@@ -52,6 +53,7 @@ interface CatalogCard {
 interface SearchFilters extends InventorySearchFilters {
   q: string
   inText: boolean
+  inNotes: boolean
   page: number
 }
 
@@ -71,6 +73,8 @@ interface SearchFacets {
   levels: number[]
   sets: Array<{ id: string, name: string }>
   hasUnknownPrinting: boolean
+  rarities: string[]
+  hasUnknownRarity: boolean
 }
 
 function emptyFacets(): SearchFacets {
@@ -81,12 +85,14 @@ function emptyFacets(): SearchFacets {
     levels: [],
     sets: [],
     hasUnknownPrinting: false,
+    rarities: [],
+    hasUnknownRarity: false,
   }
 }
 
 usePageTitle('inventory.title')
 
-const { t, n } = useI18n()
+const { t, n, locale } = useI18n()
 const { cardName } = useCardText()
 const { priceText } = useCardPrice()
 const count = useCount()
@@ -119,6 +125,9 @@ const selectedCard = ref<CatalogCard | null>(null)
 //   `set` holds set ids and `__unknown__`, ADR 0034) and `?sort=` (absent,
 //   or one the shown view doesn't have = that view's default: "recently
 //   changed" in the list, the name in the gallery).
+// - "Mehr Filter" (#239): `?rarity=` (keys and `__unknown__`), `?copies=`
+//   (`duplicates` / `singletons`), `?notes=1`, `?priceMin=` / `?priceMax=`
+//   (euros) or `?noPrice=1`; and `?inNotes=1` ("Auch in Notizen suchen").
 // - `?page=` — the shown view's page (#148); each view keeps its own counter,
 //   the other one starts at 1 on a reload. Any filter or scope change goes
 //   back to page 1.
@@ -207,49 +216,83 @@ function queryPage(value: unknown): number {
 const initialPage = queryPage(route.query.page)
 page.value = mode.value === 'list' ? initialPage : 1
 
+// `?priceMin=1.5` as the field shows it: "1,5" in German. Nothing if it is no price.
+function queryPrice(value: unknown): string {
+  if (typeof value !== 'string' || parseEuros(value) === null) {
+    return ''
+  }
+  return locale.value === 'de' ? value.replace('.', ',') : value
+}
+
 const filters = ref<SearchFilters>({
   q: typeof route.query.q === 'string' ? route.query.q : '',
   inText: route.query.inText === '1',
+  inNotes: route.query.inNotes === '1',
   kind: queryList(route.query.kind).filter(isCardKind),
   type: queryList(route.query.type),
   attribute: queryList(route.query.attribute),
   race: queryList(route.query.race),
   level: queryList(route.query.level).map(Number).filter(Number.isInteger),
   set: queryList(route.query.set),
+  rarity: queryList(route.query.rarity),
+  copies: inventoryCopiesFilter(route.query.copies),
+  notes: route.query.notes === '1',
+  noPrice: route.query.noPrice === '1',
+  priceMin: queryPrice(route.query.priceMin),
+  priceMax: queryPrice(route.query.priceMax),
   // Without `recent`: that is the list's default, so unset.
   sort: INVENTORY_GALLERY_SORTS.find(sort => sort === route.query.sort),
   page: mode.value === 'gallery' ? initialPage : 1,
 })
 
-// The search text is debounced (~300ms) before it drives either fetch, while
-// the input itself stays bound directly to `filters.q` for instant feedback.
-// A deep link starts with its text, so SSR already fetches the filtered data.
-const debouncedQ = ref(filters.value.q)
-let qTimeout: ReturnType<typeof setTimeout> | undefined
-watch(() => filters.value.q, (value) => {
-  if (qTimeout) {
-    clearTimeout(qTimeout)
-  }
-  qTimeout = setTimeout(() => {
-    debouncedQ.value = value
+// The typed fields are debounced (~300ms) before they drive either fetch, while
+// the inputs stay bound directly to `filters` for instant feedback. A deep link
+// starts with its values, so SSR already fetches the filtered data.
+const typed = () => ({ q: filters.value.q, priceMin: filters.value.priceMin, priceMax: filters.value.priceMax })
+const debounced = ref(typed())
+const debouncedQ = computed(() => debounced.value.q)
+let typedTimeout: ReturnType<typeof setTimeout> | undefined
+watch(typed, (value) => {
+  clearTimeout(typedTimeout)
+  typedTimeout = setTimeout(() => {
+    debounced.value = value
   }, 300)
-})
+}, { deep: true })
 
-// "Liste" takes the same text and facet filters as "Galerie" (#145), and the
-// same sorts plus its default, recently changed first (#216).
-const listQuery = computed(() => ({
+// The panel's filters as both views' APIs and the URL take them; `undefined` = not set.
+function priceQueryValue(text: string): string | undefined {
+  const cents = filters.value.noPrice ? null : parseEuros(text)
+  return cents === null ? undefined : String(cents / 100)
+}
+const facetQuery = computed(() => ({
+  kind: csvQueryValue(filters.value.kind),
+  type: csvQueryValue(filters.value.type),
+  attribute: csvQueryValue(filters.value.attribute),
+  race: csvQueryValue(filters.value.race),
+  level: csvQueryValue(filters.value.level),
+  set: csvQueryValue(filters.value.set),
+  rarity: csvQueryValue(filters.value.rarity),
+  copies: filters.value.copies,
+  notes: filters.value.notes ? '1' : undefined,
+  noPrice: filters.value.noPrice ? '1' : undefined,
+  priceMin: priceQueryValue(debounced.value.priceMin),
+  priceMax: priceQueryValue(debounced.value.priceMax),
+}))
+
+// What both views fetch by: "Liste" takes the same text, filters and sorts as
+// "Galerie" (#145), plus its own default, recently changed first (#216).
+const sharedQuery = computed(() => ({
+  ...facetQuery.value,
   q: debouncedQ.value || undefined,
   inText: filters.value.inText ? 1 : undefined,
-  kind: filters.value.kind.length ? filters.value.kind.join(',') : undefined,
-  type: filters.value.type.length ? filters.value.type.join(',') : undefined,
-  attribute: filters.value.attribute.length ? filters.value.attribute.join(',') : undefined,
-  race: filters.value.race.length ? filters.value.race.join(',') : undefined,
-  level: filters.value.level.length ? filters.value.level.join(',') : undefined,
-  set: filters.value.set.length ? filters.value.set.join(',') : undefined,
-  sort: inventoryListSort(filters.value.sort),
+  inNotes: filters.value.inNotes ? 1 : undefined,
+  collectionId: collectionId.value || undefined,
+}))
+const listQuery = computed(() => ({
+  ...sharedQuery.value,
+  sort: filters.value.sort ?? 'recent',
   page: page.value,
   pageSize,
-  collectionId: collectionId.value || undefined,
 }))
 
 const { data, pending, refresh } = await useFetch<{ items: InventoryItem[], total: number }>('/api/inventory', {
@@ -333,69 +376,46 @@ watch([debouncedQ, collectionId], () => {
   page.value = 1
   filters.value.page = 1
 })
-watch(
-  () => [
-    filters.value.inText,
-    filters.value.kind,
-    filters.value.type,
-    filters.value.attribute,
-    filters.value.race,
-    filters.value.level,
-    filters.value.set,
-    filters.value.sort,
-  ],
-  () => {
-    page.value = 1
-    filters.value.page = 1
-  },
-  { deep: true },
-)
+watch(() => JSON.stringify([facetQuery.value, filters.value.inText, filters.value.inNotes, filters.value.sort]), () => {
+  page.value = 1
+  filters.value.page = 1
+})
 
 // The search state and the shown view's page go into the URL (#148, see the
 // URL comment above). `setQuery` builds on a patch still being navigated to,
 // so this can't undo the load-time view/card rewrite.
 watch(
-  () => [
+  () => JSON.stringify([
+    facetQuery.value,
     debouncedQ.value,
     filters.value.inText,
-    filters.value.kind,
-    filters.value.type,
-    filters.value.attribute,
-    filters.value.race,
-    filters.value.level,
-    filters.value.set,
+    filters.value.inNotes,
     filters.value.sort,
     mode.value,
     page.value,
     filters.value.page,
-  ],
+  ]),
   () => {
     const shownPage = mode.value === 'gallery' ? filters.value.page : page.value
     setQuery({
+      ...facetQuery.value,
       q: debouncedQ.value.trim() || undefined,
       inText: filters.value.inText ? '1' : undefined,
-      kind: csvQueryValue(filters.value.kind),
-      type: csvQueryValue(filters.value.type),
-      attribute: csvQueryValue(filters.value.attribute),
-      race: csvQueryValue(filters.value.race),
-      level: csvQueryValue(filters.value.level),
-      set: csvQueryValue(filters.value.set),
+      inNotes: filters.value.inNotes ? '1' : undefined,
       sort: filters.value.sort,
       page: shownPage > 1 ? String(shownPage) : undefined,
     })
   },
-  { deep: true, flush: 'post' },
+  { flush: 'post' },
 )
 
-// Whether any of the panel's facets is set.
-const hasActiveFacets = computed(() => Boolean(
-  filters.value.kind.length
-  || filters.value.type.length
-  || filters.value.attribute.length
-  || filters.value.race.length
-  || filters.value.level.length
-  || filters.value.set.length,
-))
+// Whether any of the panel's filters is set. While prices are off, those by
+// price do nothing (ADR 0043).
+const pricesShown = computed(() => Boolean(collectionsResponse.value.priceDate))
+const hasActiveFacets = computed(() => {
+  const { noPrice, priceMin, priceMax, ...others } = facetQuery.value
+  return Object.values(others).some(Boolean) || (pricesShown.value && Boolean(noPrice || priceMin || priceMax))
+})
 
 // Search text or facets (not the collection, which is the page's scope).
 const hasActiveSearchFilters = computed(() => Boolean(filters.value.q) || hasActiveFacets.value)
@@ -410,16 +430,8 @@ const searchPageSize = 24
 // in it, and the totals/breakdown still span all collections — "Liste"
 // filters row by row (see server/utils/inventory-search.ts vs. inventory.ts).
 const searchQuery = computed(() => ({
-  q: debouncedQ.value || undefined,
-  inText: filters.value.inText ? 1 : undefined,
-  kind: filters.value.kind.length ? filters.value.kind.join(',') : undefined,
-  type: filters.value.type.length ? filters.value.type.join(',') : undefined,
-  attribute: filters.value.attribute.length ? filters.value.attribute.join(',') : undefined,
-  race: filters.value.race.length ? filters.value.race.join(',') : undefined,
-  level: filters.value.level.length ? filters.value.level.join(',') : undefined,
-  set: filters.value.set.length ? filters.value.set.join(',') : undefined,
-  collectionId: collectionId.value || undefined,
-  sort: inventoryGallerySort(filters.value.sort),
+  ...sharedQuery.value,
+  sort: filters.value.sort ?? 'name',
   page: filters.value.page,
   pageSize: searchPageSize,
 }))
@@ -464,6 +476,8 @@ const facets = computed<SearchFacets>(() => ({
   levels: facetsData.value?.levels ?? [],
   sets: facetsData.value?.sets ?? [],
   hasUnknownPrinting: facetsData.value?.hasUnknownPrinting ?? false,
+  rarities: facetsData.value?.rarities ?? [],
+  hasUnknownRarity: facetsData.value?.hasUnknownRarity ?? false,
 }))
 
 function openAdd(card: CatalogCard) {
@@ -490,7 +504,7 @@ function scheduleRefresh(catalogCardId: number) {
 }
 onBeforeUnmount(() => {
   clearTimeout(refreshTimer)
-  clearTimeout(qTimeout)
+  clearTimeout(typedTimeout)
 })
 
 // The card detail panel (#88, #135): the same overlay with the same editor
@@ -826,6 +840,10 @@ async function deleteSelection() {
           v-model="filters.inText"
           :label="t('inventory.search.inText')"
         />
+        <UCheckbox
+          v-model="filters.inNotes"
+          :label="t('inventory.search.inNotes')"
+        />
       </div>
     </div>
 
@@ -835,6 +853,7 @@ async function deleteSelection() {
       v-model:filters="filters"
       :facets="facets"
       :view="mode"
+      :prices="pricesShown"
     />
 
     <!-- Galerie: aggregated, faceted inventory-wide search -->

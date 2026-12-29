@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { CARD_KINDS } from '~~/shared/card-kind'
 import type { CardKind } from '~~/shared/card-kind'
+import { isSpellTrapProperty } from '~~/shared/card-property'
 
 /**
  * The card facet menus (kind, type, attribute, race, level), shared by the
@@ -14,6 +15,8 @@ import type { CardKind } from '~~/shared/card-kind'
  *   `menuClass` sets their width (a multi-root component doesn't inherit `class`).
  * - Leave out `v-model:level` to hide the level menu (the format editor
  *   filters levels by range).
+ * - `monsterRaces` leaves the Spell/Trap properties, which are in the same facet,
+ *   out of the race menu; `CardPropertyFilter` takes them.
  * - `disabled` disables every menu (a read-only built-in format).
  */
 export interface CardFacetOptions {
@@ -27,8 +30,9 @@ const props = withDefaults(defineProps<{
   facets: CardFacetOptions
   /** Width classes for each menu; the parent's grid/flex places them. */
   menuClass?: string
+  monsterRaces?: boolean
   disabled?: boolean
-}>(), { menuClass: 'w-full min-w-0', disabled: false })
+}>(), { menuClass: 'w-full min-w-0', monsterRaces: false, disabled: false })
 
 const kind = defineModel<CardKind[]>('kind')
 const type = defineModel<string[]>('type', { required: true })
@@ -43,7 +47,14 @@ const { cardValueOptions } = useCardText()
 const kindItems = computed(() => CARD_KINDS.map(value => ({ label: t(`card.kind.${value}`), value })))
 const typeItems = computed(() => cardValueOptions('type', props.facets.types))
 const attributeItems = computed(() => cardValueOptions('attribute', props.facets.attributes))
-const raceItems = computed(() => cardValueOptions('race', props.facets.races))
+const isRaceItem = (value: string) => !props.monsterRaces || !isSpellTrapProperty(value)
+const raceItems = computed(() => cardValueOptions('race', props.facets.races.filter(isRaceItem)))
+const raceSelection = computed({
+  get: () => race.value.filter(isRaceItem),
+  set: (value: string[]) => {
+    race.value = [...value, ...race.value.filter(item => !isRaceItem(item))]
+  },
+})
 const levelItems = computed(() => props.facets.levels.map(value => ({ label: t('card.levelFilterOption', { value }), value })))
 </script>
 
@@ -80,7 +91,7 @@ const levelItems = computed(() => props.facets.levels.map(value => ({ label: t('
     :class="menuClass"
   />
   <USelectMenu
-    v-model="race"
+    v-model="raceSelection"
     multiple
     value-key="value"
     :items="raceItems"
