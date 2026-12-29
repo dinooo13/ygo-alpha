@@ -52,26 +52,28 @@ The dashboard sums it up: which decks are ready, which cards they still lack, an
   <img src="docs/screenshots/card-detail.webp" alt="Card detail: Slifer the Sky Dragon drawn as a Starlight Rare with its set code, next to the owned copies, their price and the card text" width="70%">
 </p>
 
-Open a card and it is drawn as the printing you own: with its set code, the artwork you picked and the look of
-its rarity, from a stamped gold name to Ghost, Starlight and Ultimate Rare. The foil follows your
-mouse. With German as the card language, the whole card is in German.
+Open a card in the inventory or the catalog, and a copy with a set code is drawn as the printing you own: with that
+code, the artwork you picked and the look of its rarity, from a stamped gold name to Ghost, Starlight and Ultimate
+Rare. The foil follows your mouse. With German as the card language, name, text and labels are in German; only the
+set code stays the English one.
 
 ### Add a stack of cards in seconds
 
-![Quick entry: a pasted list is matched by name, set code and passcode, and every line is reviewed before saving](docs/screenshots/quick-entry.webp)
+![Quick entry: a pasted list is matched by name and set code, with set code and rarity to pick, and every line is reviewed before saving](docs/screenshots/quick-entry.webp)
 
 Paste or type a list, one card per line: `3x Dark Magician`, `Pot of Greed x2`, `Blue-Eyes White Dragon (SDK-001)`,
 or the 8-digit passcode from the card. Quick entry matches each line to the catalog, shows how sure the match
 is, catches typos, and saves nothing until you've checked the list. A set code also keeps the printing; when
-the code comes in several rarities, quick entry asks which one you have. Whole deck lists work too. To add a card
-from a photo, send the photo to the assistant.
+the code comes in several rarities, quick entry asks which one you have. Deck lists work too, up to 50 different cards at a time.
+To add a card from a photo, send the photo to the assistant.
 
 ### Every card, one search away
 
 ![The catalog searching for "dark magician", with card art, type, attribute, level and how many copies you own](docs/screenshots/catalog.webp)
 
 The full card catalog, synced from YGOPRODeck, with filters for card kind, type, attribute, monster type,
-level/rank, set and rarity. Every card shows how many copies you own, and goes to your inventory or your wishlist from there.
+level/rank, set and rarity. Cards you own show how many copies you
+have, and any card goes to your inventory or your wishlist from there.
 
 ### Build decks from the cards you actually have
 
@@ -128,8 +130,8 @@ It works with any OpenAI-compatible model (OpenAI, OpenRouter, Ollama, LM Studio
 
 Every player gets a profile at `/players/<handle>`. You can share each deck, each collection and your whole
 inventory on its own: private, link only, or public, plus access for specific players. Shared views are
-read-only and leave out your notes and prices, and a shared deck doesn't say which of its cards you own. A public
-wishlist lets friends know what you're looking for.
+read-only and leave out your prices and the notes on your cards, and a shared deck doesn't say which of its cards you
+own. A public wishlist, notes included, lets friends know what you're looking for.
 
 ### At the table, too
 
@@ -181,14 +183,16 @@ docker compose exec app sync-catalog
 To update the catalog every day on its own, add `NUXT_CATALOG_SYNC_TIME=04:00` to `.env` and run
 `docker compose up -d` again. The time is UTC unless you also set `TZ`, for example `TZ=Europe/Vienna`.
 `NUXT_CARD_PRICES_TIME=05:00` does the same for Cardmarket prices in the inventory and on the dashboard, which are off without it;
-`docker compose exec app sync-prices` gets the first ones at once.
+`docker compose exec app sync-prices` gets the first ones at once. On a public host, read
+[ADR 0043](docs/adr/0043-cardmarket-prices.md) on Cardmarket's terms first.
 
 Set `NUXT_PUBLIC_BETTER_AUTH_URL` to exactly the address people open, such as `http://192.168.1.10:8080`: from any
 other address, login fails. `YGO_ALPHA_PORT`, `YGO_ALPHA_DATA_DIR` and `YGO_ALPHA_USER` in `.env` choose the host
 port, the folder for the SQLite database and the user the app runs as. The [Docker guide](docs/DEVELOPMENT.md#docker)
 explains them, with a Synology example, how to update, and how to build the image from source instead. With
-`NUXT_INVITE_CODE` set, only people who know the code can register; without it, anyone can. Migrations run on startup. For the assistant, set an OpenAI-compatible endpoint
-and key in `.env` (see [`.env.example`](.env.example)). The app works without one, only the assistant is turned off.
+`NUXT_INVITE_CODE` set, only people who know the code can register; without it, anyone can. Migrations run on startup. For the assistant, set an OpenAI-compatible endpoint,
+key and model in `.env` (see [`.env.example`](.env.example)); there you can also give each player a usage budget.
+The app works without one, only the assistant is turned off.
 
 The [**Developer guide**](docs/DEVELOPMENT.md) covers configuration, German card data, the rule engine in
 detail, tests and the project structure.
@@ -210,4 +214,6 @@ detail, tests and the project structure.
 - Card data and images: [YGOPRODeck](https://ygoprodeck.com/api-guide/).
 - German card names and texts: [ygoresources.com](https://db.ygoresources.com/)
   ([card-history repo](https://github.com/db-ygoresources-com/yugioh-card-history)). The texts are Konami's.
+- Card prices: [Cardmarket](https://www.cardmarket.com/en/YuGiOh), from its public price guide.
+- Card frames for drawn printings: [yugioh-card](https://github.com/kooriookami/yugioh-card).
 - Card names, texts and artwork are © Konami.
