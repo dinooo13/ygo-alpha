@@ -1,6 +1,7 @@
 /**
- * Links to a card's page on Cardmarket (#185). Pure: built from the English
- * catalog name only, with no request to Cardmarket.
+ * Links to a card's page on Cardmarket (#185) and text for its wants lists
+ * (#241). Pure: built from the English catalog name only, with no request to
+ * Cardmarket.
  *
  * Cardmarket's card pages live at `/<lang>/YuGiOh/Cards/<slug>`. The slug
  * rule is derived from Cardmarket's own URLs:
@@ -45,4 +46,17 @@ export function cardmarketCardUrl(name: string, locale: AppLocale): string {
   return slug
     ? `${game}/Cards/${slug}`
     : `${game}/Products/Search?searchString=${encodeURIComponent(name)}`
+}
+
+/** Entries one Cardmarket wants list holds (https://help.cardmarket.com/en/wants-list). */
+export const CARDMARKET_WANTS_LIST_MAX = 150
+
+/**
+ * The text for Cardmarket's "add a decklist to wants" (#241): one card per
+ * line, amount first ("1 Dark Magician"), as in
+ * https://help.cardmarket.com/en/how-to-add-a-ygo-decklist-to-wants. Without
+ * a version or an expansion a line means any printing.
+ */
+export function cardmarketWantsText(wants: ReadonlyArray<{ quantity: number, name: string }>): string {
+  return wants.map(want => `${want.quantity} ${want.name}`).join('\n')
 }

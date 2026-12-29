@@ -121,9 +121,7 @@ test.describe('physical and virtual decks', () => {
     await expect(page.getByTestId('virtual-deck-hint')).toContainText('Dieses Deck ist virtuell')
     await expect(page.getByTestId('row-availability')).toHaveCount(0)
     await expect(page.locator('main')).not.toContainText('im Besitz ·')
-    await page.getByRole('button', { name: 'Weitere Aktionen' }).click()
-    await expect(page.getByRole('menuitem', { name: 'Fehlende Karten auf die Wunschliste' })).toBeDisabled()
-    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('missing-to-wishlist')).toHaveCount(0)
 
     await page.goto('/decks')
     await waitForHydration(page)
@@ -140,15 +138,14 @@ test.describe('physical and virtual decks', () => {
     await expect(page.getByRole('combobox', { name: 'Physisches oder virtuelles Deck' })).toContainText('Physisch')
 
     // --- Missing cards to the wishlist: copies held elsewhere count as missing
-    await page.getByRole('button', { name: 'Weitere Aktionen' }).click()
-    await page.getByRole('menuitem', { name: 'Fehlende Karten auf die Wunschliste' }).click()
+    await page.getByRole('button', { name: '6 fehlende auf die Wunschliste' }).click()
     const dialog = page.getByRole('dialog', { name: 'Fehlende Karten auf die Wunschliste' })
     const list = dialog.getByRole('list', { name: 'Fehlende Karten' })
     await expect(list.getByRole('listitem')).toHaveCount(3)
     await expect(list.getByRole('listitem').filter({ hasText: CARD.darkMagician })).toContainText('3 fehlen')
     await expect(list.getByRole('listitem').filter({ hasText: CARD.kuriboh })).toContainText('2 fehlen')
     await expect(list.getByRole('listitem').filter({ hasText: CARD.stardustDragon })).toContainText('1 fehlt')
-    await dialog.getByRole('button', { name: '3 Karten auf die Wunschliste' }).click()
+    await dialog.getByRole('button', { name: '6 Kopien auf die Wunschliste' }).click()
     await expect(dialog).toBeHidden()
 
     const response = await page.request.get('/api/wishlist')

@@ -76,3 +76,14 @@ export function missingCards(
 export function wishlistQuantity(shortfall: number): number {
   return Math.min(MAX_WISHLIST_QUANTITY, Math.max(1, shortfall))
 }
+
+/**
+ * What putting a missing card on the wishlist does (#241): the wish goes up
+ * to the shortfall and never down. `wished` is the quantity already there;
+ * without it, a wished card counts as one copy, the least a wish can hold.
+ */
+export function wishedCopies(card: MissingCard, wished?: number): { from: number, to: number, toAdd: number } {
+  const from = card.wishlisted ? Math.max(1, wished ?? 1) : 0
+  const to = Math.max(from, wishlistQuantity(card.missing))
+  return { from, to, toAdd: to - from }
+}

@@ -10,18 +10,33 @@ import { cardNameMatches } from './card-name-search'
 import { cardNameDeSql, cardSortKey } from './card-translation-sql'
 import type { AppLocale } from '../../shared/locale'
 import { MAX_WISHLIST_QUANTITY } from '../../shared/sharing'
-import type { WishlistItemView, WishlistResponse, WishlistVisibility } from '../../shared/sharing'
+import type {
+  WishlistCardStates,
+  WishlistItemView,
+  WishlistMissingResult,
+  WishlistResponse,
+  WishlistVisibility,
+  WishlistWant,
+} from '../../shared/sharing'
 
 type Db = ReturnType<typeof useDb>
 
 export const WISHLIST_NOTE_MAX_LENGTH = 200
 export { MAX_WISHLIST_QUANTITY }
 
+/** Different cards one "missing cards" request may hold. */
+export const MAX_WISHLIST_MISSING_CARDS = 500
+
 const DEFAULT_PAGE_SIZE = 24
 const MAX_PAGE_SIZE = 100
 
 export interface WishlistInput { catalogCardId: number, quantity: number, note: string | null }
 export type WishlistUpdateInput = Partial<Omit<WishlistInput, 'catalogCardId'>>
+export interface WishlistMissingInput {
+  /** One entry per card. */
+  cards: Array<{ catalogCardId: number, quantity: number }>
+  note: string | null
+}
 export interface WishlistListOptions {
   q?: string
   page?: number
@@ -115,10 +130,37 @@ export function validateWishlistUpdateInput(body: unknown): WishlistUpdateInput 
   return input
 }
 
+/**
+ * `{ cards: [{ catalogCardId, quantity }], note? }`, each card as in
+ * `validateWishlistInput`. A card listed twice counts once, with the higher
+ * quantity.
+ */
+export function validateWishlistMissingInput(body: unknown): WishlistMissingInput {
+  if (!isRecord(body)) {
+    badRequest('Request body must be an object')
+  }
+  if (!Array.isArray(body.cards) || body.cards.length === 0) {
+    badRequest('cards must be a non-empty array')
+  }
+  if (body.cards.length > MAX_WISHLIST_MISSING_CARDS) {
+    badRequest(`cards must contain at most ${MAX_WISHLIST_MISSING_CARDS} entries`)
+  }
+
+  const quantities = new Map<number, number>()
+  for (const card of body.cards as unknown[]) {
+    const { catalogCardId, quantity } = validateWishlistInput(card)
+    quantities.set(catalogCardId, Math.max(quantities.get(catalogCardId) ?? 0, quantity))
+  }
+  return {
+    cards: [...quantities].map(([catalogCardId, quantity]) => ({ catalogCardId, quantity })),
+    note: normalizeNote(body.note),
+  }
+}
+
 // Distinct message from server/utils/inventory.ts ensureCatalogCardExists
 // ('catalog_card_id does not exist'), which other endpoints already assert
 // on; the wishlist wording is specified separately.
-function ensureCatalogCardKnown(db: Db, catalogCardId: number) {
+function ensureCatalogCardKnown(db: Pick<Db, 'select'>, catalogCardId: number) {
   const card = db.select({ id: catalogCard.id }).from(catalogCard).where(eq(catalogCard.id, catalogCardId)).get()
   if (!card) {
     badRequest('catalog_card_id does not reference a known card')
@@ -202,6 +244,45 @@ export function addWishlistItem(db: Db, userId: string, input: WishlistInput): W
         .get()
 
   return buildWishlistItemView(db, userId, row!, { includeOwned: true })
+}
+
+/**
+ * A deck's missing cards (#241): a card not on the wishlist gets a new entry
+ * with the note; one already there keeps its note, and its quantity only ever
+ * goes up to the asked one. Read and write run in one transaction, so a
+ * quantity or note saved elsewhere in the meantime is never lost, and an
+ * unknown card changes nothing at all.
+ */
+export function addMissingToWishlist(db: Db, userId: string, input: WishlistMissingInput): WishlistMissingResult {
+  return db.transaction((tx) => {
+    const now = new Date()
+    const result: WishlistMissingResult = { added: [], raised: [], copies: 0 }
+    for (const { catalogCardId, quantity } of input.cards) {
+      ensureCatalogCardKnown(tx, catalogCardId)
+      const existing = tx
+        .select({ id: wishlistItem.id, quantity: wishlistItem.quantity })
+        .from(wishlistItem)
+        .where(and(eq(wishlistItem.userId, userId), eq(wishlistItem.catalogCardId, catalogCardId)))
+        .get()
+
+      if (!existing) {
+        tx.insert(wishlistItem)
+          .values({ id: randomUUID(), userId, catalogCardId, quantity, note: input.note, createdAt: now, updatedAt: now })
+          .run()
+        result.added.push(catalogCardId)
+        result.copies += quantity
+      }
+      else if (existing.quantity < quantity) {
+        tx.update(wishlistItem)
+          .set({ quantity, updatedAt: now })
+          .where(eq(wishlistItem.id, existing.id))
+          .run()
+        result.raised.push(catalogCardId)
+        result.copies += quantity - existing.quantity
+      }
+    }
+    return result
+  })
 }
 
 export function updateWishlistItem(db: Db, userId: string, id: string, patch: WishlistUpdateInput): WishlistItemView {
@@ -289,17 +370,18 @@ function wishlistCardTotal(db: Db, where: SQL): number {
     .get()?.count ?? 0
 }
 
+/** The user's entries, only those whose card name (either language) matches `q` when given. */
+function ownWishlistWhere(userId: string, q: string | undefined): SQL {
+  const search = q?.trim()
+  const own = eq(wishlistItem.userId, userId)
+  return search ? and(own, cardNameMatches(search)) as SQL : own
+}
+
 /** Owner view: adds `owned` (ownedQuantitiesByCard) so "already have 1 of 3" is visible. */
 export function listWishlist(db: Db, userId: string, options: WishlistListOptions = {}): WishlistPage {
   const page = Math.max(1, options.page ?? 1)
   const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, options.pageSize ?? DEFAULT_PAGE_SIZE))
-  const q = options.q?.trim()
-
-  const clauses: SQL[] = [eq(wishlistItem.userId, userId)]
-  if (q) {
-    clauses.push(cardNameMatches(q))
-  }
-  const where = and(...clauses) as SQL
+  const where = ownWishlistWhere(userId, options.q)
 
   const rows = wishlistCardRowsQuery(db, where, page, pageSize, options.cardLocale ?? 'en')
   const total = wishlistCardTotal(db, where)
@@ -325,6 +407,21 @@ export function listWishlist(db: Db, userId: string, options: WishlistListOption
     page,
     pageSize,
   }
+}
+
+/**
+ * Every entry `listWishlist` finds for `q`, over all pages and in the same
+ * order, as the Cardmarket export needs it (#241): the English catalog name,
+ * whatever the card language.
+ */
+export function listWishlistWants(db: Db, userId: string, options: Pick<WishlistListOptions, 'q' | 'cardLocale'> = {}): WishlistWant[] {
+  return db
+    .select({ quantity: wishlistItem.quantity, name: catalogCard.name })
+    .from(wishlistItem)
+    .innerJoin(catalogCard, eq(wishlistItem.catalogCardId, catalogCard.id))
+    .where(ownWishlistWhere(userId, options.q))
+    .orderBy(asc(cardSortKey(options.cardLocale ?? 'en')))
+    .all()
 }
 
 /** Public view: identical rows minus `owned`; `note` stays (the "looking for" hint). */
@@ -385,12 +482,15 @@ export function wishlistItemCount(db: Db, userId: string): number {
     .get()?.count ?? 0
 }
 
-/** Catalog-page toggle state: the caller's wishlisted catalog card ids. */
-export function wishlistCardIds(db: Db, userId: string): number[] {
-  return db
-    .select({ catalogCardId: wishlistItem.catalogCardId })
+/** The caller's wishlisted cards for the catalog's toggles, and how many copies of each are wished for the deck editor. */
+export function wishlistCardStates(db: Db, userId: string): WishlistCardStates {
+  const rows = db
+    .select({ catalogCardId: wishlistItem.catalogCardId, quantity: wishlistItem.quantity })
     .from(wishlistItem)
     .where(eq(wishlistItem.userId, userId))
     .all()
-    .map(row => row.catalogCardId)
+  return {
+    ids: rows.map(row => row.catalogCardId),
+    quantities: Object.fromEntries(rows.map(row => [row.catalogCardId, row.quantity])),
+  }
 }

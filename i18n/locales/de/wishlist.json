@@ -7,6 +7,16 @@
       "placeholder": "Wunschliste durchsuchen...",
       "label": "Wunschliste durchsuchen"
     },
+    "wants": {
+      "copy": "Cardmarket-Wants kopieren",
+      "copied": "Kopiert!",
+      "toast": "{count} Karte für Cardmarket kopiert | {count} Karten für Cardmarket kopiert",
+      "toastHint": "Füge den Text bei Cardmarket in eine Wants-Liste ein.",
+      "tooMany": "Eine Wants-Liste bei Cardmarket fasst höchstens {max} Einträge. Verteile den Text auf mehrere Listen.",
+      "copyFailed": "Das Kopieren in die Zwischenablage hat nicht geklappt.",
+      "loadFailed": "Die Wunschliste konnte nicht geladen werden.",
+      "nothing": "Hier gibt es nichts zu kopieren."
+    },
     "empty": {
       "title": "Noch keine Karten auf der Wunschliste.",
       "description": "Füge Karten im Katalog zu deiner Wunschliste hinzu.",

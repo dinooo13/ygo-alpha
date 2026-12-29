@@ -1,28 +1,34 @@
 <script setup lang="ts">
+import type { WishlistMissingResult } from '~~/shared/sharing'
 import type { MissingCard } from '~/utils/deck-shortfall'
-import { wishlistQuantity } from '~/utils/deck-shortfall'
+import { wishedCopies, wishlistQuantity } from '~/utils/deck-shortfall'
 
 /**
- * "Fehlende Karten auf die Wunschliste" (#178): lists every card the deck is
- * short of (Main + Extra + Side) with the missing count, and puts the ones
- * not yet on the wishlist there with that count. Cards already on the
- * wishlist are skipped, so their quantity and note stay as the user set them
- * (the POST is an upsert). The requests run one after another, as in
- * "Sammlung aus Deck befüllen" (`CollectionsFillFromDeckModal`).
+ * "Fehlende Karten auf die Wunschliste" (#178, #241): lists every card the
+ * deck is short of (Main + Extra + Side) with the missing count, and wishes
+ * for them. A new entry gets the note "Benötigt für <Deck>"; a card already
+ * wished keeps its note, and its quantity only goes up to the missing count.
+ * The server decides that in one transaction, so what this page knows of the
+ * wishlist may be stale: it only previews the change.
  */
 const props = defineProps<{
   open: boolean
   /** From `missingCards` (`~/utils/deck-shortfall`), with the wishlist state. */
   cards: MissingCard[]
+  /** Copies already wished, per catalog card. */
+  wishedQuantities: Record<number, number>
+  deckName: string
+  /** A public wishlist shows its notes, so the deck's name, to everyone. */
+  isWishlistPublic?: boolean
 }>()
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
-  /** After every confirm, also after a failure or with no card added: reload the wishlist state. */
+  /** After every confirm, also after a failure or with nothing added: reload the wishlist state. */
   added: [catalogCardIds: number[]]
 }>()
 
-const { t } = useI18n()
+const { t, n } = useI18n()
 const { cardName } = useCardText()
 const apiError = useApiError()
 const toast = useToast()
@@ -42,39 +48,42 @@ watch(() => props.open, (open) => {
   }
 })
 
-const toAdd = computed(() => props.cards.filter(card => !card.wishlisted))
-const hasWishlisted = computed(() => props.cards.some(card => card.wishlisted))
+const rows = computed(() => props.cards.map(card => ({
+  ...card,
+  ...wishedCopies(card, props.wishedQuantities[card.catalogCardId]),
+})))
+const copiesToAdd = computed(() => rows.value.reduce((sum, row) => sum + row.toAdd, 0))
+const hasNew = computed(() => rows.value.some(row => !row.wishlisted))
+const hasWishlisted = computed(() => rows.value.some(row => row.wishlisted))
+const note = computed(() => t('decks.editor.missingToWishlist.note', { name: props.deckName }))
 
 async function confirm() {
-  // The cards the button promised: a reload of the page's state while the
-  // check below runs must not add more.
-  const candidates = toAdd.value
-  if (candidates.length === 0 || isSaving.value) {
+  const cards = rows.value
+    .filter(row => row.toAdd > 0)
+    .map(row => ({ catalogCardId: row.catalogCardId, quantity: wishlistQuantity(row.missing) }))
+  if (cards.length === 0 || isSaving.value) {
     return
   }
 
   isSaving.value = true
   errorMessage.value = ''
-  const added: number[] = []
+  let changed: number[] = []
   try {
-    // The page's wishlist state can be stale (a card wished in another tab,
-    // or a failed reload that left it empty). The POST is an upsert that
-    // would overwrite such a card's quantity and note, so ask the server
-    // right before posting; if that fails, nothing is posted.
-    const { ids } = await $fetch<{ ids: number[] }>('/api/wishlist/ids')
-    const wished = new Set(ids)
-    const cards = candidates.filter(card => !wished.has(card.catalogCardId))
-    for (const card of cards) {
-      await $fetch('/api/wishlist', {
-        method: 'POST',
-        body: { catalogCardId: card.catalogCardId, quantity: wishlistQuantity(card.missing) },
-      })
-      added.push(card.catalogCardId)
-    }
-    toast.add(added.length > 0
-      ? { title: count('decks.editor.missingToWishlist.success', added.length), icon: 'i-lucide-check', color: 'success' }
+    const result = await $fetch<WishlistMissingResult>('/api/wishlist/missing', {
+      method: 'POST',
+      body: { cards, note: note.value },
+    })
+    changed = [...result.added, ...result.raised]
+    const actions = [{
+      label: t('decks.editor.missingToWishlist.openWishlist'),
+      color: 'neutral' as const,
+      variant: 'outline' as const,
+      onClick: () => navigateTo('/wishlist'),
+    }]
+    toast.add(result.copies > 0
+      ? { title: count('decks.editor.missingToWishlist.success', result.copies), icon: 'i-lucide-check', color: 'success', actions }
       // All of them were wished elsewhere since the page loaded.
-      : { title: t('decks.editor.missingToWishlist.allWished'), icon: 'i-lucide-heart' })
+      : { title: t('decks.editor.missingToWishlist.allWished'), icon: 'i-lucide-heart', actions })
     openProxy.value = false
   }
   catch (error) {
@@ -83,7 +92,7 @@ async function confirm() {
   finally {
     isSaving.value = false
     // Also when nothing was added: the page's state may have been stale.
-    emit('added', added)
+    emit('added', changed)
   }
 }
 </script>
@@ -110,7 +119,7 @@ async function confirm() {
           data-testid="missing-cards"
         >
           <li
-            v-for="card in cards"
+            v-for="card in rows"
             :key="card.catalogCardId"
             class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-3 py-1.5"
             :data-wishlisted="card.wishlisted ? '' : undefined"
@@ -124,11 +133,13 @@ async function confirm() {
                 variant="subtle"
                 color="neutral"
                 icon="i-lucide-heart"
-                :label="t('decks.editor.missingToWishlist.alreadyWished')"
+                :label="card.toAdd > 0
+                  ? t('decks.editor.missingToWishlist.raise', { from: n(card.from, 'integer'), to: n(card.to, 'integer') })
+                  : t('decks.editor.missingToWishlist.alreadyWished')"
               />
               <span
                 class="font-semibold tabular-nums"
-                :class="card.wishlisted ? 'text-muted' : 'text-warning'"
+                :class="card.toAdd > 0 ? 'text-warning' : 'text-muted'"
               >
                 {{ count('decks.editor.missingToWishlist.missingCount', card.missing) }}
               </span>
@@ -137,18 +148,27 @@ async function confirm() {
         </ul>
 
         <p
-          v-if="cards.length > 0 && toAdd.length === 0"
+          v-if="cards.length > 0 && copiesToAdd === 0"
           class="text-sm text-muted"
           role="status"
         >
           {{ t('decks.editor.missingToWishlist.allWished') }}
         </p>
-        <p
-          v-else-if="hasWishlisted"
-          class="text-xs text-muted"
-        >
-          {{ t('decks.editor.missingToWishlist.skipHint') }}
-        </p>
+        <template v-else>
+          <p
+            v-if="hasNew"
+            class="text-xs break-words text-muted"
+            data-testid="missing-note"
+          >
+            {{ t(isWishlistPublic ? 'decks.editor.missingToWishlist.noteHintPublic' : 'decks.editor.missingToWishlist.noteHint', { note }) }}
+          </p>
+          <p
+            v-if="hasWishlisted"
+            class="text-xs text-muted"
+          >
+            {{ t('decks.editor.missingToWishlist.existingHint') }}
+          </p>
+        </template>
 
         <p
           v-if="errorMessage"
@@ -163,14 +183,14 @@ async function confirm() {
             type="button"
             color="neutral"
             variant="ghost"
-            :label="toAdd.length > 0 ? t('common.cancel') : t('common.close')"
+            :label="copiesToAdd > 0 ? t('common.cancel') : t('common.close')"
             @click="() => { openProxy = false }"
           />
           <UButton
-            v-if="toAdd.length > 0"
+            v-if="copiesToAdd > 0"
             icon="i-lucide-heart"
             :loading="isSaving"
-            :label="count('decks.editor.missingToWishlist.confirm', toAdd.length)"
+            :label="count('decks.editor.missingToWishlist.confirm', copiesToAdd)"
             @click="confirm"
           />
         </div>

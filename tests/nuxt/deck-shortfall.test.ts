@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { missingCards, wishlistQuantity } from '~/utils/deck-shortfall'
+import { missingCards, wishedCopies, wishlistQuantity } from '~/utils/deck-shortfall'
 import { MAX_WISHLIST_QUANTITY } from '~~/shared/sharing'
 
 const DARK_MAGICIAN = 46986414
@@ -110,5 +110,27 @@ describe('wishlistQuantity', () => {
     expect(wishlistQuantity(0)).toBe(1)
     expect(wishlistQuantity(2)).toBe(2)
     expect(wishlistQuantity(MAX_WISHLIST_QUANTITY + 5)).toBe(MAX_WISHLIST_QUANTITY)
+  })
+})
+
+describe('wishedCopies (#241)', () => {
+  const missing = (count: number, wishlisted: boolean) =>
+    ({ catalogCardId: KURIBOH, name: 'Kuriboh', nameDe: null, missing: count, wishlisted })
+
+  it('wishes for the shortfall of a card not on the wishlist', () => {
+    expect(wishedCopies(missing(2, false))).toEqual({ from: 0, to: 2, toAdd: 2 })
+    // An entry removed since: the old quantity doesn't count.
+    expect(wishedCopies(missing(2, false), 3)).toEqual({ from: 0, to: 2, toAdd: 2 })
+  })
+
+  it('raises a lower wish and never lowers a higher one', () => {
+    expect(wishedCopies(missing(3, true), 1)).toEqual({ from: 1, to: 3, toAdd: 2 })
+    expect(wishedCopies(missing(3, true), 3)).toEqual({ from: 3, to: 3, toAdd: 0 })
+    expect(wishedCopies(missing(1, true), 4)).toEqual({ from: 4, to: 4, toAdd: 0 })
+  })
+
+  it('stays under the cap, and takes an unknown wish for one copy', () => {
+    expect(wishedCopies(missing(MAX_WISHLIST_QUANTITY + 5, true), 98)).toEqual({ from: 98, to: MAX_WISHLIST_QUANTITY, toAdd: 1 })
+    expect(wishedCopies(missing(2, true))).toEqual({ from: 1, to: 2, toAdd: 1 })
   })
 })

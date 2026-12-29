@@ -60,6 +60,7 @@ const state = vi.hoisted(() => ({
   ownedQuantities: {} as Record<string, number>,
   /** `GET /api/wishlist/ids` on load; later reloads go through `$fetch`. */
   wishlistIds: [] as number[],
+  wishlistQuantities: {} as Record<number, number>,
   collections: { items: [] as Array<{ id: string, name: string }>, allCount: 0 },
   /** `GET /api/profile`: a handle enables "Teilen". */
   profile: { handle: 'duelist' } as Record<string, unknown>,
@@ -88,7 +89,7 @@ mockNuxtImport('useFetch', () => {
       return { data: ref(state.ownedQuantities), pending: ref(false), error: ref(null), refresh: vi.fn() }
     }
     if (resolvedUrl === '/api/wishlist/ids') {
-      return { data: ref({ ids: [...state.wishlistIds] }), pending: ref(false), error: ref(null), refresh: vi.fn() }
+      return { data: ref({ ids: [...state.wishlistIds], quantities: { ...state.wishlistQuantities } }), pending: ref(false), error: ref(null), refresh: vi.fn() }
     }
     if (resolvedUrl === '/api/collections') {
       return { data: ref(state.collections), pending: ref(false), error: ref(null), refresh: vi.fn() }
@@ -163,6 +164,7 @@ afterEach(async () => {
   vi.unstubAllGlobals()
   state.ownedQuantities = {}
   state.wishlistIds = []
+  state.wishlistQuantities = {}
 })
 
 describe('deck editor', () => {
@@ -1552,7 +1554,7 @@ describe('deck editor header and row layout', () => {
       (candidate.props('items') as Array<Array<{ label: string }>>).flat().some(item => item.label === 'Umbenennen'))
     expect(menu).toBeTruthy()
     const items = (menu!.props('items') as Array<Array<{ label: string, onSelect: () => void }>>).flat()
-    expect(items.map(item => item.label)).toEqual(['Umbenennen', 'Fehlende Karten auf die Wunschliste', 'Löschen'])
+    expect(items.map(item => item.label)).toEqual(['Umbenennen', 'Löschen'])
 
     expect(component.findComponent(DecksDeckFormModal).props('open')).toBe(false)
     items[0]!.onSelect()
@@ -2074,6 +2076,8 @@ describe('deck editor wishlist and inventory (#178)', () => {
     return item!
   }
 
+  const missingButton = (component: Page) => component.find('[data-testid="missing-to-wishlist"]')
+
   const isWished = (component: Page, name: string, section: DeckSection) =>
     rowOf(component, name, section).find('[data-testid="row-wishlisted"]').exists()
 
@@ -2214,31 +2218,66 @@ describe('deck editor wishlist and inventory (#178)', () => {
     expect(modal.props('presetQuantity')).toBe(1)
   })
 
-  it('disables "Fehlende Karten auf die Wunschliste" when the deck is short of nothing', async () => {
+  it('has no missing cards button when the deck is short of nothing', async () => {
     state.source = { items: [], total: 0 }
     state.deck = deckDetail({ main: [row({ name: 'Dark Magician', section: 'main', quantity: 2, owned: 3, usedInDeck: 2 })] })
     stubFetch()
 
     const component = await mountPage()
 
-    expect(deckMenu(component).find(item => item.label === 'Fehlende Karten auf die Wunschliste')!.disabled).toBe(true)
+    expect(component.find('[data-testid="missing-to-wishlist"]').exists()).toBe(false)
+  })
+
+  it('shows the missing copies on a toolbar button, before the other actions (#241)', async () => {
+    state.source = { items: [], total: 0 }
+    state.deck = shortDeck(1)
+    stubFetch()
+
+    const component = await mountPage()
+    const labels = component.find('[data-testid="deck-toolbar"]').findAll('button').map(button => button.text())
+
+    expect(labels[labels.indexOf('Karten hinzufügen') - 1]).toBe('3 fehlende auf die Wunschliste')
+    // One place for it: no second entry in the "…" menu.
+    expect(deckMenu(component).some(item => item.label.includes('Wunschliste'))).toBe(false)
+  })
+
+  it('says so on the button once enough of every missing card is wished, and follows a row\'s toggle', async () => {
+    state.source = { items: [], total: 0 }
+    state.deck = shortDeck(1)
+    state.wishlistIds = [STARDUST, DARK_MAGICIAN]
+    state.wishlistQuantities = { [STARDUST]: 1, [DARK_MAGICIAN]: 1 }
+    stubFetch()
+
+    const component = await mountPage()
+    // One Dark Magician wished, two missing.
+    expect(missingButton(component).text()).toBe('3 fehlende auf die Wunschliste')
+
+    // Off, then on again: the toggle wishes for the shortfall.
+    menuItem(component, 'Dark Magician', 'main', 'Von der Wunschliste entfernen').onSelect()
+    await flushPromises()
+    expect(missingButton(component).text()).toBe('3 fehlende auf die Wunschliste')
+    menuItem(component, 'Dark Magician', 'main', 'Zur Wunschliste').onSelect()
+    await flushPromises()
+    expect(missingButton(component).text()).toBe('3 fehlende auf der Wunschliste')
+
+    menuItem(component, 'Stardust Dragon', 'extra', 'Von der Wunschliste entfernen').onSelect()
+    await flushPromises()
+    expect(missingButton(component).text()).toBe('3 fehlende auf die Wunschliste')
   })
 
   it('opens the missing cards dialog with the whole deck\'s shortfall and reloads the wishlist after it', async () => {
     state.source = { items: [], total: 0 }
     state.deck = shortDeck(1)
     state.wishlistIds = [STARDUST]
-    const fetchMock = stubFetch(url => Promise.resolve(url === '/api/wishlist/ids' ? { ids: [...state.wishlistIds] } : null))
+    const fetchMock = stubFetch(url => Promise.resolve(url === '/api/wishlist/ids' ? { ids: [...state.wishlistIds], quantities: { ...state.wishlistQuantities } } : null))
 
     const component = await mountPage()
-    const item = deckMenu(component).find(candidate => candidate.label === 'Fehlende Karten auf die Wunschliste')!
-    expect(item.disabled).toBe(false)
-
     const modal = component.findComponent(DecksDeckAddMissingToWishlistModal)
     expect(modal.props('open')).toBe(false)
     // Stardust Dragon was wished on load; Kuriboh is wished in another tab since.
     state.wishlistIds = [STARDUST, KURIBOH]
-    item.onSelect()
+    state.wishlistQuantities = { [STARDUST]: 4, [KURIBOH]: 1 }
+    await missingButton(component).trigger('click')
     await flushPromises()
 
     // Opening reads the wishlist again: the page's state may be stale.
@@ -2250,6 +2289,9 @@ describe('deck editor wishlist and inventory (#178)', () => {
       { catalogCardId: DARK_MAGICIAN, name: 'Dark Magician', nameDe: null, missing: 2, wishlisted: false },
       { catalogCardId: STARDUST, name: 'Stardust Dragon', nameDe: null, missing: 1, wishlisted: true },
     ])
+
+    expect(modal.props('wishedQuantities')).toEqual({ [STARDUST]: 4, [KURIBOH]: 1 })
+    expect(modal.props('deckName')).toBe((state.deck as { name: string }).name)
 
     // The dialog put Dark Magician on the wishlist: the rows follow without a reload.
     state.wishlistIds = [STARDUST, DARK_MAGICIAN]
@@ -2271,7 +2313,7 @@ describe('deck editor wishlist and inventory (#178)', () => {
 
     const component = await mountPage()
     // The reload on open is still on its way while Dark Magician is wished.
-    deckMenu(component).find(candidate => candidate.label === 'Fehlende Karten auf die Wunschliste')!.onSelect()
+    await missingButton(component).trigger('click')
     rowMenu(component, 'Dark Magician', 'main').at(-1)!.onSelect()
     await flushPromises()
     expect(isWished(component, 'Dark Magician', 'main')).toBe(true)
@@ -2290,7 +2332,7 @@ describe('deck editor wishlist and inventory (#178)', () => {
     stubFetch(url => (url === '/api/wishlist/ids' ? Promise.reject(new Error('offline')) : Promise.resolve(null)))
 
     const component = await mountPage()
-    deckMenu(component).find(candidate => candidate.label === 'Fehlende Karten auf die Wunschliste')!.onSelect()
+    await missingButton(component).trigger('click')
     await flushPromises()
 
     expect(component.findComponent(DecksDeckAddMissingToWishlistModal).props('cards')).toContainEqual(
@@ -2433,12 +2475,6 @@ describe('deck editor: physical and virtual decks (#184, ADR 0036)', () => {
     return indicator.findAll('span:not(.sr-only)').map(line => line.text())
   }
 
-  function deckMenu(component: Awaited<ReturnType<typeof mountInApp>>) {
-    const menus = component.findAllComponents(UDropdownMenu) as unknown as Array<{ props: (key: string) => unknown, find: (selector: string) => { exists: () => boolean } }>
-    const menu = menus.find(candidate => candidate.find('[aria-label="Weitere Aktionen"], [aria-label="More actions"]').exists())
-    return (menu!.props('items') as Array<Array<{ label: string, disabled?: boolean }>>).flat()
-  }
-
   it('shows owned, free and needed per row: amber when held elsewhere, red when not owned, plain otherwise', async () => {
     state.source = { items: [], total: 0 }
     state.deck = overlappingDeck()
@@ -2497,7 +2533,7 @@ describe('deck editor: physical and virtual decks (#184, ADR 0036)', () => {
 
     const component = await mountInApp(DeckEditorPage)
 
-    expect(deckMenu(component).find(item => item.label === 'Fehlende Karten auf die Wunschliste')!.disabled).toBe(false)
+    expect(component.find('[data-testid="missing-to-wishlist"]').text()).toBe('6 fehlende auf die Wunschliste')
     const modal = component.findComponent(DecksDeckAddMissingToWishlistModal)
     expect((modal.props('cards') as Array<{ name: string, missing: number }>).map(card => [card.name, card.missing])).toEqual([
       ['Dark Magician', 3],
@@ -2516,7 +2552,7 @@ describe('deck editor: physical and virtual decks (#184, ADR 0036)', () => {
 
     expect(component.findAll('[data-testid="row-availability"]')).toHaveLength(0)
     expect(component.text()).not.toMatch(/im Besitz|frei|benötigt/)
-    expect(deckMenu(component).find(item => item.label === 'Fehlende Karten auf die Wunschliste')!.disabled).toBe(true)
+    expect(component.find('[data-testid="missing-to-wishlist"]').exists()).toBe(false)
 
     const banner = component.find('[data-testid="virtual-deck-hint"]')
     expect(banner.text()).toContain('Dieses Deck ist virtuell')

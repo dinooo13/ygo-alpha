@@ -7,6 +7,16 @@
       "placeholder": "Search your wishlist...",
       "label": "Search wishlist"
     },
+    "wants": {
+      "copy": "Copy Cardmarket Wants",
+      "copied": "Copied!",
+      "toast": "Copied {count} card for Cardmarket | Copied {count} cards for Cardmarket",
+      "toastHint": "Paste the text into a wants list on Cardmarket.",
+      "tooMany": "A wants list on Cardmarket holds at most {max} entries. Split the text over several lists.",
+      "copyFailed": "Couldn't copy to the clipboard.",
+      "loadFailed": "Couldn't load the wishlist.",
+      "nothing": "There is nothing to copy here."
+    },
     "empty": {
       "title": "No cards on your wishlist yet.",
       "description": "Add cards to your wishlist from the catalog.",

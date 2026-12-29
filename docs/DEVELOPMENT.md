@@ -661,9 +661,14 @@ paginated, without notes. See
 
 `/wishlist` is a personal "cards I'm looking for" list, added from the catalog with a
 "Zur Wunschliste" toggle on each card, or from the deck editor (#178): the same toggle in each
-row's "…" menu and the card overlay, wishing for the deck's shortfall, and "Fehlende Karten auf
-die Wunschliste" in the deck's "…" menu for every missing card at once (cards already on the
-list are skipped, so their quantity and note stay). Each entry has a quantity and an optional note (e.g. "1st
+row's "…" menu and the card overlay, wishing for the deck's shortfall, and "n fehlende auf die
+Wunschliste" in the deck's toolbar for every missing card at once (#241, `POST
+/api/wishlist/missing`). New entries get the note "Benötigt für <Deck>"; a card already on the list
+keeps its note, and its quantity only goes up to the missing count, never down. "Cardmarket-Wants
+kopieren" on `/wishlist` copies every entry the search finds, over all pages, as text for
+Cardmarket's wants lists: one "<quantity> <English name>" per line (`cardmarketWantsText` in
+`shared/cardmarket.ts`; a wants list there holds at most 150 entries, and a longer copy says so).
+Each entry has a quantity and an optional note (e.g. "1st
 Edition bitte"). A profile setting ("Wunschliste öffentlich zeigen") publishes the list — with its
 notes, but never the owned-copy counts that are private inventory information — on the public
 profile page for other players to see. Each row of your own wishlist (`/wishlist`), each row and
