@@ -26,6 +26,10 @@ const examplePrompts = computed(() => EXAMPLE_PROMPT_KEYS.map(key => ({
   text: t(`assistant.index.examples.${key}`),
 })))
 
+// A question from the dashboard (#240), for the composer below. Taken before
+// the first request, so it is gone with this page if the user leaves meanwhile.
+const question = takeAssistantPrompt()
+
 const { data: status } = await useAssistantStatus()
 
 const { data: conversationsData, refresh: refreshConversations } = await useAssistantConversations()
@@ -164,10 +168,8 @@ function focusComposer() {
 onMounted(() => {
   if (status.value?.chat) {
     void refreshUsage()
-    // A question from the dashboard (#240) waits here to be sent.
-    const prompt = takeAssistantPrompt()
-    if (prompt) {
-      composer.value?.restoreDraft({ text: prompt, files: [] })
+    if (question) {
+      composer.value?.restoreDraft({ text: question, files: [] })
     }
     focusComposer()
   }

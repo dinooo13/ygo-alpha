@@ -46,7 +46,8 @@ const more = computed(() => props.missing.cards - props.missing.items.length)
               <span class="font-semibold text-default tabular-nums">{{ t('dashboard.missing.copies', { count: n(item.missing, 'integer') }) }}</span>
               <span aria-hidden="true"> · </span>{{ item.decks[0] }}
             </p>
-            <!-- All the decks, on hover, focus and tap, as on the deck page. -->
+            <!-- All the decks, on hover, focus and tap, as on the deck page. On
+                 phones it is wide enough to tap, since the row is a link too. -->
             <UPopover
               v-if="item.decks.length > 1"
               mode="hover"
@@ -56,7 +57,7 @@ const more = computed(() => props.missing.cards - props.missing.items.length)
             >
               <button
                 type="button"
-                class="tap-area relative z-10 shrink-0 rounded-sm tabular-nums underline decoration-dotted underline-offset-2"
+                class="tap-area relative z-10 shrink-0 rounded-sm tabular-nums max-lg:-mx-4 max-lg:px-4 underline decoration-dotted underline-offset-2"
                 :aria-label="t('dashboard.missing.allDecks', { decks: item.decks.join(', ') })"
               >
                 {{ t('dashboard.missing.moreDecks', { count: n(item.decks.length - 1, 'integer') }) }}
