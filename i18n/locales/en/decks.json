@@ -175,17 +175,23 @@
         "ownedFreeInDeck": "Owned: {owned} · free: {free} · in deck: {inDeck}"
       },
       "missingToWishlist": {
-        "menu": "Add missing cards to wishlist",
+        "button": "Add {count} missing to wishlist",
+        "covered": "{count} missing on wishlist",
         "title": "Add missing cards to wishlist",
         "description": "The cards you don’t have enough free copies of (Main, Extra and Side): copies you don’t own and copies that sit in your other physical decks. They go on your wishlist with the number you are missing.",
         "listLabel": "Missing cards",
         "missingCount": "{count} missing | {count} missing",
         "alreadyWished": "already on your wishlist",
-        "skipHint": "Cards already on your wishlist stay as they are.",
+        "raise": "Wishlist: {from} → {to}",
+        "existingHint": "Cards already on your wishlist keep their note. Their quantity only goes up when more are missing, never down.",
+        "note": "Needed for {name}",
+        "noteHint": "New entries get the note “{note}”.",
+        "noteHintPublic": "New entries get the note “{note}”. Your wishlist is public, so others see the note too.",
         "allWished": "Every missing card is already on your wishlist.",
         "nothingMissing": "You have enough free copies of every card this deck needs.",
-        "confirm": "Add {count} card to wishlist | Add {count} cards to wishlist",
-        "success": "Added {count} card to your wishlist | Added {count} cards to your wishlist",
+        "confirm": "Add {count} copy to wishlist | Add {count} copies to wishlist",
+        "success": "Added {count} missing copy to your wishlist | Added {count} missing copies to your wishlist",
+        "openWishlist": "Open wishlist",
         "failed": "Couldn't update the wishlist."
       }
     },

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { registerAndLogin, waitForHydration } from './helpers/auth'
-import { CARD } from './helpers/cards'
+import { CARD, CARD_EN } from './helpers/cards'
 
 test.describe('wishlist', () => {
   test('add a card from the catalog, manage it, and share it publicly', async ({ page, browser }) => {
@@ -101,6 +101,45 @@ test.describe('wishlist', () => {
     await expect(link).toHaveAttribute('target', '_blank')
     await expect(link).toHaveAttribute('rel', /noopener/)
     await expect(link).toHaveAttribute('rel', /noreferrer/)
+  })
+
+  test.describe('Cardmarket wants (#241)', () => {
+    test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
+
+    test('copies the entries the search finds with their English names', async ({ page }) => {
+      await registerAndLogin(page)
+      await page.goto('/wishlist')
+      await waitForHydration(page)
+      const button = page.getByTestId('copy-wants')
+      await expect(page.getByText('Noch keine Karten auf der Wunschliste.')).toBeVisible()
+      await expect(button).toHaveCount(0)
+
+      for (const data of [{ catalogCardId: 46986414, quantity: 3 }, { catalogCardId: 84013237, quantity: 1 }]) {
+        expect((await page.request.post('/api/wishlist', { data })).ok()).toBe(true)
+      }
+      await page.reload()
+      await waitForHydration(page)
+      const copied = () => page.evaluate(() => navigator.clipboard.readText())
+
+      // The interface and the cards are German; a quantity just changed counts.
+      await page.getByRole('button', { name: `Ein Exemplar von ${CARD.utopia} hinzufügen` }).click()
+      await expect(button).toHaveText('Cardmarket-Wants kopieren')
+      await button.click()
+      await expect(button).toHaveText('Kopiert!')
+      await expect(page.getByText('2 Karten für Cardmarket kopiert', { exact: true })).toBeVisible()
+      expect((await copied()).split('\n').sort()).toEqual([`2 ${CARD_EN.utopia}`, `3 ${CARD_EN.darkMagician}`])
+      await expect(button).toHaveText('Cardmarket-Wants kopieren')
+
+      const search = page.getByLabel('Wunschliste durchsuchen')
+      await search.fill('Dunkler')
+      await expect(page.getByText(CARD.utopia)).toHaveCount(0)
+      await button.click()
+      await expect(button).toHaveText('Kopiert!')
+      expect(await copied()).toBe(`3 ${CARD_EN.darkMagician}`)
+
+      await search.fill('gibt es nicht')
+      await expect(button).toBeDisabled()
+    })
   })
 
   // #196: bought cards go from the wishlist into the inventory and come off the wish.

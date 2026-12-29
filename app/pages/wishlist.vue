@@ -54,6 +54,13 @@ const quietRefreshes = ref(0)
 const refreshingQuietly = computed(() => quietRefreshes.value > 0)
 const updatedDuringRefresh = new Map<string, WishlistItemView>()
 
+// "Cardmarket-Wants kopieren" (#241): gone on an empty wishlist, disabled
+// when a search finds nothing. It copies what the list shows, so it follows
+// the applied search, not the typed one.
+const isLoadingList = computed(() => pending.value && !refreshingQuietly.value)
+const canCopyWants = computed(() => total.value > 0 || isLoadingList.value)
+const showCopyWants = computed(() => canCopyWants.value || debouncedSearch.value !== '')
+
 function applyUpdates(updates: Iterable<WishlistItemView>) {
   if (!data.value) {
     return
@@ -223,6 +230,12 @@ function nextPage() {
         >
           {{ t('wishlist.changeVisibility') }}
         </NuxtLink>
+        <WishlistCopyWantsButton
+          v-if="showCopyWants"
+          :q="debouncedSearch"
+          :settled="savesSettled"
+          :disabled="!canCopyWants"
+        />
       </template>
     </LayoutPageHeader>
 
@@ -235,7 +248,7 @@ function nextPage() {
     />
 
     <div
-      v-if="pending && !refreshingQuietly"
+      v-if="isLoadingList"
       class="space-y-2"
     >
       <USkeleton

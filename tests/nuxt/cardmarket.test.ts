@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cardmarketCardUrl, cardmarketSlug } from '../../shared/cardmarket'
+import { cardmarketCardUrl, cardmarketSlug, cardmarketWantsText } from '../../shared/cardmarket'
 
 // Expected slugs are Cardmarket's own card-page URLs (#185).
 const SLUGS: Array<[string, string]> = [
@@ -44,5 +44,19 @@ describe('cardmarketCardUrl', () => {
 
   it('falls back to Cardmarket\'s search when the name has no slug', () => {
     expect(cardmarketCardUrl('???', 'de')).toBe('https://www.cardmarket.com/de/YuGiOh/Products/Search?searchString=%3F%3F%3F')
+  })
+})
+
+describe('cardmarketWantsText (#241)', () => {
+  it('writes one "<quantity> <name>" per line, the name as the catalog has it', () => {
+    expect(cardmarketWantsText([
+      { quantity: 3, name: 'Black Chaos' },
+      { quantity: 1, name: 'Black Luster Soldier - Soldier of Light and Darkness' },
+      { quantity: 2, name: 'Number 39: Utopia' },
+    ])).toBe('3 Black Chaos\n1 Black Luster Soldier - Soldier of Light and Darkness\n2 Number 39: Utopia')
+  })
+
+  it('is empty without wants', () => {
+    expect(cardmarketWantsText([])).toBe('')
   })
 })

@@ -8,7 +8,7 @@ import {
 import type { DeckCover } from '~~/shared/deck-cover'
 import type { DeckSection } from '~~/shared/deck-sections'
 import type { DeckValidation, DeckWarning } from '~~/shared/rule-formats'
-import type { Visibility } from '~~/shared/sharing'
+import type { Visibility, WishlistCardStates } from '~~/shared/sharing'
 import { cardFrame } from '~~/shared/card-frame'
 import { CARD_KINDS } from '~~/shared/card-kind'
 import { UNASSIGNED_COLLECTION_ID } from '~~/shared/inventory'
@@ -16,7 +16,7 @@ import { deckBreakdownGroups } from '~~/shared/deck-breakdown'
 import { compareDeckRows } from '~~/shared/deck-order'
 import type { CardDetailPreview, CardDetailSummary } from '~/utils/card-detail'
 import { deckCountState, deckMeterFill } from '~/utils/deck-meter'
-import { missingCards, wishlistQuantity } from '~/utils/deck-shortfall'
+import { missingCards, wishedCopies, wishlistQuantity } from '~/utils/deck-shortfall'
 import { cardAvailability } from '~~/shared/deck-availability'
 import type { CardAvailabilityState, DeckHolding } from '~~/shared/deck-availability'
 
@@ -233,11 +233,17 @@ const { data: facets } = await useFetch<SearchFacets>('/api/inventory/search/fac
 
 // The catalog's toggle state (#98): the row menus, the rows' badges and the
 // card overlay show the same state.
-const { data: wishlistIds } = await useFetch<{ ids: number[] }>('/api/wishlist/ids', {
+const { data: wishlistIds } = await useFetch<WishlistCardStates>('/api/wishlist/ids', {
   headers: import.meta.server ? useRequestHeaders(['cookie']) : undefined,
-  default: () => ({ ids: [] }),
+  default: () => ({ ids: [], quantities: {} }),
 })
 const wishlist = useWishlistToggle(computed(() => wishlistIds.value?.ids ?? []))
+// Copies wished per card (#241), for the missing cards. The toggle only knows
+// whether a card is wished, so its quantities are kept up to date here.
+const wishedQuantities = ref<Record<number, number>>({})
+watch(wishlistIds, (value) => {
+  wishedQuantities.value = { ...value?.quantities }
+}, { immediate: true })
 
 // Not `refresh()`: a failed refresh resets `data` to the empty default, and
 // every card would look un-wished. A failure keeps the last known state.
@@ -248,7 +254,7 @@ let wishlistGeneration = 0
 async function reloadWishlistIds() {
   const generation = ++wishlistGeneration
   try {
-    const fresh = await $fetch<{ ids: number[] }>('/api/wishlist/ids')
+    const fresh = await $fetch<WishlistCardStates>('/api/wishlist/ids')
     if (generation === wishlistGeneration) {
       wishlistIds.value = fresh
     }
@@ -259,12 +265,20 @@ async function reloadWishlistIds() {
 }
 
 async function toggleWishlistEntry(catalogCardId: number, quantity: number) {
+  // Ignored by the toggle too; the quantity of the running one stays.
+  if (wishlist.isSaving(catalogCardId)) {
+    return
+  }
+  const wasWished = wishlist.isWishlisted(catalogCardId)
   wishlistGeneration++
   try {
     await wishlist.toggle(catalogCardId, quantity)
   }
   finally {
     wishlistGeneration++
+    if (wishlist.isWishlisted(catalogCardId) !== wasWished) {
+      wishedQuantities.value = { ...wishedQuantities.value, [catalogCardId]: wasWished ? 0 : quantity }
+    }
   }
 }
 
@@ -1081,6 +1095,8 @@ function toggleOverlayWishlist() {
 // copy held by another physical deck is missing too; a virtual deck misses
 // nothing, so the action is off (#184).
 const deckMissing = computed(() => missingCards(sections.value, id => wishlist.isWishlisted(id), isPhysical.value))
+const deckMissingCopies = computed(() => deckMissing.value.reduce((sum, card) => sum + card.missing, 0))
+const isMissingWished = computed(() => deckMissing.value.every(card => wishedCopies(card, wishedQuantities.value[card.catalogCardId]).toAdd === 0))
 const isMissingToWishlistOpen = ref(false)
 
 // The list shows the wishlist as it is now, not as it was when the page
@@ -1165,12 +1181,6 @@ async function deleteDeck() {
 // toolbar stays one short row and the title keeps its full width (#40).
 const deckMenuItems = computed(() => [
   [{ label: t('decks.menu.rename'), icon: 'i-lucide-pencil', onSelect: () => { isFormOpen.value = true } }],
-  [{
-    label: t('decks.editor.missingToWishlist.menu'),
-    icon: 'i-lucide-heart',
-    disabled: deckMissing.value.length === 0,
-    onSelect: openMissingToWishlist,
-  }],
   [{ label: t('common.delete'), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: deleteDeck }],
 ])
 
@@ -1253,6 +1263,21 @@ const loadErrorDescription = computed(() => (error.value ? apiError(error.value,
           </div>
 
           <div class="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">
+            <!-- The copies the deck is short of (#241), only while it is.
+                 Neutral like its neighbours (#198); the heart stands out
+                 until all of them are on the wishlist. A row of its own on
+                 phones, so the other actions keep their two rows. -->
+            <UButton
+              v-if="deckMissing.length > 0"
+              :icon="isMissingWished ? 'i-lucide-check' : 'i-lucide-heart'"
+              color="neutral"
+              variant="outline"
+              :label="count(isMissingWished ? 'decks.editor.missingToWishlist.covered' : 'decks.editor.missingToWishlist.button', deckMissingCopies)"
+              class="tap-target max-sm:w-full max-sm:justify-center"
+              :ui="{ leadingIcon: isMissingWished ? 'text-success' : 'text-primary' }"
+              data-testid="missing-to-wishlist"
+              @click="openMissingToWishlist"
+            />
             <!-- Mobile shortcut: the add panel lives below the deck sections. -->
             <UButton
               icon="i-lucide-plus"
@@ -1890,6 +1915,9 @@ const loadErrorDescription = computed(() => (error.value ? apiError(error.value,
       <DecksDeckAddMissingToWishlistModal
         v-model:open="isMissingToWishlistOpen"
         :cards="deckMissing"
+        :wished-quantities="wishedQuantities"
+        :deck-name="deck.name"
+        :is-wishlist-public="ownProfile?.wishlistVisibility === 'public'"
         @added="onMissingAddedToWishlist"
       />
     </template>

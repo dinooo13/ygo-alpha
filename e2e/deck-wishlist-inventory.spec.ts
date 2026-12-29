@@ -4,8 +4,8 @@ import { registerAndLogin, waitForHydration } from './helpers/auth'
 import { CARD } from './helpers/cards'
 
 // #178: the deck editor puts a deck's cards on the wishlist and into the
-// inventory (row "…" menu, card overlay footer), and the deck's "…" menu puts
-// every missing card on the wishlist at once.
+// inventory (row "…" menu, card overlay footer), and a toolbar button puts
+// every missing card on the wishlist at once (#241).
 const DARK_MAGICIAN = 46986414
 const STARDUST_DRAGON = 44508094
 const KURIBOH = 40640057
@@ -137,48 +137,64 @@ test.describe('deck editor: wishlist and inventory per card', () => {
 })
 
 test.describe('deck editor: missing cards to the wishlist', () => {
-  test('adds the missing cards with their shortfall and keeps an existing entry', async ({ page }) => {
+  test('adds the missing copies with a note, raises a lower wish and keeps a higher one', async ({ page }) => {
     await registerAndLogin(page)
     await seedInventory(page, [[DARK_MAGICIAN, 1]])
-    const deckId = await createDeck(page, 'Fehlende Karten', [
+    const deckId = await createDeck(page, 'Magier-Deck', [
       { catalog_card_id: DARK_MAGICIAN, section: 'main', quantity: 3 },
       { catalog_card_id: STARDUST_DRAGON, section: 'extra', quantity: 1 },
+      // Summed over the sections: 3 missing.
+      { catalog_card_id: KURIBOH, section: 'main', quantity: 2 },
+      { catalog_card_id: KURIBOH, section: 'side', quantity: 1 },
     ])
-    // Already wished, with its own quantity and note.
-    const wished = await page.request.post('/api/wishlist', { data: { catalogCardId: STARDUST_DRAGON, quantity: 4, note: 'Nur in Ultra Rare' } })
-    expect(wished.ok()).toBe(true)
+    // Already wished: one more than needed, one less, each with its own note or none.
+    for (const data of [
+      { catalogCardId: STARDUST_DRAGON, quantity: 4, note: 'Nur in Ultra Rare' },
+      { catalogCardId: KURIBOH, quantity: 1 },
+    ]) {
+      expect((await page.request.post('/api/wishlist', { data })).ok()).toBe(true)
+    }
 
     await page.goto(`/decks/${deckId}`)
     await waitForHydration(page)
     await expect(deckRow(page, CARD.darkMagician, 'Main Deck').getByText('Auf der Wunschliste')).toHaveCount(0)
-    await expect(deckRow(page, CARD.stardustDragon, 'Extra Deck').getByText('Auf der Wunschliste')).toBeVisible()
 
-    await page.getByRole('button', { name: 'Weitere Aktionen' }).click()
-    await page.getByRole('menuitem', { name: 'Fehlende Karten auf die Wunschliste' }).click()
+    const button = page.getByTestId('missing-to-wishlist')
+    await expect(button).toHaveText('6 fehlende auf die Wunschliste')
+    await button.click()
 
     const dialog = page.getByRole('dialog', { name: 'Fehlende Karten auf die Wunschliste' })
     const list = dialog.getByRole('list', { name: 'Fehlende Karten' })
-    await expect(list.getByRole('listitem')).toHaveCount(2)
+    await expect(list.getByRole('listitem')).toHaveCount(3)
     await expect(list.getByRole('listitem').filter({ hasText: CARD.darkMagician })).toContainText('2 fehlen')
-    const stardust = list.getByRole('listitem').filter({ hasText: CARD.stardustDragon })
-    await expect(stardust).toContainText('schon auf der Wunschliste')
-    await expect(stardust).toContainText('1 fehlt')
+    await expect(list.getByRole('listitem').filter({ hasText: CARD.stardustDragon })).toContainText('schon auf der Wunschliste')
+    await expect(list.getByRole('listitem').filter({ hasText: CARD.kuriboh })).toContainText('Wunschliste: 1 → 3')
+    await expect(dialog).toContainText('Benötigt für Magier-Deck')
 
-    await dialog.getByRole('button', { name: '1 Karte auf die Wunschliste' }).click()
+    await dialog.getByRole('button', { name: '4 Kopien auf die Wunschliste' }).click()
     await expect(dialog).toBeHidden()
-    await expect(page.getByText('1 Karte auf die Wunschliste gesetzt').first()).toBeVisible()
 
-    // The rows follow without a reload.
+    // The rows and the button follow without a reload.
     await expect(deckRow(page, CARD.darkMagician, 'Main Deck').getByText('Auf der Wunschliste')).toBeVisible()
+    await expect(button).toHaveText('6 fehlende auf der Wunschliste')
 
     const items = await wishlistItems(page)
-    expect(items).toHaveLength(2)
-    expect(items.find(item => item.catalogCardId === DARK_MAGICIAN)).toMatchObject({ quantity: 2, note: null })
+    expect(items).toHaveLength(3)
+    expect(items.find(item => item.catalogCardId === DARK_MAGICIAN)).toMatchObject({ quantity: 2, note: 'Benötigt für Magier-Deck' })
     expect(items.find(item => item.catalogCardId === STARDUST_DRAGON)).toMatchObject({ quantity: 4, note: 'Nur in Ultra Rare' })
+    expect(items.find(item => item.catalogCardId === KURIBOH)).toMatchObject({ quantity: 3, note: null })
 
-    // Now everything missing is wished: the dialog says so and offers no confirm.
-    await page.getByRole('button', { name: 'Weitere Aktionen' }).click()
-    await page.getByRole('menuitem', { name: 'Fehlende Karten auf die Wunschliste' }).click()
+    // The toast leads to the wishlist.
+    await expect(page.getByText('4 fehlende Kopien auf die Wunschliste gesetzt').first()).toBeVisible()
+    await page.getByRole('button', { name: 'Wunschliste öffnen' }).click()
+    await expect(page).toHaveURL('/wishlist')
+    await expect(page.getByLabel(`Notiz für ${CARD.darkMagician}`)).toHaveValue('Benötigt für Magier-Deck')
+
+    // Back in the deck everything missing is wished: the dialog says so and offers no confirm.
+    await page.goto(`/decks/${deckId}`)
+    await waitForHydration(page)
+    await expect(button).toHaveText('6 fehlende auf der Wunschliste')
+    await button.click()
     await expect(dialog.getByText('Alle fehlenden Karten sind schon auf der Wunschliste.')).toBeVisible()
     await expect(dialog.getByRole('button', { name: /auf die Wunschliste/ })).toHaveCount(0)
     await dialog.getByRole('button', { name: 'Schließen' }).last().click()

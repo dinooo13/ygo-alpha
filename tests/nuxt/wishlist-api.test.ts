@@ -5,16 +5,20 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import * as schema from '../../server/db/schema'
 import { addOwnedCard, validateInventoryInput } from '../../server/utils/inventory'
 import {
+  addMissingToWishlist,
   addWishlistItem,
   canViewWishlist,
   listPublicWishlist,
   listWishlist,
+  listWishlistWants,
+  MAX_WISHLIST_MISSING_CARDS,
   MAX_WISHLIST_QUANTITY,
   removeWishlistItem,
   removeWishlistItemByCard,
   updateWishlistItem,
   validateWishlistInput,
-  wishlistCardIds,
+  validateWishlistMissingInput,
+  wishlistCardStates,
 } from '../../server/utils/wishlist'
 import { seedGermanNames } from './fixtures/german-names'
 
@@ -101,6 +105,129 @@ describe('addWishlistItem', () => {
   })
 })
 
+describe('validateWishlistMissingInput', () => {
+  it('reads the cards and the note, and counts a card listed twice once', () => {
+    expect(validateWishlistMissingInput({
+      cards: [
+        { catalogCardId: CARD.darkMagician, quantity: 1 },
+        { catalogCardId: CARD.potOfGreed, quantity: 2 },
+        { catalogCardId: CARD.darkMagician, quantity: 3 },
+      ],
+      note: '  Needed for Test  ',
+    })).toEqual({
+      cards: [{ catalogCardId: CARD.darkMagician, quantity: 3 }, { catalogCardId: CARD.potOfGreed, quantity: 2 }],
+      note: 'Needed for Test',
+    })
+  })
+
+  it.each([
+    ['no cards', { cards: [] }],
+    ['cards that are no list', { cards: 'all' }],
+    ['a card without an id', { cards: [{ quantity: 1 }] }],
+    ['a quantity of 0', { cards: [{ catalogCardId: CARD.darkMagician, quantity: 0 }] }],
+    ['a quantity over the cap', { cards: [{ catalogCardId: CARD.darkMagician, quantity: MAX_WISHLIST_QUANTITY + 1 }] }],
+    ['a note that is too long', { cards: [{ catalogCardId: CARD.darkMagician }], note: 'a'.repeat(201) }],
+    ['too many cards', { cards: Array.from({ length: MAX_WISHLIST_MISSING_CARDS + 1 }, (_, i) => ({ catalogCardId: i + 1 })) }],
+  ])('rejects %s', (_, body) => {
+    expect(() => validateWishlistMissingInput(body)).toThrow(expect.objectContaining({ statusCode: 400 }))
+  })
+})
+
+describe('addMissingToWishlist (#241)', () => {
+  let db: TestDb
+
+  beforeEach(() => {
+    db = createTestDb()
+    seedUsersAndCatalog(db)
+  })
+
+  const missing = (darkMagician: number, potOfGreed: number) => ({
+    cards: [
+      { catalogCardId: CARD.darkMagician, quantity: darkMagician },
+      { catalogCardId: CARD.potOfGreed, quantity: potOfGreed },
+    ],
+    note: 'Needed for Test',
+  })
+
+  function entries(userId = 'user-a') {
+    return Object.fromEntries(listWishlist(db, userId).items.map(item => [item.catalogCardId, [item.quantity, item.note]]))
+  }
+
+  it('adds new entries with the note', () => {
+    expect(addMissingToWishlist(db, 'user-a', missing(2, 1))).toEqual({
+      added: [CARD.darkMagician, CARD.potOfGreed],
+      raised: [],
+      copies: 3,
+    })
+    expect(entries()).toEqual({ [CARD.darkMagician]: [2, 'Needed for Test'], [CARD.potOfGreed]: [1, 'Needed for Test'] })
+  })
+
+  it('raises a lower quantity, never lowers a higher one, and leaves every existing note alone', () => {
+    addWishlistItem(db, 'user-a', { catalogCardId: CARD.darkMagician, quantity: 1, note: null })
+    addWishlistItem(db, 'user-a', { catalogCardId: CARD.potOfGreed, quantity: 4, note: 'Ultra Rare only' })
+
+    expect(addMissingToWishlist(db, 'user-a', missing(3, 2))).toEqual({ added: [], raised: [CARD.darkMagician], copies: 2 })
+    expect(entries()).toEqual({ [CARD.darkMagician]: [3, null], [CARD.potOfGreed]: [4, 'Ultra Rare only'] })
+  })
+
+  it('changes nothing the second time', () => {
+    addMissingToWishlist(db, 'user-a', missing(2, 1))
+    const before = listWishlist(db, 'user-a').items
+
+    expect(addMissingToWishlist(db, 'user-a', { ...missing(2, 1), note: 'Needed for Other' })).toEqual({ added: [], raised: [], copies: 0 })
+    expect(listWishlist(db, 'user-a').items).toEqual(before)
+  })
+
+  it('never touches another user\'s wishlist', () => {
+    addWishlistItem(db, 'user-b', { catalogCardId: CARD.darkMagician, quantity: 1, note: 'Mine' })
+    addMissingToWishlist(db, 'user-a', missing(3, 1))
+    expect(entries('user-b')).toEqual({ [CARD.darkMagician]: [1, 'Mine'] })
+  })
+
+  it('changes nothing at all when one card is unknown', () => {
+    addWishlistItem(db, 'user-a', { catalogCardId: CARD.darkMagician, quantity: 1, note: null })
+    const input = { cards: [{ catalogCardId: CARD.darkMagician, quantity: 3 }, { catalogCardId: 1, quantity: 1 }], note: null }
+    expect(() => addMissingToWishlist(db, 'user-a', input)).toThrow(expect.objectContaining({ statusCode: 400 }))
+    expect(entries()).toEqual({ [CARD.darkMagician]: [1, null] })
+  })
+})
+
+describe('listWishlistWants (#241)', () => {
+  let db: TestDb
+
+  beforeEach(() => {
+    db = createTestDb()
+    seedUsersAndCatalog(db)
+    seedGermanNames(db, { [CARD.darkMagician]: 'Dunkler Magier' })
+    addWishlistItem(db, 'user-a', { catalogCardId: CARD.darkMagician, quantity: 3, note: 'x' })
+    addWishlistItem(db, 'user-a', { catalogCardId: CARD.potOfGreed, quantity: 1, note: null })
+    addWishlistItem(db, 'user-b', { catalogCardId: CARD.potOfGreed, quantity: 9, note: null })
+  })
+
+  it('lists the caller\'s entries by their English name, also in German', () => {
+    expect(listWishlistWants(db, 'user-a', { cardLocale: 'de' })).toEqual(expect.arrayContaining([
+      { quantity: 3, name: 'Dark Magician' },
+      { quantity: 1, name: 'Pot of Greed' },
+    ]))
+    expect(listWishlistWants(db, 'user-a')).toHaveLength(2)
+  })
+
+  it('keeps to the search, which finds the German name too', () => {
+    expect(listWishlistWants(db, 'user-a', { q: 'Dunkler' })).toEqual([{ quantity: 3, name: 'Dark Magician' }])
+    expect(listWishlistWants(db, 'user-a', { q: 'nothing' })).toEqual([])
+  })
+
+  it('is not cut at a page', () => {
+    const now = new Date()
+    const ids = Array.from({ length: 130 }, (_, i) => 1000 + i)
+    db.insert(schema.catalogCard).values(ids.map(id => ({ id, name: `Card ${id}`, type: 'Spell Card', desc: '', syncedAt: now }))).run()
+    for (const id of ids) {
+      addWishlistItem(db, 'user-a', { catalogCardId: id, quantity: 1, note: null })
+    }
+    expect(listWishlistWants(db, 'user-a')).toHaveLength(132)
+  })
+})
+
 describe('listWishlist / listPublicWishlist', () => {
   let db: TestDb
 
@@ -173,15 +300,15 @@ describe('removeWishlistItem / removeWishlistItemByCard', () => {
   })
 })
 
-describe('wishlistCardIds', () => {
-  it('returns exactly the caller ids', () => {
+describe('wishlistCardStates', () => {
+  it('returns exactly the caller\'s ids, with the wished copies', () => {
     const db = createTestDb()
     seedUsersAndCatalog(db)
-    addWishlistItem(db, 'user-a', validateWishlistInput({ catalogCardId: CARD.darkMagician }))
+    addWishlistItem(db, 'user-a', validateWishlistInput({ catalogCardId: CARD.darkMagician, quantity: 2 }))
     addWishlistItem(db, 'user-b', validateWishlistInput({ catalogCardId: CARD.potOfGreed }))
 
-    expect(wishlistCardIds(db, 'user-a')).toEqual([CARD.darkMagician])
-    expect(wishlistCardIds(db, 'user-b')).toEqual([CARD.potOfGreed])
+    expect(wishlistCardStates(db, 'user-a')).toEqual({ ids: [CARD.darkMagician], quantities: { [CARD.darkMagician]: 2 } })
+    expect(wishlistCardStates(db, 'user-b')).toEqual({ ids: [CARD.potOfGreed], quantities: { [CARD.potOfGreed]: 1 } })
   })
 })
 

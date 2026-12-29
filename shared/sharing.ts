@@ -199,4 +199,15 @@ export interface WishlistItemView {
 }
 
 export interface WishlistResponse { items: WishlistItemView[], total: number, page: number, pageSize: number }
+
+/** `GET /api/wishlist/ids`: the wished cards and the copies wished of each. */
+export interface WishlistCardStates { ids: number[], quantities: Record<number, number> }
+
+/** `POST /api/wishlist/missing` (#241): the cards newly wished, the ones whose quantity went up, and the copies that came on in all. */
+export interface WishlistMissingResult { added: number[], raised: number[], copies: number }
+
+/** One line of the Cardmarket export (#241); `name` is always the English one. */
+export interface WishlistWant { quantity: number, name: string }
+export interface WishlistWantsResponse { items: WishlistWant[] }
+
 export interface SharedWishlistResponse extends WishlistResponse { owner: PublicProfileSummary }

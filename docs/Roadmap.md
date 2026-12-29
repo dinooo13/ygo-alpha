@@ -354,7 +354,17 @@ inventory without the detour through the catalog.
   wished card shows "Auf der Wunschliste" on its rows.
 - [x] "Fehlende Karten auf die Wunschliste" in the deck's "…" menu: a confirm dialog lists every
   card the whole deck is short of with the missing count and puts them on the wishlist with it;
-  cards already there are marked and skipped, so their quantity and note stay.
+  cards already there are marked and skipped, so their quantity and note stay (both changed
+  in #241).
+
+Tester-Feedback Dec 2026 (#241): missing cards to the wishlist without searching for the action.
+
+- [x] "n fehlende auf die Wunschliste" sits in the deck's toolbar instead of the "…" menu, with
+  the number of missing copies; hidden when nothing is missing, and it says so once all of them
+  are wished. The dialog previews the change.
+- [x] New entries get the note "Benötigt für <Deck>". A card already on the wishlist keeps its
+  note; its quantity goes up to the missing count, never down, in one transaction on the server.
+- [x] The toast links to the wishlist.
 
 Tester-Feedback Nov 2026 (#184): card availability across decks
 ([ADR 0036](adr/0036-physical-and-virtual-decks.md)).
@@ -499,6 +509,11 @@ Tester-Feedback Dec 2026 (#196):
 - [x] "Zum Inventar" on every wishlist row: the inventory's add dialog starts at the
       wished copies, and "Von der Wunschliste abziehen" (ticked) takes the added ones off
       the wish; a met wish leaves the list, a bigger one keeps the rest.
+
+Tester-Feedback Dec 2026 (#241):
+
+- [x] "Cardmarket-Wants kopieren" on the wishlist copies every entry the search finds as text for
+      Cardmarket's wants lists ("3 Dark Magician" per line), always with the English names.
 
 ### Phase 7: Tournament Mode
 

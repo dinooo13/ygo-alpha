@@ -97,6 +97,7 @@ describe('wishlist page', () => {
     const component = await mountInApp(WishlistPage)
 
     expect(component.text()).toContain('Noch keine Karten auf der Wunschliste.')
+    expect(component.find('[data-testid="copy-wants"]').exists()).toBe(false)
   })
 
   it('lists wishlist items', async () => {
@@ -105,6 +106,7 @@ describe('wishlist page', () => {
     const component = await mountInApp(WishlistPage)
 
     expect(component.text()).toContain('Kuriboh')
+    expect(component.find('[data-testid="copy-wants"]').attributes('disabled')).toBeUndefined()
   })
 
   it('marks a card YGOPRODeck no longer lists, and only that one (ADR 0019)', async () => {

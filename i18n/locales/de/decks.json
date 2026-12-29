@@ -175,17 +175,23 @@
         "ownedFreeInDeck": "Besitz: {owned} · frei: {free} · im Deck: {inDeck}"
       },
       "missingToWishlist": {
-        "menu": "Fehlende Karten auf die Wunschliste",
+        "button": "{count} fehlende auf die Wunschliste",
+        "covered": "{count} fehlende auf der Wunschliste",
         "title": "Fehlende Karten auf die Wunschliste",
         "description": "Die Karten, von denen du nicht genug freie Kopien hast (Main, Extra und Side): Kopien, die du nicht besitzt, und Kopien, die in deinen anderen physischen Decks stecken. Sie kommen mit der fehlenden Anzahl auf die Wunschliste.",
         "listLabel": "Fehlende Karten",
         "missingCount": "{count} fehlt | {count} fehlen",
         "alreadyWished": "schon auf der Wunschliste",
-        "skipHint": "Karten, die schon auf der Wunschliste stehen, bleiben, wie sie sind.",
+        "raise": "Wunschliste: {from} → {to}",
+        "existingHint": "Karten, die schon auf der Wunschliste stehen, behalten ihre Notiz. Ihre Anzahl steigt nur, wenn mehr fehlen, und sinkt nie.",
+        "note": "Benötigt für {name}",
+        "noteHint": "Neue Einträge bekommen die Notiz „{note}“.",
+        "noteHintPublic": "Neue Einträge bekommen die Notiz „{note}“. Deine Wunschliste ist öffentlich, andere sehen die Notiz also auch.",
         "allWished": "Alle fehlenden Karten sind schon auf der Wunschliste.",
         "nothingMissing": "Du hast von jeder Karte dieses Decks genug freie Kopien.",
-        "confirm": "{count} Karte auf die Wunschliste | {count} Karten auf die Wunschliste",
-        "success": "{count} Karte auf die Wunschliste gesetzt | {count} Karten auf die Wunschliste gesetzt",
+        "confirm": "{count} Kopie auf die Wunschliste | {count} Kopien auf die Wunschliste",
+        "success": "{count} fehlende Kopie auf die Wunschliste gesetzt | {count} fehlende Kopien auf die Wunschliste gesetzt",
+        "openWishlist": "Wunschliste öffnen",
         "failed": "Die Wunschliste konnte nicht aktualisiert werden."
       }
     },
