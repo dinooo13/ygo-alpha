@@ -322,6 +322,15 @@ describe('assistant start page (#203)', () => {
 
   const PHOTO = 'data:image/jpeg;base64,AAA'
 
+  it('puts a question from the dashboard into the composer once, and doesn\'t send it (#240)', async () => {
+    const { created } = stubServer()
+    await askAssistant('Was fehlt mir für mein Deck?')
+    expect(navigateToMock).toHaveBeenCalledWith('/assistant?new=1')
+    expect(field(await mountStart()).element.value).toBe('Was fehlt mir für mein Deck?')
+    expect(created()).toBe(0)
+    expect(field(await mountStart()).element.value).toBe('')
+  })
+
   it('shows the composer and three examples, and no list for a new account', async () => {
     const server = stubServer()
     const component = await mountStart()

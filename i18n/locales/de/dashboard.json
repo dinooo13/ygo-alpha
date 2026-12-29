@@ -11,22 +11,86 @@
       "inventory": {
         "title": "Inventar",
         "count": "{count} Karte im Bestand | {count} Karten im Bestand",
-        "cta": "Karten erfassen"
+        "cta": "Karten erfassen",
+        "value": "Trendwert"
       },
       "decks": {
         "title": "Decks",
         "count": "{count} angelegtes Deck | {count} angelegte Decks",
-        "cta": "Deck anlegen"
+        "cta": "Deck anlegen",
+        "legal": "{count} legal | {count} legal",
+        "incomplete": "{count} unvollständig | {count} unvollständig",
+        "none": "Noch keine Decks"
       },
       "tournaments": {
         "title": "Turniere",
         "count": "{count} Turnier | {count} Turniere",
-        "cta": "Turnier anlegen"
+        "cta": "Turnier anlegen",
+        "none": "Keine anstehenden Turniere",
+        "registration": "Anmeldung läuft",
+        "round": "Runde {current} von {planned}",
+        "roundOpen": "Runde {current}",
+        "deck": "mit {deck}"
       }
     },
     "hero": {
       "greeting": "Willkommen zurück, {name}",
       "greetingNoName": "Willkommen zurück"
+    },
+    "error": "Die Übersicht konnte nicht geladen werden.",
+    "noPrice": "—",
+    "decks": {
+      "title": "Zuletzt bearbeitete Decks",
+      "link": "Alle anzeigen",
+      "owned": "{owned}/{total} im Besitz",
+      "ready": "Bereit",
+      "empty": {
+        "title": "Noch keine Decks",
+        "description": "Deine zuletzt bearbeiteten Decks erscheinen hier, mit Format und fehlenden Karten."
+      }
+    },
+    "missing": {
+      "title": "Fehlende Karten",
+      "link": "Wunschliste",
+      "total": "{count} Kopie fehlt deinen physischen Decks | {count} Kopien fehlen deinen physischen Decks",
+      "copies": "×{count}",
+      "decks": "{name} +{more}",
+      "more": "und {count} weitere Karte | und {count} weitere Karten",
+      "wish": "{name} auf die Wunschliste setzen (×{count})",
+      "unwish": "{name} von der Wunschliste entfernen",
+      "complete": {
+        "title": "Alle Decks vollständig!",
+        "description": "Für jedes physische Deck hast du genug freie Kopien."
+      },
+      "empty": {
+        "title": "Nichts fehlt",
+        "description": "Sobald in einem physischen Deck Karten sind, siehst du hier, welche dir fehlen."
+      }
+    },
+    "topCards": {
+      "title": "Wertvollste Karten",
+      "link": "Zum Inventar",
+      "empty": {
+        "title": "Noch keine Karten",
+        "description": "Deine wertvollsten Karten erscheinen hier, mit ihrem Trendpreis."
+      },
+      "unpriced": {
+        "title": "Keine Preise",
+        "description": "Einen Preis gibt es für Karten mit Set-Code. Du trägst ihn im Inventar bei den Kopien ein."
+      }
+    },
+    "assistant": {
+      "title": "Assistent fragen",
+      "label": "Frage an den Assistenten",
+      "placeholder": "Frag den Assistenten…",
+      "submit": "Frage in einen neuen Chat übernehmen",
+      "chips": {
+        "missing": "Was fehlt mir für mein Deck?",
+        "legality": "Sind meine Decks legal?",
+        "build": "Baue mir ein Deck aus meinen Karten",
+        "starter": "Welche Karten passen in ein Anfängerdeck?",
+        "formats": "Welche Formate gibt es?"
+      }
     }
   }
 }

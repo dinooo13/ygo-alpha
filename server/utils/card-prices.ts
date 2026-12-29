@@ -76,6 +76,27 @@ export function loadStackPrices(db: Db, userId: string, ids?: string[]): Map<str
     : { cents: lowestCents, from: products > 1 || picked !== null }]))
 }
 
+/**
+ * What one copy of a card costs at least, whatever the printing: the lowest
+ * trend price of all its products, for cards the user doesn't own (#240,
+ * ADR 0050). Cards without a price are left out.
+ */
+export function loadLowestCardPrices(db: Db, cardIds: number[]): Map<number, CardPrice> {
+  const { cardId, productId } = cardmarketCandidate
+  const rows = db
+    .select({
+      cardId,
+      cents: sql<number>`min(${cardmarketPrice.trendCents})`,
+      products: sql<number>`count(DISTINCT ${productId})`,
+    })
+    .from(cardmarketCandidate)
+    .innerJoin(cardmarketPrice, eq(cardmarketPrice.productId, productId))
+    .where(inArray(cardId, cardIds))
+    .groupBy(cardId)
+    .all()
+  return new Map(rows.map(({ cardId, cents, products }) => [cardId, { cents, from: products > 1 }]))
+}
+
 export interface CardPrinting {
   catalogCardId: number
   setCode: string | null
@@ -165,8 +186,7 @@ export interface InventoryValue {
 }
 
 /** What a user's inventory and each collection with copies in it are worth, counting every copy. */
-export function loadInventoryValue(db: Db, userId: string): InventoryValue {
-  const prices = loadStackPrices(db, userId)
+export function loadInventoryValue(db: Db, userId: string, prices = loadStackPrices(db, userId)): InventoryValue {
   const none = (): CopiesValue => ({ cents: 0, from: false, unpriced: 0 })
   const all = none()
   const byCollection = new Map<string | null, CopiesValue>()

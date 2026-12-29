@@ -164,6 +164,11 @@ function focusComposer() {
 onMounted(() => {
   if (status.value?.chat) {
     void refreshUsage()
+    // A question from the dashboard (#240) waits here to be sent.
+    const prompt = takeAssistantPrompt()
+    if (prompt) {
+      composer.value?.restoreDraft({ text: prompt, files: [] })
+    }
     focusComposer()
   }
 })
