@@ -73,4 +73,7 @@ to edit, and perhaps to import into another installation, "as .csv or maybe
 - Changing a line's set code, rarity, artwork, product or collection in the file
   makes it another entry. The import adds it and leaves the old one; the preview
   says how many entries aren't in the file.
+- If the user picked or dropped such an artwork between the backup and the
+  sync, or imports only a part of the file, a line can be taken for a new entry
+  or for the one of the other artwork. The preview shows that.
 - The import runs in the request and blocks the server while it does.

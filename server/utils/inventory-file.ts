@@ -339,20 +339,23 @@ export function planInventoryImport(db: Db, userId: string, text: string): Inven
     }
     const renumbered = catalogCardId !== fileId
     // The old card's standard artwork has the old number.
-    const artworkId = fileArtworkId ?? (renumbered && artworkPicked.has(fileId) && otherArtworks.includes(fileId) ? fileId : null)
+    const oldArtworkId = renumbered && fileArtworkId === null && otherArtworks.includes(fileId) ? fileId : null
+    const artworkId = fileArtworkId ?? (artworkPicked.has(fileId) ? oldArtworkId : null)
     const today: OwnedCardTuple = {
       ...asInFile,
       catalogCardId,
       setCode: listedSetCode ?? asInFile.setCode,
       artworkId: artworkId === standardArtwork ? null : artworkId,
     }
+    // The user can have told the artworks apart only after the file was made.
+    const readings = [today, ...oldArtworkId !== null ? [{ ...today, artworkId: oldArtworkId }] : []]
     // An entry can hold a number, a set code or an artwork the way the catalog
     // had it before, and the sync drops a set code the new card doesn't have.
     // Then the file means that entry, and not a second one.
     const tuple = [
       asInFile,
-      today,
-      ...renumbered && listedSetCode === undefined ? [{ ...today, setCode: null, productId: null }] : [],
+      ...readings,
+      ...renumbered && listedSetCode === undefined ? readings.map(reading => ({ ...reading, setCode: null, productId: null })) : [],
     ].find(candidate => owned.has(tupleKey(candidate))) ?? today
 
     const key = tupleKey(tuple)
@@ -417,17 +420,20 @@ export function planInventoryImport(db: Db, userId: string, text: string): Inven
     ])),
   ])).digest('hex')
 
-  const shown = ({ line, tuple, collection, quantity }: PlannedEntry): ImportEntry => ({
-    line,
-    ...cards.get(tuple.catalogCardId)!,
-    setCode: tuple.setCode,
-    rarity: tuple.rarity,
-    // Counted like everywhere else: the standard artwork is number 1.
-    artworkNumber: (artworks.get(tuple.catalogCardId)?.indexOf(tuple.artworkId ?? 0) ?? -1) + 1 || null,
-    productId: tuple.productId,
-    collection,
-    quantity,
-  })
+  const shown = ({ line, tuple, collection, quantity }: PlannedEntry): ImportEntry => {
+    // The standard artwork is number 1 and isn't named.
+    const artwork = artworks.get(tuple.catalogCardId)?.indexOf(tuple.artworkId ?? 0) ?? -1
+    return {
+      line,
+      ...cards.get(tuple.catalogCardId)!,
+      setCode: tuple.setCode,
+      rarity: tuple.rarity,
+      artworkNumber: artwork > 0 ? artwork + 1 : null,
+      productId: tuple.productId,
+      collection,
+      quantity,
+    }
+  }
   const shownDifference = (entry: PlannedEntry): ImportDifference => {
     const ownedNote = entry.existing!.note
     return {

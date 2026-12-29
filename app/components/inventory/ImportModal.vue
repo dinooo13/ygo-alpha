@@ -50,12 +50,12 @@ async function onFile(event: Event) {
   }
   reset()
   fileName.value = file.name
+  const current = session
   try {
     if (file.size > INVENTORY_IMPORT_MAX_BYTES) {
       errorMessage.value = t('inventory.import.fileTooLarge')
       return
     }
-    const current = session
     const content = await readTextFile(file)
     if (current === session) {
       text = content
@@ -63,7 +63,9 @@ async function onFile(event: Event) {
     }
   }
   catch {
-    errorMessage.value = t('inventory.import.fileUnreadable')
+    if (current === session) {
+      errorMessage.value = t('inventory.import.fileUnreadable')
+    }
   }
   finally {
     // The same file can be picked again after it was corrected.
@@ -190,6 +192,13 @@ const remarkLists = computed(() => preview.value
           :aria-label="t('inventory.import.file')"
           @change="onFile"
         >
+
+        <p
+          role="status"
+          class="sr-only"
+        >
+          {{ preview ? t('inventory.import.reviewDescription', { name: fileName }) : '' }}
+        </p>
 
         <p
           v-if="errorMessage"

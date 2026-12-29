@@ -220,9 +220,9 @@
         "summary": "{count} entry differs from the file. | {count} entries differ from the file.",
         "quantity": "Quantity {from} → {to}",
         "note": {
-          "added": "note gets added",
-          "replaced": "note gets replaced",
-          "removed": "note gets removed"
+          "added": "Note gets added",
+          "replaced": "Note gets replaced",
+          "removed": "Note gets removed"
         },
         "update": "Take the quantity and note from the file",
         "updateHint": "Otherwise these entries stay as they are."
