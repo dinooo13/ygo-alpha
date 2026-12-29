@@ -185,6 +185,70 @@
         "colorful": "Colour variants",
         "other": "Other"
       }
+    },
+    "backup": {
+      "menu": "More actions",
+      "export": "Export whole inventory (CSV)",
+      "import": "Import inventory (CSV)",
+      "exported": "Downloaded {name}",
+      "exportFailed": "The inventory could not be exported."
+    },
+    "import": {
+      "title": "Import inventory",
+      "description": "Pick a CSV file from the export. You see what will change first; an import never deletes anything.",
+      "reviewDescription": "{name} has been checked but not imported yet.",
+      "file": "CSV file",
+      "pick": "Pick a file",
+      "pickOther": "Other file",
+      "fileTooLarge": "This file is too large. Up to 5 MB are possible.",
+      "fileUnreadable": "The file could not be read.",
+      "checkFailed": "The file could not be checked.",
+      "failed": "The inventory could not be imported.",
+      "success": "Imported {count} entry | Imported {count} entries",
+      "submit": "Import {count} entry | Import {count} entries",
+      "nothing": "Nothing to import",
+      "more": "… and {count} more",
+      "line": "Line {line}: {text}",
+      "added": {
+        "title": "New in your inventory",
+        "summary": "{entries} with {copies}",
+        "none": "The file has no new entries."
+      },
+      "newCollections": "This collection will be created: {names} | These collections will be created: {names}",
+      "different": {
+        "title": "Already there, but different",
+        "summary": "{count} entry differs from the file. | {count} entries differ from the file.",
+        "quantity": "Quantity {from} → {to}",
+        "note": {
+          "added": "note gets added",
+          "replaced": "note gets replaced",
+          "removed": "note gets removed"
+        },
+        "update": "Take the quantity and note from the file",
+        "updateHint": "Otherwise these entries stay as they are."
+      },
+      "same": "{count} entry is already there exactly like this. | {count} entries are already there exactly like this.",
+      "notInFile": "{count} entry in your inventory is not in the file and stays. | {count} entries in your inventory are not in the file and stay.",
+      "problem": {
+        "title": "{count} line will not be imported | {count} lines will not be imported",
+        "too_many_cells": "The line has more fields than the header.",
+        "card_id_invalid": "“{value}” is not a card number (card_id).",
+        "card_unknown": "The catalog has no card {value}.",
+        "set_code_invalid": "“{value}” is not a set code.",
+        "rarity_unknown": "We don't know the rarity “{value}”.",
+        "artwork_invalid": "“{value}” is not an artwork number.",
+        "product_invalid": "“{value}” is not a Cardmarket product number.",
+        "collection_too_long": "The collection name “{value}…” is too long.",
+        "quantity_invalid": "The quantity “{value}” is not valid."
+      },
+      "notice": {
+        "title": "{count} note | {count} notes",
+        "card_renumbered": "The card now has the number {value}.",
+        "set_code_unlisted": "The catalog doesn't list the set code {value} for this card. It is imported anyway.",
+        "artwork_unlisted": "The catalog doesn't list the artwork {value} for this card. Until it does, you see the standard artwork.",
+        "quantity_large": "{value} copies are unusually many.",
+        "same_entry": "Same entry as on line {value}. The copies are added up."
+      }
     }
   }
 }

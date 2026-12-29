@@ -7,9 +7,10 @@
 // Only lookups alias (the card detail, quick entry, the inventory's card
 // picker). Writes (inventory, decks, wishlist) take canonical card ids.
 
-import { eq } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import type { useDb } from '../db'
 import { catalogCard, catalogCardImage } from '../db/schema'
+import { chunkRows } from './catalog-sync'
 
 type Db = ReturnType<typeof useDb>
 
@@ -57,4 +58,34 @@ export function resolvePasscode(db: Db, passcode: number): number | null {
     return null
   }
   return row.retiredAt !== null && row.replacedById !== null ? row.replacedById : row.id
+}
+
+const ID_CHUNK_SIZE = 500
+
+/** `resolvePasscode` for many passcodes at once; unknown ones are not in the map. */
+export function resolvePasscodes(db: Db, passcodes: number[]): Map<number, number> {
+  const loadCards = (ids: number[]) => chunkRows(ids, ID_CHUNK_SIZE).flatMap(chunk => db
+    .select({ id: catalogCard.id, retiredAt: catalogCard.retiredAt, replacedById: catalogCard.replacedById })
+    .from(catalogCard)
+    .where(inArray(catalogCard.id, chunk))
+    .all())
+
+  const cards = new Map(loadCards(passcodes).map(row => [row.id, row]))
+  const artworkCards = new Map(chunkRows(passcodes.filter(id => !cards.has(id)), ID_CHUNK_SIZE).flatMap(chunk => db
+    .select({ id: catalogCardImage.id, cardId: catalogCardImage.cardId })
+    .from(catalogCardImage)
+    .where(inArray(catalogCardImage.id, chunk))
+    .all()).map(image => [image.id, image.cardId]))
+  for (const row of loadCards([...new Set(artworkCards.values())])) {
+    cards.set(row.id, row)
+  }
+
+  const resolved = new Map<number, number>()
+  for (const passcode of passcodes) {
+    const row = cards.get(artworkCards.get(passcode) ?? passcode)
+    if (row) {
+      resolved.set(passcode, row.retiredAt !== null && row.replacedById !== null ? row.replacedById : row.id)
+    }
+  }
+  return resolved
 }

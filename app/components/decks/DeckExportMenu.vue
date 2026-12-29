@@ -8,6 +8,7 @@
 import { deckPasscodes, deckRecipeRows, encodeOmegaCode, encodeRecipe, encodeYdk, encodeYdke, isPasscode, ydkFileName } from '~~/shared/decklist'
 import type { ExportCardRow } from '~~/shared/decklist'
 import type { DeckSection } from '~~/shared/deck-sections'
+import { downloadBlob } from '~/utils/text-file'
 
 const props = defineProps<{
   name: string
@@ -41,13 +42,9 @@ async function copy(text: string, copiedKey: string) {
 
 function downloadYdk() {
   const { passcodes, skipped } = deckPasscodes(props.sections)
-  const url = URL.createObjectURL(new Blob([encodeYdk(passcodes)], { type: 'text/plain;charset=utf-8' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = ydkFileName(props.name)
-  link.click()
-  URL.revokeObjectURL(url)
-  toast.add({ title: t('decks.export.toast.downloaded', { name: link.download }), color: 'success' })
+  const name = ydkFileName(props.name)
+  downloadBlob(new Blob([encodeYdk(passcodes)], { type: 'text/plain;charset=utf-8' }), name)
+  toast.add({ title: t('decks.export.toast.downloaded', { name }), color: 'success' })
   notifySkipped(skipped)
 }
 

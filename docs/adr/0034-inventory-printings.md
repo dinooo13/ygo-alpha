@@ -11,7 +11,8 @@ Language, condition and edition stay out, as 0017 decided. Changes the key of
 `catalog_printing` from [0001](0001-card-catalog-data-model.md).
 
 Extended by [0041](0041-artwork-of-owned-copies.md): the artwork is part of a
-stack's identity too.
+stack's identity too. An import of a backup may bring a set code the catalog
+doesn't list ([0048](0048-inventory-backup-file.md)).
 
 ## Context
 

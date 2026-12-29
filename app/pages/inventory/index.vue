@@ -765,6 +765,10 @@ async function deleteSelection() {
           :label="t('inventory.actions.addCard')"
           @click="() => { isPickerOpen = true }"
         />
+        <InventoryBackupMenu
+          :empty="allCardsCount === 0"
+          @imported="onMoved"
+        />
       </template>
     </LayoutPageHeader>
 
