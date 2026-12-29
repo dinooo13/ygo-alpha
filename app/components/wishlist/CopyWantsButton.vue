@@ -35,7 +35,9 @@ let timer: ReturnType<typeof setTimeout> | undefined
  */
 async function writeWhenReady(text: Promise<string>) {
   if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) {
-    await navigator.clipboard.writeText(await text)
+    // First, so a missing `clipboard` (plain http) can't leave the promise unhandled.
+    const value = await text
+    await navigator.clipboard.writeText(value)
     return
   }
   const blob = text.then(value => new Blob([value], { type: 'text/plain' }))

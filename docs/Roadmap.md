@@ -362,7 +362,7 @@ Tester-Feedback Dec 2026 (#241): missing cards to the wishlist without searching
 - [x] "n fehlende auf die Wunschliste" sits in the deck's toolbar instead of the "…" menu, with
   the number of missing copies; hidden when nothing is missing, and it says so once all of them
   are wished. The dialog previews the change.
-- [x] New entries get the note "Benötigt für <Deck>". A card already on the wishlist keeps its
+- [x] New entries get the note `Benötigt für <Deck>`. A card already on the wishlist keeps its
   note; its quantity goes up to the missing count, never down, in one transaction on the server.
 - [x] The toast links to the wishlist.
 

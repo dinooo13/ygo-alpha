@@ -663,10 +663,10 @@ paginated, without notes. See
 "Zur Wunschliste" toggle on each card, or from the deck editor (#178): the same toggle in each
 row's "…" menu and the card overlay, wishing for the deck's shortfall, and "n fehlende auf die
 Wunschliste" in the deck's toolbar for every missing card at once (#241, `POST
-/api/wishlist/missing`). New entries get the note "Benötigt für <Deck>"; a card already on the list
+/api/wishlist/missing`). New entries get the note `Benötigt für <Deck>`; a card already on the list
 keeps its note, and its quantity only goes up to the missing count, never down. "Cardmarket-Wants
 kopieren" on `/wishlist` copies every entry the search finds, over all pages, as text for
-Cardmarket's wants lists: one "<quantity> <English name>" per line (`cardmarketWantsText` in
+Cardmarket's wants lists: one `<quantity> <English name>` per line (`cardmarketWantsText` in
 `shared/cardmarket.ts`; a wants list there holds at most 150 entries, and a longer copy says so).
 Each entry has a quantity and an optional note (e.g. "1st
 Edition bitte"). A profile setting ("Wunschliste öffentlich zeigen") publishes the list — with its

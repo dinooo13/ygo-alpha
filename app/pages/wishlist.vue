@@ -58,8 +58,8 @@ const updatedDuringRefresh = new Map<string, WishlistItemView>()
 // when a search finds nothing. It copies what the list shows, so it follows
 // the applied search, not the typed one.
 const isLoadingList = computed(() => pending.value && !refreshingQuietly.value)
-const canCopyWants = computed(() => total.value > 0 || isLoadingList.value)
-const showCopyWants = computed(() => canCopyWants.value || debouncedSearch.value !== '')
+const canCopyWants = computed(() => total.value > 0)
+const showCopyWants = computed(() => canCopyWants.value || isLoadingList.value || debouncedSearch.value !== '')
 
 function applyUpdates(updates: Iterable<WishlistItemView>) {
   if (!data.value) {
