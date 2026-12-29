@@ -33,9 +33,9 @@ const name = computed(() => cardName(props.card))
       >
         {{ name }}
       </NuxtLink>
-      <p class="truncate text-xs text-muted">
+      <div class="text-xs text-muted">
         <slot />
-      </p>
+      </div>
     </div>
     <span
       v-if="price !== undefined"

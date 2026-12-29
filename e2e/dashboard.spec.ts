@@ -29,7 +29,9 @@ test('missing cards agree with the deck page and go to the wishlist', async ({ p
   await page.goto('/')
   await waitForHydration(page)
   // Both decks play the same three copies: three more serve both.
-  await expect(missingRow(page, CARD.darkMagician)).toContainText(/×3 · Deck [AB] \+1/)
+  await expect(missingRow(page, CARD.darkMagician)).toContainText(/×3 · Deck [AB]/)
+  await missingRow(page, CARD.darkMagician).getByRole('button', { name: 'In den Decks:' }).focus()
+  await expect(page.getByRole('listitem').filter({ hasText: /^Deck [AB]$/ })).toHaveCount(2)
   await expect(missingRow(page, CARD.kuriboh)).toContainText('×2 · Deck B')
   await expect(page.getByText('5 Kopien fehlen deinen physischen Decks')).toBeVisible()
   const deckRow = page.getByTestId('dashboard-deck').filter({ hasText: 'Deck B' })

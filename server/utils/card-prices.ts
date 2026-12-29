@@ -90,9 +90,10 @@ export function loadLowestCardPrices(db: Db, cardIds: number[]): Map<number, Car
       products: sql<number>`count(DISTINCT ${productId})`,
     })
     .from(cardmarketCandidate)
-    .innerJoin(cardmarketPrice, eq(cardmarketPrice.productId, productId))
+    .leftJoin(cardmarketPrice, eq(cardmarketPrice.productId, productId))
     .where(inArray(cardId, cardIds))
     .groupBy(cardId)
+    .having(sql`min(${cardmarketPrice.trendCents}) IS NOT NULL`)
     .all()
   return new Map(rows.map(({ cardId, cents, products }) => [cardId, { cents, from: products > 1 }]))
 }

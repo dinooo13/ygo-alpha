@@ -25,7 +25,7 @@ says it for one deck or one card, so the dashboard must not say it differently.
    So over all physical decks a card's shortage is what they need together, minus
    what is owned, at least 0. For a card only one deck plays, that is the number
    of the deck page; else it is never below any one deck's. The list names the
-   decks, so a larger number explains itself. "+" wishes for this number.
+   decks ("+1" opens all of them), so a larger number explains itself. "+" wishes for this number.
    Nothing is allocated here either.
 3. **A deck row says what the deck list says**, with the same numbers and pills
    (`useDeckStatus`). "Ready" is new and means complete *and* legal in a format.
@@ -58,6 +58,9 @@ says it for one deck or one card, so the dashboard must not say it differently.
 
 - The legality of every deck is worked out on each visit, as the deck list does
   for its page.
+- If the browser has to load the page anew on the way to the chat, as after a
+  deploy, the question is lost and has to be typed again. A copy in the
+  browser's storage isn't worth it for one line.
 - The numbers are as old as the page. A card put on the wishlist here shows at
   once; the rest changes with the next visit.
 - Tournaments have no date ([0008](0008-tournament-model.md)), so the card shows

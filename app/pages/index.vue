@@ -195,7 +195,7 @@ const cards = computed<OnboardingCard[]>(() => [
 
     <div
       v-if="dashboard"
-      class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+      class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
     >
       <article
         v-for="card in cards"
@@ -265,11 +265,11 @@ const cards = computed<OnboardingCard[]>(() => [
             />
             <p
               v-if="tournament"
-              class="min-w-0"
+              class="min-w-0 wrap-anywhere"
             >
               <NuxtLink
                 :to="`/tournaments/${tournament.id}`"
-                class="tap-area relative z-10 rounded-sm break-words text-default hover:text-primary hover:underline"
+                class="tap-area relative z-10 rounded-sm text-default hover:text-primary hover:underline"
               >{{ tournament.name }}</NuxtLink>
               <template v-if="tournament.deckName">
                 {{ ` ${t('dashboard.cards.tournaments.deck', { deck: tournament.deckName })}` }}

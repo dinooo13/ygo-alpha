@@ -28,6 +28,5 @@ withDefaults(defineProps<{
     <p class="mt-1 max-w-xs text-sm text-pretty text-muted">
       {{ description }}
     </p>
-    <slot />
   </div>
 </template>

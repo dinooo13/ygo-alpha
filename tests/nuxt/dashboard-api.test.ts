@@ -26,16 +26,20 @@ function createDb() {
     id, name: `Card ${id}`, type: 'Effect Monster', desc: '', syncedAt: now,
   }))).run()
   // DM: 9.00 or 2.50 €. Kuriboh: 0.05 €. Raigeki: a product without a price.
+  // Greed: 1.00 €, and a second product without a price.
   db.insert(schema.cardmarketCandidate).values([
     { cardId: DM, setCode: 'A-001', rarity: 'ur', productId: 10 },
     { cardId: DM, setCode: 'B-001', rarity: 'c', productId: 11 },
     { cardId: KURIBOH, setCode: 'A-002', rarity: 'c', productId: 20 },
     { cardId: RAIGEKI, setCode: 'A-003', rarity: 'ur', productId: 30 },
+    { cardId: GREED, setCode: 'A-005', rarity: 'r', productId: 50 },
+    { cardId: GREED, setCode: 'A-005', rarity: 'r', productId: 51 },
   ]).run()
   db.insert(schema.cardmarketPrice).values([
     { productId: 10, trendCents: 900 },
     { productId: 11, trendCents: 250 },
     { productId: 20, trendCents: 5 },
+    { productId: 50, trendCents: 100 },
   ]).run()
   db.insert(schema.cardPriceUpdate).values({ startedAt: now, status: 'success', priceDate: '2026-12-01' }).run()
   return db
@@ -156,6 +160,14 @@ describe('the dashboard', () => {
         { catalogCardId: RAIGEKI, price: null, wishlisted: true },
         { catalogCardId: VEILER, price: null, wishlisted: false },
       ])
+    })
+
+    it('has the price the card has in the inventory when one of its products has none', () => {
+      own(GREED, 1, { setCode: 'A-005', rarity: 'r' })
+      build('Deck', [[GREED, 3]])
+      const { missing, topCards } = load()
+      expect(missing.items[0]!.price).toEqual({ cents: 100, from: true })
+      expect(topCards[0]!.price).toEqual(missing.items[0]!.price)
     })
   })
 
