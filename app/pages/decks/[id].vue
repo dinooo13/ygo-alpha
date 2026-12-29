@@ -1431,7 +1431,7 @@ const loadErrorDescription = computed(() => (error.value ? apiError(error.value,
               <li
                 v-for="row in sections[section]"
                 :key="`${section}-${row.catalogCardId}`"
-                class="group relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-2 @lg:grid-cols-[auto_minmax(0,1fr)_auto_auto]"
+                class="group relative grid grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[auto_1fr] items-center gap-x-3 gap-y-2 px-4 py-2 @lg:grid-cols-[auto_minmax(0,1fr)_auto_auto] @lg:grid-rows-none"
                 :class="issueCardIds.has(row.catalogCardId) ? 'bg-error/10' : undefined"
                 :data-issue="issueCardIds.has(row.catalogCardId) ? '' : undefined"
                 :data-frame="cardFrame(row)?.frame"
@@ -1447,6 +1447,7 @@ const loadErrorDescription = computed(() => (error.value ? apiError(error.value,
                   :src="row.imageSmall"
                   :src-de="row.imageDe"
                   :alt="cardName(row)"
+                  narrow="down"
                   class="row-span-2 self-start @lg:row-span-1 @lg:self-center"
                 />
 
@@ -1560,7 +1561,8 @@ const loadErrorDescription = computed(() => (error.value ? apiError(error.value,
                   <span class="block whitespace-nowrap">{{ rowUsage(row).label }}</span> <span class="block whitespace-nowrap">{{ rowUsage(row).neededLabel }}</span>
                 </span>
 
-                <div class="relative z-10 col-span-2 flex items-center justify-end gap-1 @lg:col-span-1">
+                <!-- At the top of its line, so a growing stack of copies doesn't move it. -->
+                <div class="relative z-10 col-span-2 flex items-center justify-end gap-1 self-start @lg:col-span-1 @lg:self-center">
                   <CardQuantityStepper
                     :model-value="row.quantity"
                     :min="0"

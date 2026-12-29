@@ -30,7 +30,8 @@ test('the copies of a card are stacked in the editor and the shared deck view', 
   expect(response.ok()).toBe(true)
   const { id } = await response.json() as { id: string }
 
-  await page.setViewportSize({ width: 390, height: 844 })
+  // The deck column is narrow here; the copies overlap downwards and the row grows.
+  await page.setViewportSize({ width: 1024, height: 768 })
   await page.goto(`/decks/${id}`)
   await waitForHydration(page)
 
@@ -40,18 +41,22 @@ test('the copies of a card are stacked in the editor and the shared deck view', 
   await expect(copies(editorRow(page, CARD.kuriboh))).toHaveCount(3)
   await expect(editorRow(page, CARD.kuriboh).getByTestId('card-copies-count')).toHaveText('5×')
 
-  // The stack grows with the stepper, which stays where it is under the finger.
-  const before = await more.boundingBox()
+  // The stack grows with the stepper, which stays where it is under the pointer.
+  const moreTop = async () => (await more.boundingBox())!.y - (await magician.boundingBox())!.y
+  const before = await moreTop()
   await more.click()
   await expect(copies(magician)).toHaveCount(2)
+  const saved = page.waitForResponse(response => response.url().endsWith(`/api/decks/${id}/cards`) && response.request().postDataJSON()?.quantity === 3)
   await more.click()
   await expect(copies(magician)).toHaveCount(3)
-  expect(await more.boundingBox()).toEqual(before)
+  expect(await moreTop()).toBeCloseTo(before, 0)
 
   // A click on a copy behind opens the card, like the rest of the row.
   await copies(magician).first().click({ position: { x: 4, y: 20 }, force: true })
   await expect(page.getByRole('dialog', { name: CARD.darkMagician })).toBeVisible()
+  expect((await saved).ok()).toBe(true)
 
+  await page.setViewportSize({ width: 390, height: 844 })
   const profile = await (await page.request.get('/api/profile')).json() as { handle: string }
   await page.goto(`/players/${profile.handle}/decks/${id}`)
   const shared = page.locator('main li').filter({ hasText: CARD.darkMagician })

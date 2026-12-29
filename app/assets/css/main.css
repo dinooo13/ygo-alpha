@@ -563,11 +563,31 @@
   }
 
   /* `CardCopies`: each copy covers the one before it but for `--copy-step`, and
-     casts its shadow on it. */
+     casts its shadow on it. Positioned, or the shadow ends up under the card
+     before it, whose frame is positioned too. */
+  .card-copies {
+    --copy-step: 0.75rem;
+    display: flex;
+  }
+
   .card-copies > * + * {
+    position: relative;
     margin-left: calc(var(--copy-step) - 2.5rem);
     border-radius: 4.5% / 3.1%;
     box-shadow: -2px 1px 5px rgb(0 0 0 / 0.55);
+  }
+
+  /* Below Tailwind's `@lg`, where the deck editor's rows have two lines. */
+  @container (width < 32rem) {
+    .card-copies[data-narrow="down"] {
+      flex-direction: column;
+    }
+
+    .card-copies[data-narrow="down"] > * + * {
+      margin-top: calc(var(--copy-step) - 2.5rem * 86 / 59);
+      margin-left: 0;
+      box-shadow: 0 -2px 5px rgb(0 0 0 / 0.55);
+    }
   }
 
   /* A 3px meter under a deck section count; `--fill` is the share. */
