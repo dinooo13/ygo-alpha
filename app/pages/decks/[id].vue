@@ -1431,7 +1431,7 @@ const loadErrorDescription = computed(() => (error.value ? apiError(error.value,
               <li
                 v-for="row in sections[section]"
                 :key="`${section}-${row.catalogCardId}`"
-                class="group relative grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-2 @lg:grid-cols-[2.5rem_minmax(0,1fr)_auto_auto]"
+                class="group relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-2 @lg:grid-cols-[auto_minmax(0,1fr)_auto_auto]"
                 :class="issueCardIds.has(row.catalogCardId) ? 'bg-error/10' : undefined"
                 :data-issue="issueCardIds.has(row.catalogCardId) ? '' : undefined"
                 :data-frame="cardFrame(row)?.frame"
@@ -1442,11 +1442,11 @@ const loadErrorDescription = computed(() => (error.value ? apiError(error.value,
                   class="frame-stripe-y absolute inset-y-2 left-0 w-[3px] rounded-e-full"
                   aria-hidden="true"
                 />
-                <CardThumb
+                <CardCopies
+                  :quantity="row.quantity"
                   :src="row.imageSmall"
                   :src-de="row.imageDe"
                   :alt="cardName(row)"
-                  size="sm"
                   class="row-span-2 self-start @lg:row-span-1 @lg:self-center"
                 />
 
