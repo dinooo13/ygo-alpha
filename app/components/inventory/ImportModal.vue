@@ -111,7 +111,12 @@ async function submit() {
 }
 
 function entryDetails(entry: ImportEntry): string {
-  return [printingLabel(entry), entry.collection ?? t('inventory.noCollection')].filter(Boolean).join(' · ')
+  return [
+    printingLabel(entry),
+    entry.artworkNumber ? t('card.artwork.number', { number: n(entry.artworkNumber, 'integer') }) : null,
+    entry.productId ? t('inventory.price.product.number', { id: entry.productId }) : null,
+    entry.collection ?? t('inventory.noCollection'),
+  ].filter(Boolean).join(' · ')
 }
 
 function differenceText(entry: ImportDifference): string {
@@ -124,7 +129,9 @@ function differenceText(entry: ImportDifference): string {
 }
 
 function remarkText(kind: 'problem' | 'notice', { code, value, card }: ImportRemark<string>): string {
-  const text = t(`inventory.import.${kind}.${code}`, { value })
+  // These two values are numbers to read, the others are quoted from the file.
+  const shown = code === 'quantity_large' || code === 'same_entry' ? n(Number(value), 'integer') : value
+  const text = t(`inventory.import.${kind}.${code}`, { value: shown })
   return card ? `${cardName(card)}: ${text}` : text
 }
 
@@ -251,7 +258,10 @@ const remarkLists = computed(() => preview.value
             />
           </section>
 
-          <ul class="space-y-0.5 text-sm text-muted">
+          <ul
+            v-if="preview.same > 0 || preview.notInFile > 0"
+            class="space-y-0.5 text-sm text-muted"
+          >
             <li v-if="preview.same > 0">
               {{ count('inventory.import.same', preview.same) }}
             </li>

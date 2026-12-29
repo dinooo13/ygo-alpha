@@ -31,6 +31,7 @@ async function download() {
 <template>
   <div>
     <UDropdownMenu
+      :content="{ align: 'end' }"
       :items="[[
         { label: t('inventory.backup.export'), icon: 'i-lucide-file-down', disabled: empty, onSelect: download },
         { label: t('inventory.backup.import'), icon: 'i-lucide-file-up', onSelect: () => { isImportOpen = true } },
