@@ -54,7 +54,8 @@
       "link": "Wishlist",
       "total": "Your physical decks are {count} copy short | Your physical decks are {count} copies short",
       "copies": "×{count}",
-      "decks": "{name} +{more}",
+      "moreDecks": "+{count}",
+      "allDecks": "In the decks: {decks}",
       "more": "and {count} more card | and {count} more cards",
       "wish": "Add {name} to the wishlist (×{count})",
       "unwish": "Remove {name} from the wishlist",
@@ -76,7 +77,7 @@
       },
       "unpriced": {
         "title": "No prices",
-        "description": "Cards with a set code have a price. Add it to the copies in your inventory."
+        "description": "Only cards with a set code can have a price. You add the set code to the copies in your inventory."
       }
     },
     "assistant": {

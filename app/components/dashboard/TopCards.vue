@@ -29,7 +29,9 @@ const { t } = useI18n()
         :price="card.price"
         data-testid="dashboard-top-card"
       >
-        {{ printingLabel(card) }}
+        <p class="truncate">
+          {{ printingLabel(card) }}
+        </p>
       </DashboardCardRow>
     </ul>
     <DashboardWidgetEmpty

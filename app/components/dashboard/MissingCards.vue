@@ -21,10 +21,6 @@ const { cardName } = useCardText()
 const wishlist = useWishlistToggle(computed(() => props.missing.items.filter(item => item.wishlisted).map(item => item.catalogCardId)))
 
 const more = computed(() => props.missing.cards - props.missing.items.length)
-
-function decksText(decks: string[]): string {
-  return decks.length === 1 ? decks[0]! : t('dashboard.missing.decks', { name: decks[0]!, more: n(decks.length - 1, 'integer') })
-}
 </script>
 
 <template>
@@ -45,14 +41,46 @@ function decksText(decks: string[]): string {
           :price="hidePrices ? undefined : item.price"
           data-testid="dashboard-missing-card"
         >
-          <span class="font-semibold text-default tabular-nums">{{ t('dashboard.missing.copies', { count: n(item.missing, 'integer') }) }}</span>
-          <span aria-hidden="true"> · </span>
-          <span :title="item.decks.join(', ')">{{ decksText(item.decks) }}</span>
-          <span
+          <div class="flex items-baseline gap-1">
+            <p class="truncate">
+              <span class="font-semibold text-default tabular-nums">{{ t('dashboard.missing.copies', { count: n(item.missing, 'integer') }) }}</span>
+              <span aria-hidden="true"> · </span>{{ item.decks[0] }}
+            </p>
+            <!-- All the decks, on hover, focus and tap, as on the deck page. -->
+            <UPopover
+              v-if="item.decks.length > 1"
+              mode="hover"
+              enable-touch
+              :open-delay="150"
+              :content="{ side: 'top', align: 'end' }"
+            >
+              <button
+                type="button"
+                class="tap-area relative z-10 shrink-0 rounded-sm tabular-nums underline decoration-dotted underline-offset-2"
+                :aria-label="t('dashboard.missing.allDecks', { decks: item.decks.join(', ') })"
+              >
+                {{ t('dashboard.missing.moreDecks', { count: n(item.decks.length - 1, 'integer') }) }}
+              </button>
+              <template #content>
+                <ul class="max-h-64 max-w-72 space-y-0.5 overflow-y-auto p-3 text-sm text-default">
+                  <li
+                    v-for="(name, index) in item.decks"
+                    :key="index"
+                    class="wrap-anywhere"
+                  >
+                    {{ name }}
+                  </li>
+                </ul>
+              </template>
+            </UPopover>
+          </div>
+          <p
             v-if="wishlist.errorFor(item.catalogCardId)"
             role="alert"
-            class="block truncate text-error"
-          >{{ wishlist.errorFor(item.catalogCardId) }}</span>
+            class="text-error"
+          >
+            {{ wishlist.errorFor(item.catalogCardId) }}
+          </p>
           <template #action>
             <UTooltip :text="wishlist.isWishlisted(item.catalogCardId) ? t('wishlist.button.remove') : t('wishlist.button.add')">
               <UButton

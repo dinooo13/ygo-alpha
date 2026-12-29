@@ -155,7 +155,7 @@ docker compose exec app sync-catalog
 
 To update the catalog every day on its own, add `NUXT_CATALOG_SYNC_TIME=04:00` to `.env` and run
 `docker compose up -d` again. The time is UTC unless you also set `TZ`, for example `TZ=Europe/Vienna`.
-`NUXT_CARD_PRICES_TIME=05:00` does the same for Cardmarket prices in the inventory, which are off without it;
+`NUXT_CARD_PRICES_TIME=05:00` does the same for Cardmarket prices in the inventory and on the dashboard, which are off without it;
 `docker compose exec app sync-prices` gets the first ones at once.
 
 Set `NUXT_PUBLIC_BETTER_AUTH_URL` to exactly the address people open, such as `http://192.168.1.10:8080`: from any

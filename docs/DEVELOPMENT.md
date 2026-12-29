@@ -329,7 +329,7 @@ and run the script. To go back to the English scans, delete the folder and run
 
 ### Card prices
 
-The inventory shows Cardmarket's trend prices, matched to our printings ([ADR 0043](adr/0043-cardmarket-prices.md) has the source, the permission, the rules and how well they do). `NUXT_CARD_PRICES_TIME` is both the time of the daily download and the switch: without it no price leaves the server.
+The inventory and the dashboard show Cardmarket's trend prices, matched to our printings ([ADR 0043](adr/0043-cardmarket-prices.md) has the source, the permission, the rules and how well they do). `NUXT_CARD_PRICES_TIME` is both the time of the daily download and the switch: without it no price leaves the server.
 
 - `server/utils/cardmarket-download.ts` reads the three files, `cardmarket-match.ts` finds the products of our printings, `cardmarket-overrides.ts` has the exceptions with a reason each, `card-price-refresh.ts` checks the download and stores the result.
 - `server/utils/card-prices.ts` turns that into the price of a stack and the value of a collection.
@@ -867,7 +867,7 @@ Once the app is up, load the catalog with `docker compose exec app sync-catalog`
 
 Only one update runs at a time. The empty file `app.db.sync-lock` in the data folder is used for that; leave it there, it never blocks anything by itself.
 
-**Card prices:** off by default. With `NUXT_CARD_PRICES_TIME=05:00` in `.env` (time zone as above) the app downloads Cardmarket's public price files every day and shows prices in the inventory ([ADR 0043](adr/0043-cardmarket-prices.md)). `docker compose exec app sync-prices` does it at once, for the first prices; load the catalog first. Removing the setting and running `docker compose up -d` hides all prices again. A failed or incomplete download keeps the old ones. Its lock file is `app.db.price-lock`.
+**Card prices:** off by default. With `NUXT_CARD_PRICES_TIME=05:00` in `.env` (time zone as above) the app downloads Cardmarket's public price files every day and shows prices in the inventory and on the dashboard ([ADR 0043](adr/0043-cardmarket-prices.md)). `docker compose exec app sync-prices` does it at once, for the first prices; load the catalog first. Removing the setting and running `docker compose up -d` hides all prices again. A failed or incomplete download keeps the old ones. Its lock file is `app.db.price-lock`.
 
 **The data folder:** the app has to be able to write it. Docker creates a missing folder as root, which the app's user can't write, so create the folder before the first start and either give it to the image's user (`sudo chown 1001:1001 <folder>`) or set `YGO_ALPHA_USER` to the folder owner's `uid:gid`. The app creates `app.db` and applies the migrations when it starts. Card artworks are kept in `card-artwork/` in the same folder ([up to about 3 GB](#card-artwork)); they can be fetched again, so a backup doesn't need them. Keep the folder on a local disk: SQLite on a network share (NFS, SMB) can corrupt the database. For a backup, copy `app.db` while the container is stopped.
 

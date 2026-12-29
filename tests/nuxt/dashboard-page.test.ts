@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
-import { takeAssistantPrompt } from '~/composables/useAssistantPrompt'
+import { askAssistant, takeAssistantPrompt } from '~/composables/useAssistantPrompt'
 import DashboardPage from '~/pages/index.vue'
 import type { DashboardDeck, DashboardMissingCard, DashboardResponse, DashboardTopCard } from '~~/shared/dashboard'
 import { mountInApp } from './fixtures/app'
@@ -221,8 +221,9 @@ describe('the missing cards', () => {
     expect(plain(rows[0]!.text())).toContain('×2 · GOAT Control')
     expect(plain(rows[0]!.find('[data-testid="dashboard-price"]').text())).toBe('ab 1,45 €')
     expect(rows[0]!.find('a').attributes('href')).toBe('/catalog?card=7')
-    expect(rows[1]!.text()).toContain('A +2')
-    expect(rows[1]!.find('[title="A, B, C"]').exists()).toBe(true)
+    expect(rows[0]!.findAll('button')).toHaveLength(1)
+    expect(plain(rows[1]!.text())).toContain('· A')
+    expect(rows[1]!.find('button[aria-label="In den Decks: A, B, C"]').text()).toBe('+2')
     expect(rows[1]!.find('[data-testid="dashboard-price"]').text()).toContain('—')
     expect(component.text()).toContain('9 Kopien fehlen deinen physischen Decks')
     expect(component.text()).toContain('und 2 weitere Karten')
@@ -277,6 +278,12 @@ describe('the assistant bar', () => {
     expect(takeAssistantPrompt()).toBe('Was ist Kuriboh?')
     expect(takeAssistantPrompt()).toBeNull()
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/assistant/usage'])
+  })
+
+  it('forgets the question when the user goes elsewhere before the chat opens', async () => {
+    navigateToMock.mockResolvedValueOnce(new Error('cancelled'))
+    await askAssistant('Was ist Kuriboh?')
+    expect(takeAssistantPrompt()).toBeNull()
   })
 
   it('has chips that fit the account', async () => {

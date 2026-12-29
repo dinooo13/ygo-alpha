@@ -54,7 +54,8 @@
       "link": "Wunschliste",
       "total": "{count} Kopie fehlt deinen physischen Decks | {count} Kopien fehlen deinen physischen Decks",
       "copies": "×{count}",
-      "decks": "{name} +{more}",
+      "moreDecks": "+{count}",
+      "allDecks": "In den Decks: {decks}",
       "more": "und {count} weitere Karte | und {count} weitere Karten",
       "wish": "{name} auf die Wunschliste setzen (×{count})",
       "unwish": "{name} von der Wunschliste entfernen",
@@ -76,7 +77,7 @@
       },
       "unpriced": {
         "title": "Keine Preise",
-        "description": "Einen Preis gibt es für Karten mit Set-Code. Du trägst ihn im Inventar bei den Kopien ein."
+        "description": "Einen Preis können nur Karten mit Set-Code haben. Den Set-Code trägst du im Inventar bei den Kopien ein."
       }
     },
     "assistant": {
