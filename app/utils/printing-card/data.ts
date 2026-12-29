@@ -8,6 +8,8 @@ import type { AppLocale } from '~~/shared/locale'
 import { artworkUrl } from '~/utils/artwork-url'
 import type { CatalogCardDetail } from '~/utils/card-detail'
 import { cardValueKey } from '~/utils/card-values'
+import { extendedBorder } from './extended-art'
+import type { ExtendedBorder } from './extended-art'
 
 /** What is drawn on a card; a `CatalogCardDetail` has it. */
 export interface PrintingCardSource {
@@ -17,7 +19,7 @@ export interface PrintingCardSource {
 }
 type PrintingCard = PrintingCardSource['card']
 
-/** The library's fields we set, plus two of our own that its subclass reads. */
+/** The library's fields we set, plus some of our own that its subclass reads. */
 export interface PrintingCardData {
   /** Always the English layout; the German words come from the fields below. */
   language: 'en'
@@ -45,6 +47,8 @@ export interface PrintingCardData {
   password: string
   roundCorners: false
   renderScale: number
+  /** Ours: the artwork over the whole card (ADR 0046); left out = the normal one. */
+  extended?: ExtendedBorder
 }
 
 export interface PrintingCardOptions {
@@ -52,6 +56,8 @@ export interface PrintingCardOptions {
   setCode: string
   /** One of the card's artworks (ADR 0041); null or left out = the standard one. */
   artworkId?: number | null
+  /** The rarity key, if the printing has extended art; null or left out = the normal artwork. */
+  extendedRarity?: string | null
   /** The card language. */
   locale: AppLocale
   /** The message of an i18n key in the card language, or null when there is none. */
@@ -136,7 +142,7 @@ export function escapeCardMarkup(text: string): string {
 }
 
 /** The library's data for one printing, or null when the card can't be drawn. */
-export function toPrintingCardData(source: PrintingCardSource, { setCode, artworkId, locale, label }: PrintingCardOptions): PrintingCardData | null {
+export function toPrintingCardData(source: PrintingCardSource, { setCode, artworkId, extendedRarity, locale, label }: PrintingCardOptions): PrintingCardData | null {
   const info = cardFrame(source.card)
   if (!info || !canDrawPrintingCard(source)) {
     return null
@@ -150,12 +156,14 @@ export function toPrintingCardData(source: PrintingCardSource, { setCode, artwor
   const [monsterType = '', ...typeWords] = card.typeLine ?? []
   const isXyz = frame === 'xyz'
   const password = String(card.id).padStart(8, '0')
+  const cardLayout = spellTrap ?? (pendulum ? 'pendulum' : 'monster')
+  const extended = extendedRarity ? extendedBorder(setCode, extendedRarity) : undefined
 
   return {
     language: 'en',
     labelLocale: locale,
     spellTrapLabel: spellTrap ? label(cardValueKey('type', card.type)) ?? card.type : '',
-    cardLayout: spellTrap ?? (pendulum ? 'pendulum' : 'monster'),
+    cardLayout,
     name: escapeCardMarkup(pickCardName(card, locale)),
     attribute: card.attribute?.toLowerCase() ?? '',
     spellTrapIcon: spellTrap && SPELL_TRAP_ICONS.includes(icon) ? icon : '',
@@ -180,10 +188,13 @@ export function toPrintingCardData(source: PrintingCardSource, { setCode, artwor
     // YGOPRODeck wraps some flavour texts in ''…''; the library sets them in italics.
     cardText: escapeCardMarkup(text.cardText.replace(/^''([\s\S]*)''$/, '$1')),
     cardNumber: setCode,
-    // YGOPRODeck's placeholder ids are longer than a printed passcode.
-    password: password.length === 8 ? password : '',
+    // YGOPRODeck's placeholder ids are longer than a printed passcode. A Grand
+    // Master Rare has its serial number there (extended-drawing.ts).
+    password: extended !== 'hieroglyphs' && password.length === 8 ? password : '',
     roundCorners: false,
     renderScale: 0.5,
+    // Not `undefined`: without the key, the cache keys of all other drawings stay.
+    ...extended && { extended },
   }
 }
 

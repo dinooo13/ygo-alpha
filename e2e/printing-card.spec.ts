@@ -321,6 +321,59 @@ test.describe('drawn printings (ADR 0038)', () => {
     })
   })
 
+  test('extended art (ADR 0046): drawn where a printing has it, else a choice', async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', error => errors.push(error.message))
+    await registerAndLogin(page)
+    // The fixture has none of the listed set codes.
+    await page.route(`**/api/catalog/cards/${DARK_MAGICIAN}`, async (route) => {
+      const response = await route.fetch()
+      const detail = await response.json()
+      const printing = (setCode: string, rarity: string, rarityKey: string) => ({ ...detail.printings[0], setCode, rarity, rarityKey })
+      await route.fulfill({ response, json: { ...detail, printings: [
+        printing('MAMS-EN001', 'Grand Master Rare', 'gmr'),
+        printing('MAMS-EN001', 'Ultra Rare', 'ur'),
+        printing('RA05-EN141', 'Starlight Rare', 'str'),
+      ] } })
+    })
+    const dialog = await openCard(page, DARK_MAGICIAN, CARD.darkMagician)
+    const card = dialog.locator('.card-effect')
+    const image = card.getByRole('img')
+    /** The colour at a place of the picture, in fractions of it. */
+    const colour = (x: number, y: number) => image.evaluate(async (img: HTMLImageElement, at) => {
+      await img.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = img.naturalWidth
+      canvas.height = img.naturalHeight
+      const context = canvas.getContext('2d')!
+      context.drawImage(img, 0, 0)
+      return [...context.getImageData(Math.round(at.x * canvas.width), Math.round(at.y * canvas.height), 1, 1).data.slice(0, 3)]
+    }, { x, y })
+
+    await choose(page, 'MAMS-EN001 (GMR)')
+    await expectLook(page, { foil: 'grandMaster', name: 'silver' })
+    await expect(card).toHaveAttribute('data-extended', '')
+    // The field for the serial number is black.
+    expect(Math.max(...await colour(0.2, 0.945))).toBeLessThan(40)
+
+    await choose(page, 'RA05-EN141 (StR)')
+    await expectLook(page, { foil: 'starlight', name: 'rainbow' })
+    await expectDrawn(page, `${CARD.darkMagician}, Printing RA05-EN141`)
+    await expect(card).toHaveAttribute('data-extended', '')
+
+    await choose(page, 'MAMS-EN001 (UR)')
+    await expectDrawn(page, `${CARD.darkMagician}, Printing MAMS-EN001`)
+    await expectLook(page, { foil: 'smooth', name: 'gold' })
+    await expect(card).not.toHaveAttribute('data-extended')
+    const border = await colour(0.01, 0.4)
+    await dialog.getByRole('switch', { name: 'Extended Art' }).click()
+    await expect(card).toHaveAttribute('data-extended', '')
+    await expect(dialog.getByText('nachgebildet aus dem normalen Artwork', { exact: false })).toBeVisible()
+    // The artwork covers the border.
+    expect(await colour(0.01, 0.4)).not.toEqual(border)
+    expect(errors).toEqual([])
+  })
+
   test('phone: the drawn card is in view after the choice', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await registerAndLogin(page)

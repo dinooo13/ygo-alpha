@@ -20,6 +20,7 @@ const LAYERS: Record<CardFoil, string[]> = {
   prismatic: ['artwork', 'sparks'],
   quarter: ['card', 'sparks'],
   starlight: ['card', 'sparks'],
+  grandMaster: ['card', 'sparks', 'bands', 'metal'],
   ultimate: ['relief', 'glint'],
   ghost: ['artwork'],
   starfoil: ['card'],

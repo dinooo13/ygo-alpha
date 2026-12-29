@@ -222,6 +222,11 @@ the inventory stores the printing again, optionally.
       name in silver, gold or rainbow, a gold border, an engraved Ultimate Rare
       and so on, made with our own CSS and canvas. It shimmers quietly and
       follows the mouse. Only in the card detail.
+- [x] Extended art and the Grand Master Rare on that drawn card (#236,
+      [ADR 0046](adr/0046-extended-art.md)): the artwork over the whole card
+      for the printings that have it, imitated from the normal artwork, with a
+      switch where a set code and rarity comes with both. Grand Master Rares
+      have a border of hieroglyphs and silver lines.
 - [ ] Prices per printing. Links can't help here: Cardmarket's per-printing
       URLs can't be derived from set code and rarity (#185).
 

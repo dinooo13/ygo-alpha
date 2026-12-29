@@ -10,20 +10,20 @@ const { dependencies } = JSON.parse(readFileSync('package.json', 'utf8')) as { d
 
 // Everything a drawing depends on besides the card's data, which is part of
 // its cache key.
-const DRAWN_WITH = { version: 1, hash: '16bdefed6ec749f8' }
+const DRAWN_WITH = { version: 1, hash: '3829f0ac3fa9b06b' }
 
 describe('drawn printings', () => {
   it('raises PRINTING_CARD_VERSION when the picture can change', () => {
     const hash = createHash('sha256')
       .update(`${dependencies['yugioh-card']} ${dependencies.leafer}`)
-      .update(readFileSync('app/utils/printing-card/renderer.ts'))
+      .update(['printing-card/renderer', 'printing-card/extended-drawing', 'printing-card/hieroglyphs', 'printing-card/size', 'card-effect/geometry'].map(name => readFileSync(`app/utils/${name}.ts`, 'utf8')).join(''))
       .update(readFileSync(join('public', CARD_ASSET_BASE, 'manifest.json')))
       .digest('hex')
       .slice(0, 16)
 
     expect(
       { version: PRINTING_CARD_VERSION, hash },
-      'The library, the assets or renderer.ts changed. If drawn cards look different now, raise PRINTING_CARD_VERSION (browsers keep drawn cards per version). Then update DRAWN_WITH.',
+      'The library, the assets or the drawing code changed. If drawn cards look different now, raise PRINTING_CARD_VERSION (browsers keep drawn cards per version). Then update DRAWN_WITH.',
     ).toEqual(DRAWN_WITH)
   })
 

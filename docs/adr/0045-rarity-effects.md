@@ -5,6 +5,7 @@
 Accepted (#233). Replaces "no foil" in decision 9 of
 [0038](0038-drawn-printing-cards.md): a drawn printing now has the look of its
 rarity. The rest of that decision stays (no hologram sticker, no copyright line).
+The Grand Master Rare and printings with extended art: [0046](0046-extended-art.md).
 Follows the motion policy of [0016](0016-visual-design-system.md) and the
 Content Security Policy of [0029](0029-security-headers.md).
 

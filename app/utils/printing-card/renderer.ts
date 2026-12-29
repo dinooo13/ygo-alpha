@@ -8,6 +8,8 @@ import type { IImage, IUI } from 'leafer'
 import { YugiohCard as LibraryCard } from 'yugioh-card'
 import type { YugiohCardData as LibraryCardData } from 'yugioh-card'
 import type { PrintingCardData } from './data'
+import { composeExtendedArt, GRAND_MASTER_SILVER } from './extended-drawing'
+import { CARD_HEIGHT, CARD_WIDTH } from './size'
 import { CARD_ASSET_BASE } from './version'
 
 // Covers the artwork, which the server may have to fetch first.
@@ -109,6 +111,16 @@ class PrintingCard extends LibraryCard {
   }
 }
 
+/** Everything that is printed on the frame: texts, attribute, stars, link arrows. */
+class PrintingCardLettering extends PrintingCard {
+  override draw() {
+    super.draw()
+    for (const node of [this.cardFrameNode, this.artworkNode, this.artworkMaskNode]) {
+      node?.set({ visible: false })
+    }
+  }
+}
+
 function toBlob(canvas: HTMLCanvasElement, type: string, quality = 0.9): Promise<Blob | null> {
   return new Promise(resolve => canvas.toBlob(resolve, type, quality))
 }
@@ -131,9 +143,6 @@ function shrink(canvas: HTMLCanvasElement, { width, height, quality }: SmallPict
   return toBlob(small, 'image/webp', quality)
 }
 
-/** The size of the library's card. */
-const CARD_WIDTH = 1394
-const CARD_HEIGHT = 2031
 /** Sharp on every screen: the card detail shows the card at most 256 px wide. */
 const NAME_WIDTH = 1040
 /** The part of the card's height that has the name. */
@@ -191,7 +200,17 @@ async function drawCard<T>(Card: typeof LibraryCard, data: Partial<LibraryCardDa
  * time, or when `signal` aborts.
  */
 export function renderPrintingCard(data: PrintingCardData, signal: AbortSignal, small?: SmallPicture): Promise<Blob> {
-  return drawCard(PrintingCard, data as Partial<LibraryCardData>, signal, async (canvas) => {
+  const { extended } = data
+  const card = (extended === 'hieroglyphs' ? { ...data, nameColor: GRAND_MASTER_SILVER } : data) as Partial<LibraryCardData>
+  return drawCard(PrintingCard, card, signal, async (canvas) => {
+    if (extended) {
+      // Another card for the lettering (ADR 0046). Its images are loaded already.
+      await drawCard(PrintingCardLettering, card, signal, async (lettering) => {
+        const artwork = await Platform.origin!.loadImage(data.artwork) as HTMLImageElement
+        signal.throwIfAborted()
+        composeExtendedArt({ plain: canvas, lettering, artwork, data, border: extended })
+      })
+    }
     let blob = await (small ? shrink(canvas, small) : toBlob(canvas, 'image/webp'))
     if (!small && blob?.type !== 'image/webp') {
       // Safari has no WebP encoder and answers with a PNG of about 1 MB.

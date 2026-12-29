@@ -71,6 +71,7 @@ const effectStyle = computed(() => props.effect && {
       :data-foil="effect?.foil"
       :data-name="effect?.name"
       :data-pendulum="effect?.pendulum ? '' : undefined"
+      :data-extended="effect?.extended ? '' : undefined"
       :style="effectStyle"
     >
       <img

@@ -40,7 +40,9 @@
       "drawingCard": "Drawing the card…",
       "failed": "This printing can't be drawn right now. You're seeing the standard image.",
       "failedCard": "This card can't be drawn right now. You're seeing a substitute image.",
-      "alt": "{name}, printing {setCode}"
+      "alt": "{name}, printing {setCode}",
+      "extended": "Extended art",
+      "extendedHint": "Extended art, imitated from the normal artwork. The real card shows more of the picture."
     },
     "artwork": {
       "show": "Show artwork",

@@ -183,7 +183,7 @@
    but the text box (Quarter Century, Starlight). */
 
 :is([data-foil="secret"], [data-foil="platinum"], [data-foil="prismatic"]) > .fx-artwork::before,
-:is([data-foil="quarter"], [data-foil="starlight"]) > .fx-card::before {
+:is([data-foil="quarter"], [data-foil="starlight"], [data-foil="grandMaster"]) > .fx-card::before {
   content: "";
   opacity: calc((0.3 + 0.7 * var(--fx-strength)) * var(--fx-in));
   mix-blend-mode: overlay;
@@ -193,7 +193,7 @@
 }
 
 :is([data-foil="secret"], [data-foil="platinum"], [data-foil="prismatic"]) > .fx-artwork::after,
-:is([data-foil="quarter"], [data-foil="starlight"]) > .fx-card::after {
+:is([data-foil="quarter"], [data-foil="starlight"], [data-foil="grandMaster"]) > .fx-card::after {
   content: "";
   opacity: calc((0.2 + 0.4 * var(--fx-strength)) * var(--fx-in));
   mix-blend-mode: multiply;
@@ -261,6 +261,90 @@
 [data-foil="platinum"] > .fx-sparkle::after {
   inset: -25% -50%;
   transform: rotate(45deg);
+}
+
+/* Extended art (ADR 0046): the picture covers the card, and so does the foil,
+   its dots fainter on the text (`TEXT_BOX` in extended-drawing.ts). An Ultra
+   Rare's is much fainter on so large a picture, and even. */
+
+.card-effect[data-extended] {
+  --fx-left: 0%;
+  --fx-top: 0%;
+  --fx-width: 100%;
+  --fx-height: 100%;
+  --fx-artwork-only: none;
+  --fx-no-text: none;
+  --fx-text-top: 74.4%;
+  --fx-text: linear-gradient(#000 var(--fx-text-top), rgb(0 0 0 / 0.5) calc(var(--fx-text-top) + 0.6%) 94%, #000 94.6%);
+  --fx-calm: radial-gradient(38% 30% at 50% 40%, rgb(0 0 0 / 0.5) 30%, #000), var(--fx-text);
+}
+
+.card-effect[data-extended][data-pendulum] {
+  --fx-text-top: 62.6%;
+}
+
+[data-extended] > .fx-sparks {
+  mask: var(--fx-sparks) 0 0 / 41.6cqw, var(--fx-band), var(--fx-calm);
+  mask-composite: intersect;
+}
+
+[data-extended][data-foil="smooth"] > .fx-artwork {
+  --fx-figure: radial-gradient(50% 42% at 50% 40%, rgb(0 0 0 / 0.2) 40%, #000), var(--fx-text);
+}
+
+[data-extended][data-foil="smooth"] > .fx-artwork::before,
+[data-extended][data-foil="smooth"] > .fx-artwork::after {
+  mask-composite: intersect;
+}
+
+[data-extended][data-foil="smooth"] > .fx-artwork::before {
+  opacity: calc((0.06 + 0.22 * var(--fx-strength)) * var(--fx-in));
+}
+
+[data-extended][data-foil="smooth"] > .fx-artwork::after {
+  opacity: calc((0.02 + 0.1 * var(--fx-strength)) * var(--fx-in));
+}
+
+[data-extended][data-foil="smooth"] > .fx-card::after {
+  mask: none;
+  opacity: calc((0.02 + 0.26 * var(--fx-strength)) * var(--fx-in));
+}
+
+/* Grand Master: level rows of dots inside the border, upright bands of light, and
+   silver in the border, the text box's frame and the stars. */
+
+.card-effect[data-foil="grandMaster"] {
+  /* The border is 46 of 1394 px. In the corner is the field for the number. */
+  --fx-inside: polygon(3.3% 2.27%, 96.7% 2.27%, 96.7% 97.7%, 26.3% 97.7%, 24% 94.05%, 3.3% 94.05%);
+  --fx-metal: #c4d8d4, #fff 14%, #cfe6f2 26%, #b9d9cf 38%, #fff 50%, #dfd6f2 62%, #bfe0dc 74%, #fff 86%, #c4d8d4;
+}
+
+/* The clip makes a group of `.fx-card`: its two layers blend with each other, not
+   with the picture. The owner approved it like that. */
+[data-foil="grandMaster"] > .fx-card,
+[data-foil="grandMaster"] > .fx-sparks,
+[data-foil="grandMaster"] > .fx-bands {
+  clip-path: var(--fx-inside);
+}
+
+[data-foil="grandMaster"] > .fx-card::before {
+  opacity: calc((0.15 + 0.5 * var(--fx-strength)) * var(--fx-in));
+  background-image: linear-gradient(90deg, #ff9a6a, #f6ff7a, #63ffa8, #7fd0ff, #b79bff, #ff9ad0, #ffd07a, #8dffc0, #7fb8ff, #ff9a6a);
+}
+
+.fx-bands {
+  opacity: calc((0.3 + 0.7 * var(--fx-strength)) * var(--fx-in));
+  mix-blend-mode: hard-light;
+  background: linear-gradient(91deg, transparent 2%, rgb(255 110 60 / 0.4) 7%, rgb(235 240 70 / 0.42) 11%, rgb(60 230 130 / 0.38) 15%, transparent 21% 30%, rgb(50 190 255 / 0.4) 36%, rgb(130 110 255 / 0.4) 41%, transparent 48% 55%, rgb(255 120 70 / 0.4) 61%, rgb(240 235 80 / 0.42) 65%, rgb(60 225 190 / 0.38) 69%, transparent 76% 82%, rgb(70 150 255 / 0.4) 88%, rgb(210 110 240 / 0.38) 93%, transparent 98%) var(--fx-x) 0 / 140% 100%;
+  /* They would tint the black letters. */
+  mask: var(--fx-calm), var(--fx-text);
+  mask-composite: intersect;
+}
+
+.fx-metal {
+  opacity: calc((0.55 + 0.35 * var(--fx-strength)) * var(--fx-in));
+  background: linear-gradient(105deg, #dfe7ee, #9fd2f0 14%, #f6fbff 28%, #b4e6dc 42%, #fff 54%, #c9d3e0 66%, #b9b8f2 80%, #dfe7ee) var(--fx-x) var(--fx-y) / 220% 220%;
+  mask: var(--fx-lines) 0 0 / 100% 100%;
 }
 
 /* Ultimate: engraved. The relief and where it catches the light are computed
