@@ -383,8 +383,8 @@ another tool. A draw simulator only: no probabilities, no card categories.
 Tester-Feedback Dec 2026 (#237): how often a card is in the deck, at a glance.
 
 - [x] A deck row shows its card once, twice or three times, overlapping with a little shadow, in the
-  editor and the shared deck view. Rows stay one card high; from 4 copies the front card carries
-  the number.
+  editor and the shared deck view. From 4 copies the front card carries the number. On phones the
+  editor's copies overlap downwards, so names keep their width and rows their height.
 
 ### Phase 4: Rule Formats and Deck Validation
 
