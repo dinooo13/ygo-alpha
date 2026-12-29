@@ -6,7 +6,8 @@ Accepted (#226). Extends [0034](0034-inventory-printings.md): the artwork
 becomes part of a stack's identity. Uses the primary artwork of
 [0025](0025-primary-artwork-and-set-facet.md) as the standard one, and replaces
 one consequence of [0038](0038-drawn-printing-cards.md): a drawn printing can
-have another artwork than the primary one.
+have another artwork than the primary one. An import of a backup may bring an artwork
+the catalog doesn't list ([0048](0048-inventory-backup-file.md)).
 
 ## Context
 

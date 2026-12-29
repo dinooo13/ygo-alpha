@@ -54,4 +54,5 @@ mark the old as superseded.
 | [0044](0044-picked-cardmarket-product.md) | The Cardmarket product of owned copies | Accepted |
 | [0045](0045-rarity-effects.md) | The look of a rarity on the drawn card | Accepted (Grand Master Rare and extended art: [0046](0046-extended-art.md)) |
 | [0046](0046-extended-art.md) | Extended art on the drawn card | Accepted |
+| [0048](0048-inventory-backup-file.md) | The inventory as a file | Accepted |
 | [0050](0050-dashboard-overview.md) | The dashboard's numbers over all decks and cards | Accepted |

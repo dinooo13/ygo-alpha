@@ -267,6 +267,14 @@ edits many cards at once.
       Catalog, inventory, decks, wishlist and shared pages show them in the
       German card language; cards without one keep the English scan.
 
+Tester-Feedback Dec 2026 (#238): the inventory as a plain text file.
+
+- [x] "…" in the inventory exports all entries as CSV and imports such a file,
+      also in another installation
+      ([ADR 0048](adr/0048-inventory-backup-file.md)). The import first shows
+      what is new, what differs and which lines it can't read; it never deletes
+      or doubles anything.
+
 ### Phase 2: Faster Card Entry
 
 Goal: Make it faster and easier to add many cards to the inventory.

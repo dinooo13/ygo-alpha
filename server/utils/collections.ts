@@ -132,7 +132,11 @@ export function requireCollectionOwnedByUser(db: Db, userId: string, collectionI
 
 export async function createCollection(db: Db, userId: string, input: CollectionInput) {
   assertNoNameCollision(db, userId, input.name)
+  return { ...insertCollection(db, userId, input), cardCount: 0 }
+}
 
+/** Writes a new collection. The caller has checked that its name is free. */
+export function insertCollection(db: Db, userId: string, input: CollectionInput) {
   const now = new Date()
   const [created] = db
     .insert(collection)
@@ -147,7 +151,7 @@ export async function createCollection(db: Db, userId: string, input: Collection
     .returning()
     .all()
 
-  return { ...created!, cardCount: 0 }
+  return created!
 }
 
 export async function updateCollection(db: Db, userId: string, id: string, patch: Partial<CollectionInput>) {

@@ -4,7 +4,9 @@
 
 Accepted (#229, step 2). Extends [0043](0043-cardmarket-prices.md) (its point
 9). Follows [0041](0041-artwork-of-owned-copies.md) except for new copies: the
-product, too, becomes part of a stack's identity.
+product, too, becomes part of a stack's identity. The export of the inventory has
+the picks also while prices are off, and an import doesn't check them
+([0048](0048-inventory-backup-file.md)).
 
 ## Context
 

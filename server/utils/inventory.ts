@@ -1076,7 +1076,7 @@ export function parseInventoryListQuery(query: Record<string, unknown>): Invento
  * last), rarity, artwork (standard first) and product (not picked first). The other sorts break their ties the same way. "Newest" is
  * the card's release date, as in the aggregated search.
  */
-function listOrderBy(sort: InventoryListSort, cardLocale: AppLocale): SQL[] {
+export function listOrderBy(sort: InventoryListSort, cardLocale: AppLocale): SQL[] {
   const nameKey = cardSortKey(cardLocale)
   const rowsOfCard = [
     asc(catalogCard.id),

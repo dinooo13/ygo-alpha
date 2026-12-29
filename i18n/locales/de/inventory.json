@@ -185,6 +185,70 @@
         "colorful": "Farbvarianten",
         "other": "Weitere"
       }
+    },
+    "backup": {
+      "menu": "Weitere Aktionen",
+      "export": "Ganzes Inventar exportieren (CSV)",
+      "import": "Inventar importieren (CSV)",
+      "exported": "{name} heruntergeladen",
+      "exportFailed": "Das Inventar konnte nicht exportiert werden."
+    },
+    "import": {
+      "title": "Inventar importieren",
+      "description": "Wähle eine CSV-Datei aus dem Export. Du siehst zuerst, was sich ändert; gelöscht wird dabei nie etwas.",
+      "reviewDescription": "{name} ist geprüft, aber noch nicht importiert.",
+      "file": "CSV-Datei",
+      "pick": "Datei wählen",
+      "pickOther": "Andere Datei",
+      "fileTooLarge": "Diese Datei ist zu groß. Bis zu 5 MB sind möglich.",
+      "fileUnreadable": "Die Datei konnte nicht gelesen werden.",
+      "checkFailed": "Die Datei konnte nicht geprüft werden.",
+      "failed": "Das Inventar konnte nicht importiert werden.",
+      "success": "{count} Eintrag importiert | {count} Einträge importiert",
+      "submit": "{count} Eintrag importieren | {count} Einträge importieren",
+      "nothing": "Nichts zu importieren",
+      "more": "… und {count} weitere",
+      "line": "Zeile {line}: {text}",
+      "added": {
+        "title": "Neu im Inventar",
+        "summary": "{entries} mit {copies}",
+        "none": "Die Datei enthält keine neuen Einträge."
+      },
+      "newCollections": "Diese Sammlung wird angelegt: {names} | Diese Sammlungen werden angelegt: {names}",
+      "different": {
+        "title": "Schon da, aber anders",
+        "summary": "{count} Eintrag weicht von der Datei ab. | {count} Einträge weichen von der Datei ab.",
+        "quantity": "Anzahl {from} → {to}",
+        "note": {
+          "added": "Notiz kommt dazu",
+          "replaced": "Notiz wird ersetzt",
+          "removed": "Notiz wird entfernt"
+        },
+        "update": "Anzahl und Notiz aus der Datei übernehmen",
+        "updateHint": "Ohne Haken bleiben diese Einträge, wie sie sind."
+      },
+      "same": "{count} Eintrag ist schon genau so da. | {count} Einträge sind schon genau so da.",
+      "notInFile": "{count} Eintrag in deinem Inventar steht nicht in der Datei und bleibt. | {count} Einträge in deinem Inventar stehen nicht in der Datei und bleiben.",
+      "problem": {
+        "title": "{count} Zeile wird nicht importiert | {count} Zeilen werden nicht importiert",
+        "too_many_cells": "Die Zeile hat mehr Felder als die Kopfzeile.",
+        "card_id_invalid": "„{value}“ ist keine Kartennummer (card_id).",
+        "card_unknown": "Die Karte {value} gibt es im Katalog nicht.",
+        "set_code_invalid": "„{value}“ ist kein Set-Code.",
+        "rarity_unknown": "Die Seltenheit „{value}“ kennen wir nicht.",
+        "artwork_invalid": "„{value}“ ist keine Artwork-Nummer.",
+        "product_invalid": "„{value}“ ist keine Cardmarket-Produktnummer.",
+        "collection_too_long": "Der Sammlungsname „{value}…“ ist zu lang.",
+        "quantity_invalid": "Die Anzahl „{value}“ ist ungültig."
+      },
+      "notice": {
+        "title": "{count} Hinweis | {count} Hinweise",
+        "card_renumbered": "Die Karte hat jetzt die Nummer {value}.",
+        "set_code_unlisted": "Den Set-Code {value} kennt der Katalog für diese Karte nicht. Er wird trotzdem übernommen.",
+        "artwork_unlisted": "Das Artwork {value} kennt der Katalog für diese Karte nicht. Solange siehst du das Standard-Artwork.",
+        "quantity_large": "{value} Kopien sind ungewöhnlich viele.",
+        "same_entry": "Gleicher Eintrag wie in Zeile {value}. Die Kopien werden zusammengezählt."
+      }
     }
   }
 }
