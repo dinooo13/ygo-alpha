@@ -40,7 +40,9 @@
       "drawingCard": "Karte wird gezeichnet…",
       "failed": "Dieses Printing lässt sich gerade nicht zeichnen. Du siehst das Standardbild.",
       "failedCard": "Diese Karte lässt sich gerade nicht zeichnen. Du siehst ein Ersatzbild.",
-      "alt": "{name}, Printing {setCode}"
+      "alt": "{name}, Printing {setCode}",
+      "extended": "Extended Art",
+      "extendedHint": "Extended Art, nachgebildet aus dem normalen Artwork. Die echte Karte zeigt mehr vom Bild."
     },
     "artwork": {
       "show": "Artwork anzeigen",

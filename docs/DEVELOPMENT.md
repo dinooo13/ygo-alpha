@@ -190,10 +190,24 @@ fades in when its pictures are ready.
 - To see a rarity in `pnpm dev:agent`, add a copy with any set code and that
   rarity to the inventory and open the card there.
 
+#### Extended art
+
+Some printings have their artwork over the whole card
+([ADR 0046](adr/0046-extended-art.md)). `app/utils/printing-card/extended-art.json`
+lists them. When a new set has some, fetch the list again and commit it:
+
+```bash
+pnpm extended-art:fetch
+```
+
+`extended-art.ts` looks a printing up, `extended-drawing.ts` draws it. To see one in
+`pnpm dev:agent`, add a copy with a set code and the rarity Grand Master Rare to the
+inventory; the small catalog there has none of the listed set codes.
+
 #### After a change to the drawing
 
-When drawn cards look different after a change (the library, an asset,
-`renderer.ts`), raise `PRINTING_CARD_VERSION`, or browsers keep showing the old
+When drawn cards look different after a change (the library, an asset, the
+drawing code), raise `PRINTING_CARD_VERSION`, or browsers keep showing the old
 drawings. `tests/nuxt/printing-card-deps.test.ts` fails as a reminder. A changed
 card text needs nothing: it is part of the cache key. The [German list
 images](#german-list-images) use the same code and version, so they have to be drawn

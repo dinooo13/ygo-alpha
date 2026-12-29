@@ -65,6 +65,17 @@ describe('toPrintingCardData', () => {
     })
   })
 
+  it('extended art is part of the drawing, and nothing is added without it', () => {
+    const extended = (extendedRarity: string | null, id: number = ID.darkMagician) =>
+      toPrintingCardData(source(id), { setCode: 'MAMS-EN001', extendedRarity, locale: 'en', label: labels('en') })!
+    expect(extended(null)).not.toHaveProperty('extended')
+    expect(extended('ur')).toMatchObject({ extended: 'plain', password: '46986414' })
+    expect(extended('str', ID.oddEyesPendulumDragon)).toMatchObject({ extended: 'rainbow' })
+    // A serial number we don't know takes the place of the passcode.
+    expect(extended('gmr')).toMatchObject({ extended: 'hieroglyphs', password: '' })
+    expect(new Set([null, 'ur', 'str', 'gmr'].map(rarity => renderCacheKey(1, extended(rarity)))).size).toBe(4)
+  })
+
   it('maps it in English, without the quotes YGOPRODeck puts around the flavour text', () => {
     expect(draw(source(ID.darkMagician), 'en')).toMatchObject({
       labelLocale: 'en',

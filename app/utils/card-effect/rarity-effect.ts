@@ -14,6 +14,7 @@ export type CardFoil
     | 'prismatic' // like Platinum, with level rows
     | 'quarter' // level rows over the whole card, warm
     | 'starlight' // level rows over the whole card, all colours
+    | 'grandMaster' // the same with upright bands of light, and silver lines
     | 'ultimate' // engraved
     | 'ghost' // pale, with a cold shine
     | 'starfoil'
@@ -65,7 +66,8 @@ const EFFECTS: Record<RarityKey, RarityEffect | null> = {
   '10000scr': QUARTER_CENTURY,
   'qcscr': QUARTER_CENTURY,
   'str': STARLIGHT,
-  'gmr': STARLIGHT,
+  // Only drawn with extended art (ADR 0046).
+  'gmr': effect('grandMaster', 'silver'),
   'gur': GOLD,
   'gscr': GOLD,
   // Both at once. The pale artwork is what tells it from the Gold Rares of its

@@ -114,7 +114,7 @@ function makeEffect({ effect, data }: CardEffectRequest): { effect: CardEffect, 
   const setCode = data.cardNumber
   effects.push(setCode)
   return {
-    effect: { ...effect, pendulum: false, pictures: { '--fx-made-for': setCode } },
+    effect: { ...effect, pendulum: false, extended: data.extended !== undefined, pictures: { '--fx-made-for': setCode } },
     release: () => effects.splice(effects.indexOf(setCode), 1),
   }
 }
@@ -590,6 +590,71 @@ describe('CardPrintingImage', () => {
     it('shows the owned rarity, also one the catalog doesn\'t list', async () => {
       const { effect } = await mountImage({ detail, variant: 'inventory', ownedPrintings: [{ setCode: 'LOB-005', rarity: 'utr', focused: true }] })
       expect(effect()).toEqual(['ultimate', 'gold', 'LOB-005'])
+    })
+  })
+
+  // ADR 0046
+  describe('extended art', () => {
+    const EXTENDED = cardDetail({}, {
+      printings: [
+        { setCode: 'RA05-EN141', setName: 'Rarity Collection 5', rarity: 'Ultra Rare', rarityKey: 'ur' },
+        { setCode: 'MAMS-EN001', setName: 'Magnificent Maestros', rarity: 'Ultra Rare', rarityKey: 'ur' },
+        { setCode: 'MAMS-EN001', setName: 'Magnificent Maestros', rarity: 'Grand Master Rare', rarityKey: 'gmr' },
+        { setCode: 'SDY-006', setName: 'Starter Deck: Yugi', rarity: 'Ultra Rare', rarityKey: 'ur' },
+      ],
+    })
+    const HINT = 'nachgebildet aus dem normalen Artwork'
+
+    it('is drawn where the printing always has it, with a note', async () => {
+      const { wrapper, choose } = await mountImage({ detail: EXTENDED })
+      expect(drawn()).not.toHaveProperty('extended')
+
+      for (const [label, border] of [['RA05-EN141 (UR)', 'plain'], ['MAMS-EN001 (GMR)', 'hieroglyphs']] as const) {
+        await choose(label)
+        expect(drawn().extended, label).toBe(border)
+        expect(wrapper.find('.card-effect').attributes()).toHaveProperty('data-extended')
+        expect(wrapper.text()).toContain(HINT)
+        expect(wrapper.find('[role="switch"]').exists()).toBe(false)
+      }
+
+      await choose('SDY-006 (UR)')
+      expect(drawn()).not.toHaveProperty('extended')
+      expect(wrapper.find('.card-effect').attributes()).not.toHaveProperty('data-extended')
+      expect(wrapper.text()).not.toContain(HINT)
+    })
+
+    it('is a choice where both exist: the normal artwork first, also when the printing is chosen again', async () => {
+      const { wrapper, choose } = await mountImage({ detail: EXTENDED })
+      const toggle = () => wrapper.find('[role="switch"]')
+      await choose('MAMS-EN001 (UR)')
+      expect(drawn()).not.toHaveProperty('extended')
+      expect(wrapper.text()).toContain('Extended Art')
+      expect(wrapper.text()).not.toContain(HINT)
+
+      await toggle().trigger('click')
+      await flushPromises()
+      expect(drawn()).toMatchObject({ cardNumber: 'MAMS-EN001', extended: 'plain' })
+      expect(wrapper.text()).toContain(HINT)
+
+      await toggle().trigger('click')
+      await flushPromises()
+      expect(drawn()).not.toHaveProperty('extended')
+
+      // Another printing in between.
+      await toggle().trigger('click')
+      await flushPromises()
+      await choose('SDY-006 (UR)')
+      expect(toggle().exists()).toBe(false)
+      await choose('MAMS-EN001 (UR)')
+      expect(toggle().attributes('aria-checked')).toBe('false')
+      expect(drawn()).toMatchObject({ cardNumber: 'MAMS-EN001' })
+      expect(drawn()).not.toHaveProperty('extended')
+    })
+
+    it('inventory: the owned copies have it too', async () => {
+      const { wrapper } = await mountImage({ variant: 'inventory', ownedPrintings: [{ setCode: 'RA05-EN141', rarity: 'str', focused: true }] })
+      expect(drawn()).toMatchObject({ cardNumber: 'RA05-EN141', extended: 'plain' })
+      expect(wrapper.text()).toContain(HINT)
     })
   })
 

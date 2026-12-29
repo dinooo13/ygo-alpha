@@ -5,7 +5,7 @@
 import type { PrintingCardData } from '~/utils/printing-card/data'
 import { readDrawing, storeDrawing } from '~/utils/printing-card/render-cache'
 import { PRINTING_CARD_VERSION } from '~/utils/printing-card/version'
-import { artworkFrameSvg, cardGeometry, sparkleSvg } from './geometry'
+import { artworkFrameSvg, cardGeometry, grandMasterSvg, sparkleSvg } from './geometry'
 import { patternTiles } from './patterns'
 import type { PatternName } from './patterns'
 import { engrave, ENGRAVING_WIDTH, lettersMask, stamp } from './pixels'
@@ -15,6 +15,8 @@ import type { CardFoil, RarityEffect } from './rarity-effect'
 /** An effect that is ready to show. */
 export interface CardEffect extends RarityEffect {
   pendulum: boolean
+  /** The artwork is over the whole card (ADR 0046). */
+  extended: boolean
   /** The pictures, as CSS variables with a `url()`. */
   pictures: Record<string, string>
 }
@@ -36,6 +38,7 @@ const PATTERN_OF: Partial<Record<CardFoil, PatternName>> = {
   prismatic: 'dots',
   quarter: 'dots',
   starlight: 'dots',
+  grandMaster: 'dots',
   collector: 'grain',
   starfoil: 'stars',
   shatterfoil: 'splinters',
@@ -131,6 +134,8 @@ function shapes({ effect, data }: CardEffectRequest): Blobs {
   switch (effect.foil) {
     case 'gold':
       return { '--fx-frame': svg(artworkFrameSvg(cardGeometry(data))) }
+    case 'grandMaster':
+      return { '--fx-lines': svg(grandMasterSvg(cardGeometry(data))) }
     case 'platinum':
     case 'prismatic':
       return { '--fx-sparkle': svg(sparkleSvg(cardGeometry(data))) }
@@ -185,6 +190,7 @@ export async function prepareCardEffect(request: CardEffectRequest, signal: Abor
     effect: {
       ...effect,
       pendulum: data.cardLayout === 'pendulum',
+      extended: data.extended !== undefined,
       pictures: Object.fromEntries(urls.map(([name, url]) => [name, `url("${url}")`])),
     },
     release,

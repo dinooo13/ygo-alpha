@@ -9,6 +9,7 @@
     "seed:demo": "node scripts/seed-demo.mjs",
     "artwork:copy": "node scripts/copy-card-artwork.mjs",
     "images:german": "node scripts/draw-german-images.mjs",
+    "extended-art:fetch": "node scripts/fetch-extended-art.mjs",
     "generate": "nuxt generate",
     "lint": "eslint .",
     "typecheck": "nuxt typecheck",

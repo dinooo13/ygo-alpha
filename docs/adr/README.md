@@ -52,4 +52,5 @@ mark the old as superseded.
 | [0042](0042-german-list-images.md) | Drawn German images in the lists | Accepted |
 | [0043](0043-cardmarket-prices.md) | Cardmarket prices for owned printings | Accepted (picking the exact product: [0044](0044-picked-cardmarket-product.md)) |
 | [0044](0044-picked-cardmarket-product.md) | The Cardmarket product of owned copies | Accepted |
-| [0045](0045-rarity-effects.md) | The look of a rarity on the drawn card | Accepted |
+| [0045](0045-rarity-effects.md) | The look of a rarity on the drawn card | Accepted (Grand Master Rare and extended art: [0046](0046-extended-art.md)) |
+| [0046](0046-extended-art.md) | Extended art on the drawn card | Accepted |

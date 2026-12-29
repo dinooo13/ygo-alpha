@@ -17,6 +17,8 @@
  *   German data and of one we can't draw.
  * - A drawing has the look of the printing's rarity (ADR 0045), a little after
  *   it shows. The standard image has none.
+ * - A printing with extended art is drawn with it (ADR 0046). Where one set code
+ *   and rarity exists with both artworks, a switch chooses; that isn't saved.
  */
 import type { CardFrame } from '~~/shared/card-frame'
 import { printingLabel } from '~~/shared/printing'
@@ -24,6 +26,7 @@ import { rarityByKey } from '~~/shared/rarity'
 import type { CardDetailVariant, CatalogCardDetail, OwnedPrinting } from '~/utils/card-detail'
 import { rarityEffect } from '~/utils/card-effect/rarity-effect'
 import { canDrawPrintingCard, renderCacheKey, toPrintingCardData } from '~/utils/printing-card/data'
+import { extendedArtOf } from '~/utils/printing-card/extended-art'
 
 const props = defineProps<{
   /** What the overlay was opened with, until the detail is there: the scan and the German list image. */
@@ -184,6 +187,14 @@ const undrawn = computed(() => listImage.value !== null && listImage.value !== b
   ? listImage.value
   : image.value?.imageUrl ?? props.src)
 
+// Extended art (ADR 0046). The switch counts for the printing it was used on.
+const extendedArt = computed(() => extendedArtOf(selected.value?.setCode, selected.value?.rarityKey))
+const chosenExtended = ref(false)
+watch(selection, () => {
+  chosenExtended.value = false
+})
+const showsExtended = computed(() => extendedArt.value === 'always' || (extendedArt.value === 'choice' && chosenExtended.value))
+
 // A message in the card language, which may differ from the interface's.
 function cardLabel(key: string): string | null {
   const locale = cardLocale.value
@@ -200,7 +211,13 @@ const request = computed(() => {
   const setCode = selected.value?.setCode ?? (cardLocale.value === 'de' && detail.card.nameDe ? '' : null)
   const data = setCode === null
     ? null
-    : toPrintingCardData(detail, { setCode, artworkId: shownArtwork.value, locale: cardLocale.value, label: cardLabel })
+    : toPrintingCardData(detail, {
+        setCode,
+        artworkId: shownArtwork.value,
+        extendedRarity: showsExtended.value ? selected.value?.rarityKey : null,
+        locale: cardLocale.value,
+        label: cardLabel,
+      })
   return data && { key: renderCacheKey(detail.card.id, data), data, effect: rarityEffect(selected.value?.rarityKey) }
 })
 
@@ -263,6 +280,25 @@ function onRetry() {
         data-testid="card-printing"
       />
     </UFormField>
+
+    <div
+      v-if="extendedArt"
+      class="mx-auto max-w-64 space-y-1"
+    >
+      <USwitch
+        v-if="extendedArt === 'choice'"
+        v-model="chosenExtended"
+        :label="t('card.printing.extended')"
+        size="sm"
+        :ui="{ root: 'items-center max-lg:min-h-11', base: 'tap-area', label: 'tap-area' }"
+      />
+      <p
+        v-if="showsExtended && state !== 'failed'"
+        class="text-xs text-muted"
+      >
+        {{ t('card.printing.extendedHint') }}
+      </p>
+    </div>
 
     <UFormField
       v-if="variant === 'catalog' && images.length > 1"

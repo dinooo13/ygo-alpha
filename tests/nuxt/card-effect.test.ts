@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RARITIES } from '~~/shared/rarity'
-import { ARTWORK_WINDOW, cardGeometry, sparkleSvg } from '~/utils/card-effect/geometry'
+import { ARTWORK_WINDOW, cardGeometry, grandMasterSvg, sparkleSvg } from '~/utils/card-effect/geometry'
 import { bubblesSvg, dotTiles, mosaicSvg, splintersSvg, starsSvg } from '~/utils/card-effect/patterns'
 import { prepareCardEffect } from '~/utils/card-effect/pictures'
 import { blur, engrave, engravedParts, lettersMask, stamp } from '~/utils/card-effect/pixels'
@@ -32,6 +32,7 @@ describe('which look a rarity gets', () => {
     ['plscr', 'platinum', 'rainbow'],
     ['qcscr', 'quarter', 'gold'],
     ['str', 'starlight', 'rainbow'],
+    ['gmr', 'grandMaster', 'silver'],
     ['cr', 'collector', 'silver'],
     ['gur', 'gold', 'gold'],
     ['sfr', 'starfoil', null],
@@ -75,9 +76,19 @@ describe('where things are on the card', () => {
     expect(sparkleSvg(cardGeometry({ ...monster, level: 4 })).match(/<circle /g)).toHaveLength(5)
   })
 
+  it('the silver of a Grand Master Rare: a rim and a star for each star, only a rim for the attribute', () => {
+    const shapes = (card: Partial<Parameters<typeof cardGeometry>[0]>) => grandMasterSvg(cardGeometry({ ...monster, ...card })).match(/Z/g)!.length
+    // Two circles and a star.
+    expect(shapes({ level: 4 }) - shapes({ level: 0 })).toBe(12)
+    expect(shapes({}) - shapes({ attribute: '' })).toBe(1)
+    expect(grandMasterSvg(cardGeometry({ ...monster, cardLayout: 'pendulum' }))).not.toBe(grandMasterSvg(cardGeometry(monster)))
+  })
+
   it('the artwork window is the same in the CSS', () => {
     const windows = [...css.matchAll(/--fx-left: ([\d.]+)%;\s+--fx-top: ([\d.]+)%;\s+--fx-width: ([\d.]+)%;\s+--fx-height: ([\d.]+)%;/g)]
       .map(match => match.slice(1).map(Number))
+      // Extended art has the whole card.
+      .filter(([left]) => left! > 0)
     expect(windows).toEqual([ARTWORK_WINDOW.monster, ARTWORK_WINDOW.pendulum].map(({ left, top, width, height }) => [left, top, width, height]))
   })
 })
