@@ -86,7 +86,7 @@ async function download(id: number, fetchImpl: typeof fetch): Promise<Buffer> {
   const signal = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)
   const response = await fetchImpl(`${UPSTREAM}/${id}.jpg`, { redirect: 'error', signal })
   const type = response.headers.get('content-type') ?? 'none'
-  if (response.status !== 200 || !response.body || !/^image\/jpeg\s*(;|$)/i.test(type)) {
+  if (response.status !== 200 || !response.body || !/^image\/(?:jpeg|png)\s*(;|$)/i.test(type)) {
     response.body?.cancel().catch(() => {})
     throw new Error(`the image host answered ${response.status}, content type ${type}`)
   }
@@ -103,7 +103,7 @@ async function download(id: number, fetchImpl: typeof fetch): Promise<Buffer> {
     chunks.push(chunk)
   }
   const image = Buffer.concat(chunks)
-  // YGOPRODeck has PNGs too, and calls them image/jpeg.
+  // Checked on its own: YGOPRODeck calls its PNGs image/jpeg.
   if (!isCompleteJpeg(image) && !isCompletePng(image)) {
     throw new Error('the answer is not a complete JPEG or PNG')
   }
