@@ -42,6 +42,7 @@
       "priceMax": "To",
       "priceMinLabel": "Price per card from, in euros",
       "priceMaxLabel": "Price per card to, in euros",
+      "priceHint": "Please enter an amount like 1.50.",
       "copies": {
         "label": "Copies of the card",
         "help": "Counts all copies, across all printings and collections.",

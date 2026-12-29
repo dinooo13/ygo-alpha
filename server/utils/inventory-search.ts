@@ -312,16 +312,17 @@ export function printingSetFilterClause(sets: string[]): SQL | undefined {
  * Builds the Drizzle WHERE condition for the aggregated inventory search,
  * scoped to `userId`. Pure and HTTP-free so it can be unit tested directly.
  *
- * `collectionId` (when not `UNASSIGNED_COLLECTION_ID`) is intentionally an
- * `EXISTS` check correlated only on `catalog_card_id` (not on the row being
- * evaluated) — it gates *which* cards qualify without restricting which of
- * that card's owned rows are summed/broken down, so a card's full
- * cross-collection picture is preserved even when filtering by collection.
+ * `collectionId` (when not `UNASSIGNED_COLLECTION_ID`) intentionally only
+ * gates *which* cards qualify: those with a copy in the collection that
+ * matches the filters. It doesn't restrict which of that card's matching rows
+ * are summed/broken down, so a card's full cross-collection picture is
+ * preserved even when filtering by collection.
  * The deck builder's "Quelle" asks for `scoped` instead: then it is a plain
  * row filter, and the quantities are that collection's copies only.
  */
 export function buildInventorySearchWhere(userId: string, filters: InventorySearchFilters): SQL {
-  const clauses: SQL[] = [eq(ownedCard.userId, userId), ...inventoryFilterClauses(userId, filters)]
+  const matching = [eq(ownedCard.userId, userId), ...inventoryFilterClauses(userId, filters)]
+  const clauses: SQL[] = [...matching]
 
   if (filters.collectionId) {
     clauses.push(
@@ -329,11 +330,10 @@ export function buildInventorySearchWhere(userId: string, filters: InventorySear
         ? (isNull(ownedCard.collectionId) as SQL)
         : filters.scoped
           ? (eq(ownedCard.collectionId, filters.collectionId) as SQL)
-          : sql`EXISTS (
-            SELECT 1 FROM ${ownedCard} AS oc_collection_filter
-            WHERE oc_collection_filter.catalog_card_id = ${ownedCard.catalogCardId}
-              AND oc_collection_filter.user_id = ${userId}
-              AND oc_collection_filter.collection_id = ${filters.collectionId}
+          : sql`${ownedCard.catalogCardId} IN (
+            SELECT ${ownedCard.catalogCardId} FROM ${ownedCard}
+            INNER JOIN ${catalogCard} ON ${ownedCard.catalogCardId} = ${catalogCard.id}
+            WHERE ${and(...matching, eq(ownedCard.collectionId, filters.collectionId))}
           )`,
     )
   }

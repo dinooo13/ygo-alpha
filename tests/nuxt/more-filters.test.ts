@@ -73,11 +73,20 @@ describe('"Mehr Filter" in the inventory', () => {
     expect(button.text()).toBe('Mehr Filter')
   })
 
-  it('marks what is no price and doesn\'t count it', async () => {
-    const { button } = await mountPanel(filters({ priceMin: '1.234' }))
+  it('marks what is no price, says so and doesn\'t count it', async () => {
+    const model = filters({ priceMin: '1.234' })
+    const { button } = await mountPanel(model)
     expect(button.text()).toBe('Mehr Filter')
-    const input = (await open(button)).find('[aria-label="Preis pro Karte ab, in Euro"]')
+    const group = await open(button)
+    const input = group.find('[aria-label="Preis pro Karte ab, in Euro"]')
     expect(input.attributes('aria-invalid')).toBe('true')
+    expect(group.find(`[id="${input.attributes('aria-describedby')}"]`).text()).toBe('Bitte einen Betrag wie 1,50 eingeben.')
+
+    // Without a price the range doesn't count, so nothing in it is wrong.
+    model.noPrice = true
+    await flushPromises()
+    expect(input.attributes('aria-invalid')).toBeUndefined()
+    expect(group.text()).not.toContain('Bitte einen Betrag')
   })
 
   it('offers nothing by price while prices are off (ADR 0043)', async () => {

@@ -12,7 +12,8 @@ import type { InventorySearchResultItem } from '~/utils/inventory-search-result'
 import { apiErrorCode, apiErrorParams } from '~/utils/card-entry'
 import { isPreviousHistoryEntry } from '~/utils/history-entry'
 import { csvQueryValue, queryList } from '~/utils/query-list'
-import { printingLabel } from '~~/shared/printing'
+import { printingLabel, UNKNOWN_PRINTING_FILTER } from '~~/shared/printing'
+import { isRarityKey } from '~~/shared/rarity'
 
 interface InventoryItem {
   id: string
@@ -234,7 +235,7 @@ const filters = ref<SearchFilters>({
   race: queryList(route.query.race),
   level: queryList(route.query.level).map(Number).filter(Number.isInteger),
   set: queryList(route.query.set),
-  rarity: queryList(route.query.rarity),
+  rarity: queryList(route.query.rarity).filter(key => key === UNKNOWN_PRINTING_FILTER || isRarityKey(key)),
   copies: inventoryCopiesFilter(route.query.copies),
   notes: route.query.notes === '1',
   noPrice: route.query.noPrice === '1',

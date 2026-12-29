@@ -96,7 +96,9 @@ const copies = computed({
   },
 })
 
-const isBadPrice = (text: string) => text.trim() !== '' && parseEuros(text) === null
+const isBadPrice = (text: string) => !filters.value.noPrice && text.trim() !== '' && parseEuros(text) === null
+const hasBadPrice = computed(() => isBadPrice(filters.value.priceMin) || isBadPrice(filters.value.priceMax))
+const priceHintId = useId()
 const hasPriceFilter = computed(() => props.prices
   && (filters.value.noPrice || [filters.value.priceMin, filters.value.priceMax].some(text => parseEuros(text) !== null)))
 
@@ -192,10 +194,18 @@ function resetFilters() {
             :color="isBadPrice(filters[field]) ? 'error' : undefined"
             :highlight="isBadPrice(filters[field])"
             :aria-invalid="isBadPrice(filters[field]) || undefined"
+            :aria-describedby="isBadPrice(filters[field]) ? priceHintId : undefined"
             trailing-icon="i-lucide-euro"
             class="min-w-0 flex-1"
           />
         </div>
+        <p
+          v-if="hasBadPrice"
+          :id="priceHintId"
+          class="text-sm text-error"
+        >
+          {{ t('inventory.search.priceHint') }}
+        </p>
         <UCheckbox
           v-model="filters.noPrice"
           :label="t('inventory.search.noPrice')"
